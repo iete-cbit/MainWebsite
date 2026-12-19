@@ -43,7 +43,7 @@ export function mediaMode() {
 export class StorageNotConfiguredError extends Error {
   constructor() {
     super(
-      'Database not configured. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (recommended) or Upstash Redis KV vars in Vercel, then redeploy.'
+      'Database not configured. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (recommended) or Upstash Redis KV vars in Render (or Vercel), then redeploy.'
     );
     this.status = 503;
   }
@@ -51,11 +51,16 @@ export class StorageNotConfiguredError extends Error {
 
 /* ---------------- Supabase Postgres (PostgREST over HTTPS) ---------------- */
 
-function supaHeaders(extra = {}) {
+function supaAuthHeaders() {
   const key = supabaseKey();
+  // New Supabase secret keys (sb_secret_...) are NOT JWTs and must only be sent via `apikey`.
+  // Legacy service_role JWTs (eyJ...) also require `Authorization: Bearer`.
+  return key.startsWith('eyJ') ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key };
+}
+
+function supaHeaders(extra = {}) {
   return {
-    apikey: key,
-    Authorization: `Bearer ${key}`,
+    ...supaAuthHeaders(),
     'Content-Type': 'application/json',
     ...extra,
   };
@@ -393,8 +398,7 @@ export async function uploadPublicImage({ id, mimeType, bytes }) {
   const res = await fetch(`${supabaseUrl()}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`, {
     method: 'POST',
     headers: {
-      apikey: supabaseKey(),
-      Authorization: `Bearer ${supabaseKey()}`,
+      ...supaAuthHeaders(),
       'Content-Type': mimeType,
       'x-upsert': 'true',
       'Cache-Control': '31536000',
