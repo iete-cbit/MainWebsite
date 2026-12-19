@@ -10,12 +10,16 @@
 import crypto from 'node:crypto';
 import { getCookie, httpError, clientIp } from './http.js';
 import { incrWithTtl, del, getCounter, getJSON, setJSON, StorageNotConfiguredError } from './store.js';
+import { brevoConfigured, recoveryEmail, sendResetOtpEmail, sendPasswordChangedAlert } from './brevo.js';
 
 const COOKIE = 'iete_admin';
 const PW_KEY = 'auth:admin_password';
+const RESET_KEY = 'auth:admin_reset';
 const SESSION_SECONDS = 12 * 60 * 60; // 12 hours
 const MAX_FAILED_ATTEMPTS = 8;
 const LOCKOUT_SECONDS = 15 * 60;
+const RESET_TTL_SECONDS = 10 * 60; // 10 minutes
+const RESET_MAX_ATTEMPTS = 5;
 const MIN_PASSWORD_LENGTH = 8;
 
 // Local development only: lets `npm run dev` work without any .env file.
@@ -190,5 +194,105 @@ export async function changeAdminPassword(req, currentPassword, newPassword) {
   const updatedAt = new Date().toISOString();
 
   await setJSON(PW_KEY, { algo: 'scrypt', salt, hash, pwVer, updatedAt });
+  sendPasswordChangedAlert({ via: 'admin panel' });
   return { pwVer, updatedAt };
+}
+
+function hashOtp(code, salt) {
+  return crypto.createHash('sha256').update(`${salt}:${String(code).trim()}`).digest('hex');
+}
+
+function maskEmail(email) {
+  const [user = '', domain = ''] = String(email || '').split('@');
+  if (!domain) return 'club email';
+  const visible = user.slice(0, 2);
+  return `${visible}${'*'.repeat(Math.max(2, user.length - 2))}@${domain}`;
+}
+
+/** Generates and emails a 6-digit OTP to the club's official recovery email via Brevo. */
+export async function requestPasswordReset(req) {
+  const isProd = Boolean(process.env.VERCEL || process.env.RENDER || process.env.NODE_ENV === 'production');
+  if (!brevoConfigured() && isProd) {
+    throw httpError(
+      503,
+      'Email recovery is not set up yet. Add BREVO_API_KEY and BREVO_SENDER_EMAIL in Render Environment Variables.'
+    );
+  }
+
+  const ipKey = `pw-reset-req:${clientIp(req)}`;
+  if ((await getCounter(ipKey)) >= 3) {
+    throw httpError(429, 'Too many reset requests. Please wait 15 minutes.');
+  }
+
+  const cooldownKey = 'pw-reset-cooldown';
+  if ((await getCounter(cooldownKey)) >= 1) {
+    throw httpError(429, 'A reset code was just sent. Please wait 60 seconds before requesting another.');
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const salt = crypto.randomBytes(12).toString('hex');
+  const codeHash = hashOtp(code, salt);
+  const expiresAt = Date.now() + RESET_TTL_SECONDS * 1000;
+
+  await setJSON(RESET_KEY, { salt, codeHash, expiresAt, attempts: 0 }, RESET_TTL_SECONDS);
+  await incrWithTtl(ipKey, 15 * 60);
+  await incrWithTtl(cooldownKey, 60);
+
+  if (brevoConfigured()) {
+    await sendResetOtpEmail({ code, expiresMinutes: 10 });
+  } else {
+    // Local dev only (never runs in production / Render / Vercel)
+    console.log(`[dev-only] Admin password reset code: ${code}`);
+  }
+
+  return {
+    ok: true,
+    sentTo: maskEmail(recoveryEmail()),
+    devMode: !brevoConfigured(),
+  };
+}
+
+/** Verifies the 6-digit OTP, resets the password to a new salted scrypt hash, and logs out all sessions. */
+export async function confirmPasswordReset(req, code, newPassword) {
+  const rec = await getJSON(RESET_KEY);
+  if (!rec || !rec.codeHash || !rec.salt || !rec.expiresAt || rec.expiresAt <= Date.now()) {
+    throw httpError(400, 'Reset code has expired or is invalid. Please request a new code.');
+  }
+
+  const attempts = Number(rec.attempts || 0);
+  if (attempts >= RESET_MAX_ATTEMPTS) {
+    await del(RESET_KEY);
+    throw httpError(429, 'Too many incorrect codes. Please request a new reset code.');
+  }
+
+  const candidate = hashOtp(code, rec.salt);
+  if (!safeEqual(candidate, rec.codeHash)) {
+    const nextAttempts = attempts + 1;
+    if (nextAttempts >= RESET_MAX_ATTEMPTS) {
+      await del(RESET_KEY);
+      throw httpError(429, 'Too many incorrect codes. Please request a new reset code.');
+    }
+    const remainingTtl = Math.max(1, Math.ceil((rec.expiresAt - Date.now()) / 1000));
+    await setJSON(RESET_KEY, { ...rec, attempts: nextAttempts }, remainingTtl);
+    throw httpError(400, `Incorrect reset code (${RESET_MAX_ATTEMPTS - nextAttempts} attempts left).`);
+  }
+
+  const next = String(newPassword || '');
+  if (next.length < MIN_PASSWORD_LENGTH) {
+    throw httpError(400, `New password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+  }
+  if (next.length > 128) {
+    throw httpError(400, 'New password must be 128 characters or fewer.');
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = hashScrypt(next, salt);
+  const pwVer = crypto.randomBytes(8).toString('hex');
+  const updatedAt = new Date().toISOString();
+
+  await setJSON(PW_KEY, { algo: 'scrypt', salt, hash, pwVer, updatedAt });
+  await del(RESET_KEY);
+  sendPasswordChangedAlert({ via: 'email recovery (Forgot password)' });
+
+  return { ok: true, pwVer, updatedAt };
 }

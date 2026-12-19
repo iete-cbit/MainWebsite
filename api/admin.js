@@ -16,6 +16,8 @@ import {
   requireAdmin,
   checkPassword,
   changeAdminPassword,
+  requestPasswordReset,
+  confirmPasswordReset,
   passwordSourceInfo,
   createSessionCookie,
   clearSessionCookie,
@@ -87,6 +89,23 @@ export default route(async (req, res) => {
 
   if (action === 'logout' && req.method === 'POST') {
     return sendJson(res, 200, { authed: false }, { 'Set-Cookie': clearSessionCookie(req) });
+  }
+
+  if (action === 'request-reset' && req.method === 'POST') {
+    const result = await requestPasswordReset(req);
+    return sendJson(res, 200, result);
+  }
+
+  if (action === 'reset-password' && req.method === 'POST') {
+    const { code, newPassword } = await readBody(req);
+    const { pwVer, updatedAt } = await confirmPasswordReset(req, code, newPassword);
+    const cookie = await createSessionCookie(req, pwVer);
+    return sendJson(
+      res,
+      200,
+      { ok: true, authed: true, passwordUpdatedAt: updatedAt },
+      { 'Set-Cookie': cookie }
+    );
   }
 
   await requireAdmin(req);

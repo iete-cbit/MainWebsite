@@ -30,3 +30,9 @@ services:
         sync: false
       - key: KV_REST_API_TOKEN
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        value: cbitietestudentforum@gmail.com
+      - key: ADMIN_RECOVERY_EMAIL
+        value: cbitietestudentforum@gmail.com

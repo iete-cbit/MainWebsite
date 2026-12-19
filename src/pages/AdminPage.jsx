@@ -69,16 +69,70 @@ function PasswordInput(props) {
 /* ------------------------------------------------------------------ Login */
 
 function LoginScreen({ onLoggedIn }) {
+  const [mode, setMode] = useState('login'); // 'login' | 'request' | 'verify'
   const [password, setPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e) => {
+  const submitLogin = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await api('/api/admin?action=login', { method: 'POST', body: { password } });
+      onLoggedIn();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRequestCode = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api('/api/admin?action=request-reset', { method: 'POST' });
+      setSentTo(res.sentTo || 'the club email');
+      setNotice(
+        res.devMode
+          ? 'Reset code logged in the local dev server terminal.'
+          : `We sent a 6-digit reset code to ${res.sentTo || 'the club email'}.`
+      );
+      setMode('verify');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('New password and confirmation do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api('/api/admin?action=reset-password', {
+        method: 'POST',
+        body: { code: resetCode.trim(), newPassword },
+      });
       onLoggedIn();
     } catch (err) {
       setError(err.message);
@@ -98,48 +152,188 @@ function LoginScreen({ onLoggedIn }) {
             <span className="text-[10px] font-mono-tech uppercase tracking-wider text-iete-100">
               CBIT IETE · Coordinators only
             </span>
-            <h1 className="font-display font-bold text-xl">Admin Panel Login</h1>
+            <h1 className="font-display font-bold text-xl">
+              {mode === 'login' ? 'Admin Panel Login' : 'Reset Admin Password'}
+            </h1>
           </div>
         </div>
 
-        <form onSubmit={submit} className="p-6 space-y-4">
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Manage orders, members, fest registrations and messages, and edit everything on the
-            website.
-          </p>
-          {error && (
-            <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-              {error}
+        {mode === 'login' && (
+          <form onSubmit={submitLogin} className="p-6 space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Manage orders, members, fest registrations and messages, and edit everything on the
+              website.
+            </p>
+            {notice && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                {notice}
+              </div>
+            )}
+            {error && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {error}
+              </div>
+            )}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="admin-password" className="block text-xs font-semibold text-slate-700">
+                  Admin password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('request');
+                    setError('');
+                    setNotice('');
+                  }}
+                  className="text-xs font-semibold text-iete-600 hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <PasswordInput
+                id="admin-password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+              />
             </div>
-          )}
-          <div>
-            <label htmlFor="admin-password" className="block text-xs font-semibold text-slate-700 mb-1">
-              Admin password
-            </label>
-            <PasswordInput
-              id="admin-password"
-              required
-              autoComplete="current-password"
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
-          >
-            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            {busy ? 'Signing in...' : 'Sign in'}
-          </button>
-          <div className="text-center pt-1">
-            <Link to="/" className="text-xs text-slate-500 hover:text-iete-600">
-              ← Back to CBIT IETE Website
-            </Link>
-          </div>
-        </form>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy ? 'Signing in...' : 'Sign in'}
+            </button>
+            <div className="text-center pt-1">
+              <Link to="/" className="text-xs text-slate-500 hover:text-iete-600">
+                ← Back to CBIT IETE Website
+              </Link>
+            </div>
+          </form>
+        )}
+
+        {mode === 'request' && (
+          <form onSubmit={handleRequestCode} className="p-6 space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              We&apos;ll send a 6-digit one-time reset code to the club&apos;s official email address.
+            </p>
+            {error && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {error}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy ? 'Sending code...' : 'Send reset code'}
+            </button>
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                className="text-xs text-slate-500 hover:text-iete-600 cursor-pointer"
+              >
+                ← Back to login
+              </button>
+            </div>
+          </form>
+        )}
+
+        {mode === 'verify' && (
+          <form onSubmit={handleResetPassword} className="p-6 space-y-4">
+            {notice && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                {notice}
+              </div>
+            )}
+            {error && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {error}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                6-digit reset code {sentTo ? `(${sentTo})` : ''}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                maxLength={6}
+                placeholder="123456"
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="w-full px-3.5 py-2.5 text-sm font-mono-tech tracking-widest border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                New password (min 8 characters)
+              </label>
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Confirm new password
+              </label>
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy ? 'Resetting password...' : 'Reset password & sign in'}
+            </button>
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={handleRequestCode}
+                disabled={busy}
+                className="text-iete-600 font-semibold hover:underline cursor-pointer"
+              >
+                Resend code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setNotice('');
+                }}
+                className="text-slate-500 hover:text-iete-600 cursor-pointer"
+              >
+                ← Back to login
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );
@@ -435,34 +629,10 @@ function SecurityAdmin({ session, setSession, showToast }) {
     }
   };
 
-  const isCustom = session?.passwordSource === 'custom';
-
   return (
     <div className="space-y-6 max-w-xl">
       <div>
-        <h2 className="font-display font-bold text-2xl text-iete-950">Change admin password</h2>
-        <p className="text-xs text-slate-500 mt-1">
-          Changing the password immediately logs out any other browser or device signed into `/admin`.
-        </p>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 text-xs text-slate-600 leading-relaxed space-y-2">
-        <div className="font-semibold text-iete-950 flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-iete-600" />
-          {isCustom
-            ? 'Custom password active (stored as a one-way scrypt hash)'
-            : 'Currently using the initial ADMIN_PASSWORD from Vercel'}
-        </div>
-        <p>
-          {isCustom && session?.passwordUpdatedAt
-            ? `Last changed: ${new Date(session.passwordUpdatedAt).toLocaleString('en-IN')}. `
-            : ''}
-          Because the new password is stored as a salted hash in the database,{' '}
-          <strong>Vercel and Supabase cannot show you what it is</strong>. If you ever forget it,
-          delete the <code className="bg-slate-100 px-1 rounded">auth:admin_password</code> row in
-          your database (<code className="bg-slate-100 px-1 rounded">iete_kv</code> / Redis) to fall
-          back to <code className="bg-slate-100 px-1 rounded">ADMIN_PASSWORD</code> in Vercel.
-        </p>
+        <h2 className="font-display font-bold text-2xl text-iete-950">Change password</h2>
       </div>
 
       <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
