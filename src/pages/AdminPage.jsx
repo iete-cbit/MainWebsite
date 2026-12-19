@@ -27,6 +27,8 @@ import {
   Wallet,
   Info,
   KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
@@ -45,6 +47,24 @@ import {
   InboxAdmin,
   isPaid,
 } from '../components/admin/AdminRecords';
+
+function PasswordInput(props) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="password-field">
+      <input {...props} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        title={visible ? 'Hide password' : 'Show password'}
+        className="password-toggle"
+      >
+        {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ Login */
 
@@ -96,9 +116,8 @@ function LoginScreen({ onLoggedIn }) {
             <label htmlFor="admin-password" className="block text-xs font-semibold text-slate-700 mb-1">
               Admin password
             </label>
-            <input
+            <PasswordInput
               id="admin-password"
-              type="password"
               required
               autoComplete="current-password"
               placeholder="Enter password"
@@ -454,8 +473,7 @@ function SecurityAdmin({ session, setSession, showToast }) {
         )}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1">Current password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="current-password"
             value={currentPassword}
@@ -467,8 +485,7 @@ function SecurityAdmin({ session, setSession, showToast }) {
           <label className="block text-xs font-semibold text-slate-700 mb-1">
             New password (min 8 characters)
           </label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={8}
             autoComplete="new-password"
@@ -481,8 +498,7 @@ function SecurityAdmin({ session, setSession, showToast }) {
           <label className="block text-xs font-semibold text-slate-700 mb-1">
             Confirm new password
           </label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={8}
             autoComplete="new-password"

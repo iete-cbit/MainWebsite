@@ -474,3 +474,31 @@ h1,h2,h3,h4,.font-display {
   }
 }
 
+/* Password visibility toggle input */
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 2.5rem;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0.125rem;
+}
+
+.password-toggle:hover {
+  color: #05053a;
+}
+
