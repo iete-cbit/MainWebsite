@@ -1,0 +1,169 @@
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import CartDrawer from './components/CartDrawer';
+import RazorpayModal from './components/RazorpayModal';
+import DraftBanner from './components/DraftBanner';
+import { SiteDataProvider } from './context/SiteDataContext';
+
+import HomePage from './pages/HomePage';
+import AboutPage from './pages/AboutPage';
+import MembershipPage from './pages/MembershipPage';
+import ProjectsPage from './pages/ProjectsPage';
+import WingDetailPage from './pages/WingDetailPage';
+import EventsPage from './pages/EventsPage';
+import EventDivisionPage from './pages/EventDivisionPage';
+import FestRegistrationsPage from './pages/FestRegistrationsPage';
+import MerchPage from './pages/MerchPage';
+import ChatStudentPage from './pages/ChatStudentPage';
+
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+}
+
+export default function App() {
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith('/admin');
+  const [cartOpen, setCartOpen] = useState(false);
+  const [razorpaySession, setRazorpaySession] = useState(null);
+  const [cart, setCart] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cbit_iete_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('cbit_iete_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  const handleAddToCart = (product, size, color) => {
+    setCart((prev) => {
+      const idx = prev.findIndex(
+        (i) => i.id === product.id && i.size === size && i.color === color
+      );
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], qty: copy[idx].qty + 1 };
+        return copy;
+      }
+      return [
+        ...prev,
+        {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          image: product.image,
+          size,
+          color,
+          qty: 1,
+        },
+      ];
+    });
+  };
+
+  const handleUpdateQty = (target, delta) => {
+    setCart((prev) =>
+      prev
+        .map((i) =>
+          i.id === target.id && i.size === target.size && i.color === target.color
+            ? { ...i, qty: i.qty + delta }
+            : i
+        )
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const handleRemoveItem = (target) => {
+    setCart((prev) =>
+      prev.filter(
+        (i) => !(i.id === target.id && i.size === target.size && i.color === target.color)
+      )
+    );
+  };
+
+  const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
+
+  return (
+    <SiteDataProvider>
+      <div className="min-h-screen flex flex-col bg-white text-iete-950">
+        <ScrollToTop />
+        {!isAdminRoute && <Navbar cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />}
+
+        <main className="flex-1">
+          <Routes>
+            <Route path="/" element={<HomePage onAddToCart={handleAddToCart} />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route
+              path="/membership"
+              element={<MembershipPage onOpenSimulator={setRazorpaySession} />}
+            />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/:divisionSlug" element={<EventDivisionPage />} />
+            <Route
+              path="/fest-registrations"
+              element={<FestRegistrationsPage onOpenSimulator={setRazorpaySession} />}
+            />
+            <Route
+              path="/merch"
+              element={
+                <MerchPage
+                  onAddToCart={handleAddToCart}
+                  onOpenCart={() => setCartOpen(true)}
+                />
+              }
+            />
+            <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
+            <Route
+              path="/admin"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="py-24 text-center text-sm text-slate-500">
+                      Loading Admin Console...
+                    </div>
+                  }
+                >
+                  <AdminPage />
+                </Suspense>
+              }
+            />
+            <Route path="*" element={<HomePage onAddToCart={handleAddToCart} />} />
+          </Routes>
+        </main>
+
+        {!isAdminRoute && <Footer />}
+
+        {!isAdminRoute && (
+          <CartDrawer
+            open={cartOpen}
+            onClose={() => setCartOpen(false)}
+            cart={cart}
+            onUpdateQty={handleUpdateQty}
+            onRemove={handleRemoveItem}
+            onClearCart={() => setCart([])}
+            onOpenSimulator={setRazorpaySession}
+          />
+        )}
+
+        <DraftBanner />
+
+        <RazorpayModal
+          session={razorpaySession}
+          onClose={() => setRazorpaySession(null)}
+        />
+      </div>
+    </SiteDataProvider>
+  );
+}

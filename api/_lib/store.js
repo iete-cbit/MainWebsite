@@ -1,0 +1,411 @@
+/**
+ * Future-proof serverless storage layer for CBIT IETE Student Forum.
+ *
+ * Automatic backend priority:
+ *   1. Supabase Postgres + Storage (RECOMMENDED for scale):
+ *      Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (optional SUPABASE_STORAGE_BUCKET).
+ *      Uses stateless HTTPS PostgREST calls (zero TCP pool exhaustion on Vercel), real
+ *      indexed tables, RLS lockdown, and public CDN image storage.
+ *   2. Upstash Redis (fallback / optional fast rate-limit counters):
+ *      Set KV_REST_API_URL + KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_*).
+ *      If both Supabase and Upstash are set, Postgres holds durable data & Redis handles
+ *      high-burst rate-limit counters.
+ *   3. Local JSON file (.data/store.json) when running locally without env vars.
+ *
+ * Files under api/_lib are not exposed as routes by Vercel.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const supabaseUrl = () => (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const supabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabaseBucket = () => process.env.SUPABASE_STORAGE_BUCKET || 'iete-media';
+
+const redisUrl = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
+const redisToken = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+
+export const hasSupabase = () => Boolean(supabaseUrl() && supabaseKey());
+export const hasRedis = () => Boolean(redisUrl() && redisToken());
+
+/** 'postgres' (Supabase), 'redis' (Upstash), 'file' (local dev), or 'none'. */
+export function storageMode() {
+  if (hasSupabase()) return 'postgres';
+  if (hasRedis()) return 'redis';
+  return process.env.VERCEL || process.env.RENDER ? 'none' : 'file';
+}
+
+export function mediaMode() {
+  if (hasSupabase()) return 'supabase-storage';
+  if (hasRedis()) return 'redis-inline';
+  return process.env.VERCEL || process.env.RENDER ? 'none' : 'file';
+}
+
+export class StorageNotConfiguredError extends Error {
+  constructor() {
+    super(
+      'Database not configured. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (recommended) or Upstash Redis KV vars in Vercel, then redeploy.'
+    );
+    this.status = 503;
+  }
+}
+
+/* ---------------- Supabase Postgres (PostgREST over HTTPS) ---------------- */
+
+function supaHeaders(extra = {}) {
+  const key = supabaseKey();
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+}
+
+async function supaFetch(pathname, init = {}) {
+  const res = await fetch(`${supabaseUrl()}${pathname}`, {
+    ...init,
+    headers: supaHeaders(init.headers),
+  });
+  if (res.status === 204) return null;
+  const text = await res.text();
+  const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+  if (!res.ok) {
+    const msg =
+      (data && typeof data === 'object' && (data.message || data.error || data.hint)) ||
+      `Supabase error (${res.status})`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function recordRow(collection, id, value) {
+  const kind = value?.kind || String(collection).replace(/^records:/, '');
+  const rollRaw = value?.customer?.rollNo || value?.leader?.rollNo || '';
+  return {
+    kind,
+    id: String(id),
+    status: String(value?.status || ''),
+    razorpay_order_id: value?.razorpayOrderId || null,
+    payment_id: value?.paymentId || null,
+    roll_no_norm: rollRaw ? String(rollRaw).trim().toUpperCase() : null,
+    data: value,
+    created_at: value?.createdAt || new Date().toISOString(),
+    updated_at: value?.updatedAt || new Date().toISOString(),
+  };
+}
+
+/* ---------------- Redis (Upstash REST) ---------------- */
+
+async function redis(command) {
+  const res = await fetch(redisUrl(), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${redisToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    throw new Error(`Storage error: ${data.error || res.status}`);
+  }
+  return data.result;
+}
+
+/* ---------------- Local JSON file ---------------- */
+
+const FILE = path.join(process.cwd(), '.data', 'store.json');
+
+function readFile() {
+  try {
+    return JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  } catch {
+    return { kv: {}, hash: {} };
+  }
+}
+
+function writeFile(db) {
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  fs.writeFileSync(FILE, JSON.stringify(db, null, 2));
+}
+
+function assertConfigured() {
+  if (storageMode() === 'none') throw new StorageNotConfiguredError();
+}
+
+/* ---------------- Public KV API ---------------- */
+
+export async function getJSON(key) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const rows = await supaFetch(
+      `/rest/v1/iete_kv?key=eq.${encodeURIComponent(key)}&select=value,expires_at&limit=1`
+    );
+    const row = rows?.[0];
+    if (!row) return null;
+    if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
+    return row.value ?? null;
+  }
+  if (mode === 'redis') {
+    const raw = await redis(['GET', key]);
+    return raw ? JSON.parse(raw) : null;
+  }
+  return readFile().kv[key] ?? null;
+}
+
+export async function setJSON(key, value, ttlSeconds) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const expires_at = ttlSeconds
+      ? new Date(Date.now() + ttlSeconds * 1000).toISOString()
+      : null;
+    await supaFetch('/rest/v1/iete_kv?on_conflict=key', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        key,
+        value,
+        expires_at,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    return;
+  }
+  if (mode === 'redis') {
+    const cmd = ['SET', key, JSON.stringify(value)];
+    if (ttlSeconds) cmd.push('EX', String(ttlSeconds));
+    await redis(cmd);
+    return;
+  }
+  const db = readFile();
+  db.kv[key] = value;
+  writeFile(db);
+}
+
+export async function del(key) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    await supaFetch(`/rest/v1/iete_kv?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE' });
+    await supaFetch(`/rest/v1/iete_counters?key=eq.${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+    }).catch(() => {});
+    return;
+  }
+  if (mode === 'redis') {
+    await redis(['DEL', key]);
+    return;
+  }
+  const db = readFile();
+  delete db.kv[key];
+  writeFile(db);
+}
+
+/* ---------------- Atomic Counters (Rate Limiting) ---------------- */
+
+export async function incrWithTtl(key, ttlSeconds) {
+  assertConfigured();
+  // Prefer Redis for high-frequency ephemeral rate-limit counters when configured
+  if (hasRedis()) {
+    const n = await redis(['INCR', key]);
+    if (n === 1) await redis(['EXPIRE', key, String(ttlSeconds)]);
+    return n;
+  }
+  if (hasSupabase()) {
+    const n = await supaFetch('/rest/v1/rpc/iete_incr_counter', {
+      method: 'POST',
+      body: JSON.stringify({ p_key: key, p_ttl_seconds: Math.max(1, Math.round(ttlSeconds)) }),
+    });
+    return Number(n) || 1;
+  }
+  const db = readFile();
+  const now = Date.now();
+  const cur = db.kv[key];
+  const fresh = !cur || cur.expires < now;
+  db.kv[key] = { n: fresh ? 1 : cur.n + 1, expires: fresh ? now + ttlSeconds * 1000 : cur.expires };
+  writeFile(db);
+  return db.kv[key].n;
+}
+
+export async function getCounter(key) {
+  assertConfigured();
+  if (hasRedis()) {
+    return Number(await redis(['GET', key])) || 0;
+  }
+  if (hasSupabase()) {
+    const rows = await supaFetch(
+      `/rest/v1/iete_counters?key=eq.${encodeURIComponent(key)}&select=count,expires_at&limit=1`
+    );
+    const row = rows?.[0];
+    if (!row || new Date(row.expires_at).getTime() <= Date.now()) return 0;
+    return Number(row.count) || 0;
+  }
+  const cur = readFile().kv[key];
+  return cur && cur.expires >= Date.now() ? cur.n : 0;
+}
+
+/* ---------------- Structured Hash / Record Collections ---------------- */
+
+export async function hset(collection, id, value) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    await supaFetch('/rest/v1/iete_records?on_conflict=kind,id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(recordRow(collection, id, value)),
+    });
+    return;
+  }
+  if (mode === 'redis') {
+    await redis(['HSET', collection, id, JSON.stringify(value)]);
+    return;
+  }
+  const db = readFile();
+  db.hash[collection] = db.hash[collection] || {};
+  db.hash[collection][id] = value;
+  writeFile(db);
+}
+
+export async function hget(collection, id) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const kind = String(collection).replace(/^records:/, '');
+    const rows = await supaFetch(
+      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&id=eq.${encodeURIComponent(id)}&select=data&limit=1`
+    );
+    return rows?.[0]?.data ?? null;
+  }
+  if (mode === 'redis') {
+    const raw = await redis(['HGET', collection, id]);
+    return raw ? JSON.parse(raw) : null;
+  }
+  return readFile().hash[collection]?.[id] ?? null;
+}
+
+export async function hdel(collection, id) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const kind = String(collection).replace(/^records:/, '');
+    await supaFetch(
+      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&id=eq.${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    return;
+  }
+  if (mode === 'redis') {
+    await redis(['HDEL', collection, id]);
+    return;
+  }
+  const db = readFile();
+  if (db.hash[collection]) delete db.hash[collection][id];
+  writeFile(db);
+}
+
+export async function hgetall(collection, { limit } = {}) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const kind = String(collection).replace(/^records:/, '');
+    const cap = limit && Number(limit) > 0 ? `&limit=${Number(limit)}` : '';
+    const rows = await supaFetch(
+      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&select=data&order=created_at.desc${cap}`
+    );
+    return (rows || []).map((r) => r.data);
+  }
+  if (mode === 'redis') {
+    const flat = (await redis(['HGETALL', collection])) || [];
+    const out = [];
+    for (let i = 0; i < flat.length; i += 2) out.push(JSON.parse(flat[i + 1]));
+    return out;
+  }
+  return Object.values(readFile().hash[collection] || {});
+}
+
+/* ---------------- Indexed Lookups (Scale-Safe) ---------------- */
+
+/**
+ * Finds a single payment record by Razorpay Order ID (used by /api/razorpay-webhook).
+ * Instant indexed lookup on Postgres; falls back to scanning payment collections otherwise.
+ */
+export async function findRecordByOrderId(orderId) {
+  assertConfigured();
+  const target = String(orderId || '').trim();
+  if (!target) return null;
+
+  if (storageMode() === 'postgres') {
+    const rows = await supaFetch(
+      `/rest/v1/iete_records?razorpay_order_id=eq.${encodeURIComponent(target)}&select=data&limit=1`
+    );
+    return rows?.[0]?.data ?? null;
+  }
+
+  for (const coll of ['records:merch', 'records:membership', 'records:fest']) {
+    const list = await hgetall(coll);
+    const match = list.find((r) => r.razorpayOrderId === target);
+    if (match) return match;
+  }
+  return null;
+}
+
+/**
+ * Checks whether an ISF Member ID or CBIT Roll Number belongs to a paid/confirmed member.
+ * Instant indexed lookup on Postgres instead of scanning all memberships.
+ */
+export async function isVerifiedMember(identifier) {
+  assertConfigured();
+  const wanted = String(identifier || '').trim().toUpperCase();
+  if (!wanted || !/^[A-Z0-9_\-./ ]{1,40}$/.test(wanted)) return false;
+
+  if (storageMode() === 'postgres') {
+    const q = encodeURIComponent(wanted);
+    const rows = await supaFetch(
+      `/rest/v1/iete_records?kind=eq.membership&status=in.(paid,confirmed)&or=(id.eq.${q},roll_no_norm.eq.${q})&select=id&limit=1`
+    );
+    return Boolean(rows?.length);
+  }
+
+  const members = await hgetall('records:membership');
+  return members.some(
+    (m) =>
+      (m.status === 'paid' || m.status === 'confirmed') &&
+      (String(m.id || '').toUpperCase() === wanted ||
+        String(m.customer?.rollNo || '').trim().toUpperCase() === wanted)
+  );
+}
+
+/* ---------------- Object Storage Upload (Supabase CDN) ---------------- */
+
+/** Uploads raw binary image bytes to Supabase Storage and returns its public CDN URL. */
+export async function uploadPublicImage({ id, mimeType, bytes }) {
+  if (!hasSupabase()) return null;
+  const extMap = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+  };
+  const ext = extMap[mimeType] || 'bin';
+  const objectPath = `${id}.${ext}`;
+  const bucket = supabaseBucket();
+
+  const res = await fetch(`${supabaseUrl()}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`, {
+    method: 'POST',
+    headers: {
+      apikey: supabaseKey(),
+      Authorization: `Bearer ${supabaseKey()}`,
+      'Content-Type': mimeType,
+      'x-upsert': 'true',
+      'Cache-Control': '31536000',
+    },
+    body: bytes,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Image storage upload failed (${res.status}): ${errText || 'Check bucket iete-media exists.'}`);
+  }
+
+  return `${supabaseUrl()}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`;
+}

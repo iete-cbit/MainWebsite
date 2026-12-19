@@ -1,0 +1,775 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  RefreshCw,
+  Download,
+  Search,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  FlaskConical,
+  Trash2,
+  ShieldCheck,
+  ShieldAlert,
+  UserPlus,
+  Check,
+  X,
+  MessageSquare,
+  UserCheck,
+  PackageCheck,
+} from 'lucide-react';
+import { api } from '../../utils/api';
+import { downloadTextFile } from '../../utils/cmsExport';
+import { useSiteData } from '../../context/SiteDataContext';
+
+/* ---------------------------------------------------------------- helpers */
+
+export function useRecords(kind) {
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api(`/api/admin?action=records&kind=${kind}`);
+      setRecords(data.records);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [kind]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const replace = (rec) => setRecords((prev) => prev.map((r) => (r.id === rec.id ? rec : r)));
+  const remove = (id) => setRecords((prev) => prev.filter((r) => r.id !== id));
+  const add = (rec) => setRecords((prev) => [rec, ...prev]);
+
+  /** Runs an admin action and updates the list with the returned record. */
+  const run = async (action, body) => {
+    const data = await api(`/api/admin?action=${action}`, { method: 'POST', body: { kind, ...body } });
+    if (data.record) replace(data.record);
+    return data;
+  };
+
+  return { records, loading, error, reload, run, remove, add, replace };
+}
+
+const fmtDate = (iso) =>
+  iso
+    ? new Date(iso).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
+
+const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+export function isPaid(r) {
+  return r.status === 'paid' || r.status === 'confirmed';
+}
+
+function toCsv(rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  return rows.map((r) => r.map(esc).join(',')).join('\n');
+}
+
+export function StatusBadge({ record }) {
+  const map = {
+    paid: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2, label: 'Paid' },
+    confirmed: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2, label: 'Confirmed' },
+    pending: { cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: Clock, label: 'Payment pending' },
+    cancelled: { cls: 'bg-slate-100 text-slate-500 border-slate-200', icon: XCircle, label: 'Cancelled' },
+  };
+  const s = map[record.status] || map.pending;
+  const Icon = s.icon;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${s.cls}`}>
+        <Icon className="w-3 h-3" /> {s.label}
+      </span>
+      {record.paymentMode === 'simulator' && (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-iete-50 text-iete-700 border border-iete-200 text-[10px] font-semibold">
+          <FlaskConical className="w-3 h-3" /> Test payment
+        </span>
+      )}
+      {record.paymentMode === 'offline' && (
+        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
+          Added offline
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Toolbar({ title, subtitle, search, setSearch, filters, filter, setFilter, onRefresh, loading, onExport, extra }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-2xl text-iete-950">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {extra}
+          <button
+            onClick={onExport}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-iete-300 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
+          <button
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-iete-300 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative md:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, roll no, email, ID..."
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-iete-600"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${
+                filter === f.id ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-iete-300'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Empty({ loading, error, children }) {
+  if (error) return <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>;
+  if (loading) return <div className="p-10 text-center text-xs text-slate-500">Loading...</div>;
+  return <div className="p-10 text-center text-xs text-slate-500 bg-white rounded-2xl border border-slate-200">{children}</div>;
+}
+
+function matches(rec, q, fields) {
+  if (!q.trim()) return true;
+  const hay = fields.map((f) => f(rec)).join(' ').toLowerCase();
+  return hay.includes(q.trim().toLowerCase());
+}
+
+function useAction(showToast) {
+  const [busyId, setBusyId] = useState('');
+  const wrap = async (id, fn, okMsg) => {
+    setBusyId(id);
+    try {
+      const out = await fn();
+      if (okMsg) showToast(typeof okMsg === 'function' ? okMsg(out) : okMsg);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+  return [busyId, wrap];
+}
+
+function PendingActions({ rec, run, remove, busyId, act }) {
+  if (rec.status === 'pending') {
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {rec.razorpayOrderId && (
+          <button
+            disabled={busyId === rec.id}
+            onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
+            className="px-2 py-1 rounded-md border border-iete-200 text-[11px] font-semibold text-iete-700 hover:bg-iete-50 cursor-pointer"
+          >
+            Re-check payment
+          </button>
+        )}
+        <button
+          disabled={busyId === rec.id}
+          onClick={() => act(rec.id, () => run('update', { id: rec.id, patch: { status: 'cancelled' } }), 'Marked as cancelled.')}
+          className="px-2 py-1 rounded-md border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  if (rec.status === 'cancelled') {
+    return (
+      <button
+        disabled={busyId === rec.id}
+        onClick={() =>
+          window.confirm(`Delete ${rec.id}?`) &&
+          act(rec.id, async () => {
+            await run('delete', { id: rec.id });
+            remove(rec.id);
+          }, 'Deleted.')
+        }
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-200 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+      >
+        <Trash2 className="w-3 h-3" /> Delete
+      </button>
+    );
+  }
+  return null;
+}
+
+const STATUS_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'paid', label: 'Paid / confirmed' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+
+function statusFilter(filter) {
+  return (r) => filter === 'all' || (filter === 'paid' ? isPaid(r) : r.status === filter);
+}
+
+/* ---------------------------------------------------------------- Merch orders */
+
+export function OrdersAdmin({ showToast }) {
+  const { records, loading, error, reload, run, remove } = useRecords('merch');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('to_collect');
+  const [busyId, act] = useAction(showToast);
+
+  const filters = [
+    { id: 'to_collect', label: 'To hand over' },
+    { id: 'collected', label: 'Collected' },
+    ...STATUS_FILTERS,
+  ];
+  const visible = records.filter(
+    (r) =>
+      (filter === 'to_collect'
+        ? isPaid(r) && r.fulfilment !== 'collected'
+        : filter === 'collected'
+          ? r.fulfilment === 'collected'
+          : statusFilter(filter)(r)) &&
+      matches(r, search, [(x) => x.id, (x) => x.customer?.rollNo, (x) => x.customer?.email, (x) => x.lines?.map((l) => l.title).join(' ')])
+  );
+
+  const exportCsv = () => {
+    const rows = [['Order', 'Date', 'Roll No', 'Email', 'Items', 'Subtotal', 'Discount', 'Total', 'Status', 'Payment ID', 'Pickup', 'Note']];
+    records.forEach((r) =>
+      rows.push([
+        r.id,
+        r.createdAt,
+        r.customer?.rollNo,
+        r.customer?.email,
+        r.lines?.map((l) => `${l.qty}x ${l.title} (${l.size}/${l.color})`).join('; '),
+        r.subtotal,
+        r.discount,
+        r.amount,
+        r.status + (r.paymentMode === 'simulator' ? ' (test)' : ''),
+        r.paymentId,
+        r.fulfilment,
+        r.adminNote,
+      ])
+    );
+    downloadTextFile('cbit-iete-merch-orders.csv', toCsv(rows), 'text/csv;charset=utf-8');
+  };
+
+  return (
+    <div className="space-y-5">
+      <Toolbar
+        title="Merch Orders"
+        subtitle="Every bag checkout is saved here. Hand items over at the ECE Block desk and mark them collected."
+        {...{ search, setSearch, filters, filter, setFilter, loading }}
+        onRefresh={reload}
+        onExport={exportCsv}
+      />
+      {visible.length === 0 ? (
+        <Empty loading={loading} error={error}>No orders in this view.</Empty>
+      ) : (
+        <div className="space-y-3">
+          {visible.map((r) => (
+            <div key={r.id} className="bg-white rounded-2xl border border-slate-200 p-5 grid md:grid-cols-12 gap-4 items-start">
+              <div className="md:col-span-3">
+                <div className="font-mono-tech font-bold text-sm text-iete-700">{r.id}</div>
+                <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
+                <div className="text-xs mt-2 font-semibold text-iete-950">{r.customer?.rollNo}</div>
+                <div className="text-[11px] text-slate-500 break-all">{r.customer?.email}</div>
+              </div>
+              <div className="md:col-span-4 space-y-1">
+                {r.lines?.map((l, i) => (
+                  <div key={i} className="text-xs text-slate-700">
+                    <span className="font-semibold">{l.qty}×</span> {l.title}{' '}
+                    <span className="text-slate-500">({l.size} · {l.color})</span>
+                  </div>
+                ))}
+                {r.promoCode && <div className="text-[11px] text-emerald-700">Promo {r.promoCode}: −{rupees(r.discount)}</div>}
+              </div>
+              <div className="md:col-span-2">
+                <div className="font-display font-extrabold text-lg text-iete-950">{rupees(r.amount)}</div>
+                <StatusBadge record={r} />
+              </div>
+              <div className="md:col-span-3 flex flex-col items-start md:items-end gap-2">
+                {isPaid(r) &&
+                  (r.fulfilment === 'collected' ? (
+                    <button
+                      disabled={busyId === r.id}
+                      onClick={() => act(r.id, () => run('update', { id: r.id, patch: { fulfilment: 'to_collect' } }), 'Marked as not collected.')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 cursor-pointer"
+                      title="Undo"
+                    >
+                      <PackageCheck className="w-4 h-4" /> Collected
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busyId === r.id}
+                      onClick={() => act(r.id, () => run('update', { id: r.id, patch: { fulfilment: 'collected' } }), `${r.id} marked collected.`)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-iete-600 hover:bg-iete-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <PackageCheck className="w-3.5 h-3.5" /> Mark collected
+                    </button>
+                  ))}
+                <PendingActions {...{ rec: r, run, remove, busyId, act }} />
+                {r.paymentId && <div className="text-[10px] font-mono-tech text-slate-400 break-all">{r.paymentId}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Members */
+
+export function MembersAdmin({ showToast }) {
+  const { siteData } = useSiteData();
+  const { records, loading, error, reload, run, remove, add } = useRecords('membership');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('paid');
+  const [busyId, act] = useAction(showToast);
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState({ name: '', rollNo: '', email: '', phone: '', branch: 'ECE', year: '', planId: '', amount: '', note: '' });
+
+  const visible = records.filter(
+    (r) =>
+      statusFilter(filter)(r) &&
+      matches(r, search, [(x) => x.id, (x) => x.customer?.name, (x) => x.customer?.rollNo, (x) => x.customer?.email, (x) => x.planName])
+  );
+
+  const submitOffline = (e) => {
+    e.preventDefault();
+    act('add', async () => {
+      const data = await api('/api/admin?action=add-member', { method: 'POST', body: form });
+      add(data.record);
+      setAddOpen(false);
+      setForm({ ...form, name: '', rollNo: '', email: '', phone: '', amount: '', note: '' });
+    }, 'Member added.');
+  };
+
+  const exportCsv = () => {
+    const rows = [['ISF ID', 'Joined', 'Name', 'Roll No', 'Email', 'Phone', 'Branch', 'Year', 'Wing', 'T-shirt', 'Plan', 'Amount', 'Status', 'Payment ID', 'Card issued', 'Note']];
+    records.forEach((r) =>
+      rows.push([
+        r.id, r.createdAt, r.customer?.name, r.customer?.rollNo, r.customer?.email, r.customer?.phone, r.customer?.branch,
+        r.customer?.year, r.customer?.wing, r.customer?.tshirtSize, r.planName, r.amount,
+        r.status + (r.paymentMode === 'simulator' ? ' (test)' : ''), r.paymentId, r.cardIssued ? 'yes' : 'no', r.adminNote,
+      ])
+    );
+    downloadTextFile('cbit-iete-members.csv', toCsv(rows), 'text/csv;charset=utf-8');
+  };
+
+  return (
+    <div className="space-y-5">
+      <Toolbar
+        title="ISF Members"
+        subtitle="Memberships bought on the website, plus anyone you add who paid at the desk. Fest member waivers are checked against this list."
+        {...{ search, setSearch, filter, setFilter, loading }}
+        filters={STATUS_FILTERS}
+        onRefresh={reload}
+        onExport={exportCsv}
+        extra={
+          <button
+            onClick={() => setAddOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-iete-600 hover:bg-iete-700 text-white text-xs font-semibold cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" /> Add offline member
+          </button>
+        }
+      />
+
+      {addOpen && (
+        <form onSubmit={submitOffline} className="bg-white rounded-2xl border border-iete-200 p-5 grid sm:grid-cols-3 gap-3">
+          {[
+            ['name', 'Full name *'],
+            ['rollNo', 'Roll No *'],
+            ['email', 'Email'],
+            ['phone', 'Phone'],
+            ['year', 'Year'],
+            ['amount', 'Amount paid (₹)'],
+          ].map(([k, ph]) => (
+            <input
+              key={k}
+              required={ph.endsWith('*')}
+              placeholder={ph}
+              value={form[k]}
+              onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+              className="px-3 py-2 text-xs border border-slate-200 rounded-lg"
+            />
+          ))}
+          <select value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })} className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+            <option value="">Plan (optional)</option>
+            {siteData.membershipPlans.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <input placeholder="Note (e.g. paid cash 12 Jan)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="sm:col-span-2 px-3 py-2 text-xs border border-slate-200 rounded-lg" />
+          <div className="sm:col-span-3 flex gap-2">
+            <button type="submit" disabled={busyId === 'add'} className="px-4 py-2 rounded-lg bg-iete-600 text-white text-xs font-semibold cursor-pointer">Save member</button>
+            <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer">Cancel</button>
+          </div>
+        </form>
+      )}
+
+      {visible.length === 0 ? (
+        <Empty loading={loading} error={error}>No members in this view.</Empty>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-iete-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="p-3">ISF ID</th>
+                <th className="p-3">Student</th>
+                <th className="p-3">Plan</th>
+                <th className="p-3">Status</th>
+                <th className="p-3">ID card</th>
+                <th className="p-3"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visible.map((r) => (
+                <tr key={r.id} className="align-top">
+                  <td className="p-3">
+                    <div className="font-mono-tech font-bold text-iete-700">{r.id}</div>
+                    <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
+                  </td>
+                  <td className="p-3">
+                    <div className="font-semibold text-iete-950">{r.customer?.name}</div>
+                    <div className="text-slate-500">{r.customer?.rollNo} · {[r.customer?.branch, r.customer?.year].filter(Boolean).join(' ')}</div>
+                    <div className="text-slate-500 break-all">{r.customer?.email} {r.customer?.phone && `· ${r.customer.phone}`}</div>
+                    {(r.customer?.wing || r.customer?.tshirtSize) && (
+                      <div className="text-[11px] text-slate-400">{r.customer?.wing} {r.customer?.tshirtSize && `· Tee ${r.customer.tshirtSize}`}</div>
+                    )}
+                    {r.adminNote && <div className="text-[11px] text-iete-700 mt-1">Note: {r.adminNote}</div>}
+                  </td>
+                  <td className="p-3">
+                    <div className="text-slate-700">{r.planName}</div>
+                    <div className="font-bold text-iete-950">{rupees(r.amount)}</div>
+                  </td>
+                  <td className="p-3"><StatusBadge record={r} /></td>
+                  <td className="p-3">
+                    {isPaid(r) && (
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(r.cardIssued)}
+                          disabled={busyId === r.id}
+                          onChange={(e) => act(r.id, () => run('update', { id: r.id, patch: { cardIssued: e.target.checked } }))}
+                          className="accent-iete-600"
+                        />
+                        Issued
+                      </label>
+                    )}
+                  </td>
+                  <td className="p-3"><PendingActions {...{ rec: r, run, remove, busyId, act }} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Fest registrations */
+
+export function RegistrationsAdmin({ showToast }) {
+  const { siteData } = useSiteData();
+  const { records, loading, error, reload, run, remove } = useRecords('fest');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('paid');
+  const [eventId, setEventId] = useState('all');
+  const [busyId, act] = useAction(showToast);
+
+  const events = useMemo(() => {
+    const names = new Map(siteData.festEvents.map((e) => [e.id, e.name]));
+    records.forEach((r) => names.set(r.eventId, r.eventName));
+    return [...names.entries()];
+  }, [siteData.festEvents, records]);
+
+  const visible = records.filter(
+    (r) =>
+      statusFilter(filter)(r) &&
+      (eventId === 'all' || r.eventId === eventId) &&
+      matches(r, search, [(x) => x.id, (x) => x.teamName, (x) => x.leader?.name, (x) => x.leader?.rollNo, (x) => x.leader?.email, (x) => x.college])
+  );
+
+  const exportCsv = () => {
+    const rows = [['Pass', 'Registered', 'Event', 'Team', 'College', 'Track', 'Leader', 'Roll No', 'Email', 'Phone', 'Teammates', 'ISF member', 'ISF ID', 'Waiver verified', 'Fee', 'Status', 'Payment ID', 'Checked in']];
+    visible.forEach((r) =>
+      rows.push([
+        r.id, r.createdAt, r.eventName, r.teamName, r.college, r.track, r.leader?.name, r.leader?.rollNo, r.leader?.email, r.leader?.phone,
+        (r.teammates || []).join('; '), r.isIsfMember ? 'yes' : 'no', r.isfMemberId, r.waiverVerified === null ? '' : r.waiverVerified ? 'yes' : 'NO',
+        r.amount, r.status + (r.paymentMode === 'simulator' ? ' (test)' : ''), r.paymentId, r.checkedIn ? 'yes' : 'no',
+      ])
+    );
+    downloadTextFile('cbit-iete-fest-registrations.csv', toCsv(rows), 'text/csv;charset=utf-8');
+  };
+
+  const confirmed = visible.filter(isPaid);
+
+  return (
+    <div className="space-y-5">
+      <Toolbar
+        title="Fest Registrations"
+        subtitle={`${confirmed.length} confirmed team${confirmed.length === 1 ? '' : 's'} in this view · ${confirmed.filter((r) => r.checkedIn).length} checked in.`}
+        {...{ search, setSearch, filter, setFilter, loading }}
+        filters={STATUS_FILTERS}
+        onRefresh={reload}
+        onExport={exportCsv}
+        extra={
+          <select value={eventId} onChange={(e) => setEventId(e.target.value)} className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white max-w-[220px]">
+            <option value="all">All events</option>
+            {events.map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        }
+      />
+
+      {visible.length === 0 ? (
+        <Empty loading={loading} error={error}>No registrations in this view.</Empty>
+      ) : (
+        <div className="space-y-3">
+          {visible.map((r) => (
+            <div key={r.id} className="bg-white rounded-2xl border border-slate-200 p-5 grid md:grid-cols-12 gap-4 items-start">
+              <div className="md:col-span-3">
+                <div className="font-mono-tech font-bold text-sm text-iete-700">{r.id}</div>
+                <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
+                <div className="text-xs font-semibold text-iete-950 mt-2">{r.eventName}</div>
+                {r.track && <div className="text-[11px] text-slate-500">{r.track}</div>}
+              </div>
+              <div className="md:col-span-4 text-xs space-y-0.5">
+                <div className="font-semibold text-iete-950">{r.teamName} <span className="font-normal text-slate-500">· {r.college}</span></div>
+                <div className="text-slate-700">Leader: {r.leader?.name} ({r.leader?.rollNo})</div>
+                <div className="text-slate-500 break-all">{r.leader?.email} · {r.leader?.phone}</div>
+                {r.teammates?.length > 0 && <div className="text-slate-500">Team: {r.teammates.join(', ')}</div>}
+              </div>
+              <div className="md:col-span-3 space-y-1.5">
+                <div className="font-display font-extrabold text-lg text-iete-950">{r.amount === 0 ? 'Free' : rupees(r.amount)}</div>
+                <StatusBadge record={r} />
+                {r.isIsfMember &&
+                  (r.waiverVerified ? (
+                    <div className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5" /> ISF waiver · {r.isfMemberId} found
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-1 text-[11px] text-amber-800 font-semibold" title="This ISF ID / Roll No is not in the Members list. Check their ID card at the desk.">
+                      <ShieldAlert className="w-3.5 h-3.5" /> ISF waiver · {r.isfMemberId} not on members list
+                    </div>
+                  ))}
+              </div>
+              <div className="md:col-span-2 flex flex-col items-start md:items-end gap-2">
+                {isPaid(r) && (
+                  <button
+                    disabled={busyId === r.id}
+                    onClick={() => act(r.id, () => run('update', { id: r.id, patch: { checkedIn: !r.checkedIn } }))}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      r.checkedIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-iete-600 hover:bg-iete-700 text-white'
+                    }`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" /> {r.checkedIn ? 'Checked in' : 'Check in'}
+                  </button>
+                )}
+                <PendingActions {...{ rec: r, run, remove, busyId, act }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Inbox */
+
+export function InboxAdmin({ showToast }) {
+  const { applyServerChange } = useSiteData();
+  const messages = useRecords('message');
+  const profiles = useRecords('profile');
+  const [view, setView] = useState('messages');
+  const [busyId, act] = useAction(showToast);
+
+  const newMessages = messages.records.filter((m) => m.status === 'new').length;
+  const pendingProfiles = profiles.records.filter((p) => p.status === 'pending').length;
+
+  const approve = (p) =>
+    act(p.id, async () => {
+      const data = await api('/api/admin?action=approve-profile', { method: 'POST', body: { id: p.id } });
+      profiles.replace(data.record);
+      applyServerChange(
+        (content) => ({ ...content, directory: [data.person, ...content.directory.filter((x) => x.id !== data.person.id)] }),
+        data.updatedAt
+      );
+    }, `${p.name} is now listed on the Chat with a Student page.`);
+
+  const del = (store, rec) =>
+    window.confirm('Delete this permanently?') &&
+    act(rec.id, async () => {
+      await store.run('delete', { id: rec.id });
+      store.remove(rec.id);
+    }, 'Deleted.');
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-2xl text-iete-950">Inbox</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Messages sent to students/alumni from the Chat page, and requests to be listed in the directory.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            messages.reload();
+            profiles.reload();
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+        </button>
+      </div>
+
+      <div className="flex gap-1.5">
+        {[
+          ['messages', `Messages${newMessages ? ` (${newMessages} new)` : ''}`],
+          ['profiles', `Profile requests${pendingProfiles ? ` (${pendingProfiles})` : ''}`],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setView(id)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
+              view === id ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'messages' &&
+        (messages.records.length === 0 ? (
+          <Empty loading={messages.loading} error={messages.error}>No messages yet.</Empty>
+        ) : (
+          <div className="space-y-3">
+            {messages.records.map((m) => (
+              <div key={m.id} className={`bg-white rounded-2xl border p-5 ${m.status === 'new' ? 'border-iete-300' : 'border-slate-200 opacity-80'}`}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="text-xs">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-iete-600" />
+                      <span className="font-semibold text-iete-950">{m.senderName}</span>
+                      <span className="text-slate-400">→</span>
+                      <span className="font-semibold text-iete-700">{m.personName}</span>
+                      {m.status === 'new' && <span className="px-1.5 py-0.5 rounded bg-iete-600 text-white text-[10px] font-bold">NEW</span>}
+                    </div>
+                    <div className="text-slate-500 mt-1 break-all">Reply to: {m.senderContact} · {fmtDate(m.createdAt)}</div>
+                    {m.topic && <div className="text-slate-500">Topic: {m.topic}</div>}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      disabled={busyId === m.id}
+                      onClick={() => act(m.id, () => messages.run('update', { id: m.id, patch: { status: m.status === 'new' ? 'handled' : 'new' } }))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-iete-50 cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" /> {m.status === 'new' ? 'Mark handled' : 'Mark new'}
+                    </button>
+                    <button onClick={() => del(messages, m)} className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer" aria-label="Delete message">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-3 text-sm text-slate-700 whitespace-pre-wrap">{m.message}</p>
+              </div>
+            ))}
+          </div>
+        ))}
+
+      {view === 'profiles' &&
+        (profiles.records.length === 0 ? (
+          <Empty loading={profiles.loading} error={profiles.error}>No profile requests yet.</Empty>
+        ) : (
+          <div className="space-y-3">
+            {profiles.records.map((p) => (
+              <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
+                <div className="text-xs space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-iete-950">{p.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-iete-50 text-iete-700 text-[10px] font-semibold">{p.roleType}</span>
+                    <span className="text-slate-500">{p.batch}</span>
+                  </div>
+                  <div className="text-slate-700">{p.title} · {p.wing}</div>
+                  <div className="text-slate-500">Topics: {p.topics}</div>
+                  <p className="text-slate-600">{p.bio}</p>
+                  <div className="text-slate-500 break-all">
+                    {p.linkedin && <a href={p.linkedin} target="_blank" rel="noreferrer" className="text-iete-600 underline mr-3">LinkedIn</a>}
+                    {p.instagram && <a href={p.instagram} target="_blank" rel="noreferrer" className="text-iete-600 underline">Instagram</a>}
+                  </div>
+                  <div className="text-[11px] text-slate-400">{fmtDate(p.createdAt)}</div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 shrink-0">
+                  {p.status === 'approved' ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><CheckCircle2 className="w-4 h-4" /> Listed</span>
+                  ) : (
+                    <>
+                      <button
+                        disabled={busyId === p.id}
+                        onClick={() => approve(p)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-iete-600 hover:bg-iete-700 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" /> Approve &amp; list
+                      </button>
+                      {p.status !== 'rejected' && (
+                        <button
+                          disabled={busyId === p.id}
+                          onClick={() => act(p.id, () => profiles.run('update', { id: p.id, patch: { status: 'rejected' } }), 'Request declined.')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" /> Decline
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button onClick={() => del(profiles, p)} className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer" aria-label="Delete request">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+    </div>
+  );
+}

@@ -1,0 +1,48 @@
+/**
+ * POST /api/verify-payment
+ *
+ * Confirms a checkout started by /api/create-order.
+ * - Live: checks the Razorpay HMAC signature AND that it belongs to this record's order.
+ * - Simulator (local dev / previews without keys only): accepts { simulated: true }.
+ *
+ * Body: { kind, recordId, razorpay_order_id, razorpay_payment_id, razorpay_signature }
+ */
+import crypto from 'node:crypto';
+import { route, sendJson, readBody, httpError } from './_lib/http.js';
+import { getRecord, markPaid } from './_lib/records.js';
+import { paymentMode, verifySignature } from './_lib/razorpay.js';
+
+export default route(async (req, res) => {
+  if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
+  const body = await readBody(req);
+  if (!['merch', 'membership', 'fest'].includes(body.kind)) throw httpError(400, 'Unknown checkout type.');
+
+  const record = await getRecord(body.kind, body.recordId);
+
+  // Already confirmed (e.g. the browser retried): just return it.
+  if (record.status === 'paid' || record.status === 'confirmed') {
+    return sendJson(res, 200, { verified: true, record });
+  }
+
+  if (body.simulated) {
+    if (paymentMode() !== 'simulator' || record.paymentMode !== 'simulator') {
+      throw httpError(400, 'Simulated payments are only allowed in local testing.');
+    }
+    const paid = await markPaid(record, {
+      paymentId: `sim_${crypto.randomBytes(5).toString('hex')}`,
+      mode: 'simulator',
+    });
+    return sendJson(res, 200, { verified: true, record: paid });
+  }
+
+  const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = body;
+  if (!record.razorpayOrderId || orderId !== record.razorpayOrderId) {
+    throw httpError(400, 'This payment does not match your order.');
+  }
+  if (!verifySignature(orderId, paymentId, signature)) {
+    throw httpError(400, 'Payment signature verification failed.');
+  }
+
+  const paid = await markPaid(record, { paymentId, mode: 'live' });
+  return sendJson(res, 200, { verified: true, record: paid });
+});

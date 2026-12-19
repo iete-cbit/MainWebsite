@@ -1,0 +1,463 @@
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Ticket,
+  Calendar,
+  MapPin,
+  Users,
+  Trophy,
+  CheckCircle2,
+  Plus,
+  Trash2,
+  Download,
+  CreditCard,
+} from 'lucide-react';
+import { useSiteData } from '../context/SiteDataContext';
+import { startCheckout } from '../utils/razorpay';
+import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
+
+export default function FestRegistrationsPage({ onOpenSimulator }) {
+  const { siteData } = useSiteData();
+  const { festEvents } = siteData;
+  const [searchParams] = useSearchParams();
+  const initialSlug = searchParams.get('event');
+  const [selectedEventId, setSelectedEventId] = useState(
+    () => (festEvents.find((f) => f.id === initialSlug) || festEvents[0])?.id || ''
+  );
+  const selectedEvent = festEvents.find((f) => f.id === selectedEventId) || festEvents[0];
+
+  const [isIsfMember, setIsIsfMember] = useState(true);
+  const [isfMemberId, setIsfMemberId] = useState('');
+  const [teamName, setTeamName] = useState('');
+  const [college, setCollege] = useState('CBIT, Hyderabad');
+  const [selectedTrack, setSelectedTrack] = useState(selectedEvent?.tracks?.[0] || '');
+  const [leader, setLeader] = useState({ name: '', rollNo: '', email: '', phone: '' });
+  const [members, setMembers] = useState(['']);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [tickets, setTickets] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cbit_iete_fest_tickets');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    setSelectedTrack(selectedEvent?.tracks?.[0] || '');
+    setError('');
+  }, [selectedEvent]);
+
+  useEffect(() => {
+    localStorage.setItem('cbit_iete_fest_tickets', JSON.stringify(tickets));
+  }, [tickets]);
+
+  if (!selectedEvent) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-24 text-center">
+        <h1 className="font-display font-bold text-2xl mb-2">No Fest Events Configured</h1>
+        <p className="text-sm text-slate-600">
+          Add a fest event from the Admin Panel to open registrations.
+        </p>
+      </div>
+    );
+  }
+
+  const payableAmount = isIsfMember ? selectedEvent.isfFee : selectedEvent.standardFee;
+
+  const addMember = () => {
+    if (members.length + 1 < selectedEvent.maxTeam) {
+      setMembers([...members, '']);
+    }
+  };
+
+  const removeMember = (idx) => {
+    setMembers(members.filter((_, i) => i !== idx));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!leader.name.trim() || !leader.rollNo.trim() || !leader.email.trim() || !leader.phone.trim()) {
+      setError('Please complete all required team leader fields.');
+      return;
+    }
+    if (isIsfMember && !isfMemberId.trim()) {
+      setError('Please enter your CBIT Roll No. or ISF ID for the member fee waiver.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const record = await startCheckout(
+        {
+          kind: 'fest',
+          eventId: selectedEvent.id,
+          isIsfMember,
+          isfMemberId,
+          teamName,
+          college,
+          track: selectedTrack,
+          leader,
+          teammates: members.filter((m) => m.trim()),
+        },
+        { onOpenSimulator }
+      );
+      setTickets([
+        {
+          ticketCode: record.id,
+          eventId: record.eventId,
+          eventName: record.eventName,
+          date: record.eventDate,
+          venue: record.venue,
+          teamName: record.teamName,
+          leader: record.leader,
+          track: record.track,
+          amountPaid: record.amount,
+          paymentId: record.paymentId,
+          test: record.paymentMode === 'simulator',
+          registeredAt: new Date(record.createdAt).toLocaleString('en-IN'),
+        },
+        ...tickets,
+      ]);
+      setTeamName('');
+      setMembers(['']);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportCsv = () => {
+    if (tickets.length === 0) return;
+    const headers = ['TicketCode', 'Event', 'Team', 'Leader', 'RollNo', 'Email', 'Track', 'Fee'];
+    const rows = tickets.map((t) => [
+      t.ticketCode,
+      `"${t.eventName}"`,
+      `"${t.teamName}"`,
+      `"${t.leader.name}"`,
+      t.leader.rollNo,
+      t.leader.email,
+      `"${t.track}"`,
+      t.amountPaid,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'cbit-iete-fest-registrations.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="bg-iete-50 min-h-screen">
+      <section className="bg-iete-950 text-white py-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
+            Direct Fest Registrations · No Google Forms
+          </p>
+          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
+            Fest Arena &amp; Instant Registration
+          </h1>
+          <p className="text-slate-300 max-w-2xl text-base sm:text-lg leading-relaxed">
+            Pick any fest event below to read its guidelines and register your team directly.
+          </p>
+        </div>
+      </section>
+
+      {/* Clean Horizontal Event Tabs */}
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap gap-2">
+          {festEvents.map((evt) => (
+            <button
+              key={evt.id}
+              type="button"
+              onClick={() => setSelectedEventId(evt.id)}
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                evt.id === selectedEvent.id
+                  ? 'bg-iete-600 text-white'
+                  : 'bg-iete-50 text-slate-600 hover:text-iete-950'
+              }`}
+            >
+              {evt.name.split('—')[0].trim()}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Two-Column Airy Layout */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid lg:grid-cols-12 gap-10 items-start">
+        {/* Left: Clean Event Details */}
+        <div className="lg:col-span-6 space-y-6">
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-mono-tech text-iete-600 font-semibold">
+                {selectedEvent.festName}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-iete-700">
+                <Trophy className="w-4 h-4" /> {selectedEvent.prizePool}
+              </span>
+            </div>
+
+            <h2 className="font-display font-extrabold text-2xl text-iete-950">
+              {selectedEvent.name}
+            </h2>
+
+            <PhotoGalleryStrip
+              images={selectedEvent.images || []}
+              title={selectedEvent.name}
+            />
+
+            <div className="grid sm:grid-cols-2 gap-4 text-xs text-slate-600 py-4 border-y border-slate-100">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-iete-600" />
+                <span>{selectedEvent.date} · {selectedEvent.time}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-iete-600" />
+                <span>{selectedEvent.venue}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-slate-500" />
+                <span>Team: {selectedEvent.teamSize}</span>
+              </div>
+              <div className="flex items-center gap-2 font-semibold text-emerald-700">
+                <Ticket className="w-4 h-4" />
+                <span>ISF: Free · Standard: ₹{selectedEvent.standardFee}</span>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
+                Rules &amp; Guidelines
+              </h3>
+              <ul className="space-y-2.5">
+                {selectedEvent.rules.map((r) => (
+                  <li key={r} className="flex items-start gap-2.5 text-sm text-slate-600">
+                    <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
+                    <span>{r}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {tickets.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-7 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display font-bold text-base text-iete-950">
+                  Your Fest Passes ({tickets.length})
+                </h3>
+                <button
+                  onClick={exportCsv}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:underline cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+              </div>
+              <div className="space-y-3">
+                {tickets.map((t) => (
+                  <div
+                    key={t.ticketCode}
+                    className="rounded-xl bg-iete-950 text-white p-4 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-mono-tech text-emerald-400 font-bold">{t.ticketCode}</div>
+                      <div className="font-semibold text-sm mt-0.5">{t.eventName}</div>
+                      <div className="text-slate-400">{t.teamName} · {t.track}</div>
+                    </div>
+                    <div className="font-mono-tech text-slate-300">{t.date}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Clean Spacious Form */}
+        <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
+          <div>
+            <h2 className="font-display font-bold text-xl text-iete-950">Team Registration</h2>
+            <p className="text-xs text-slate-500 mt-1">{selectedEvent.name}</p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="p-4 rounded-xl bg-iete-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-iete-950">CBIT IETE-ISF Member?</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsIsfMember(true)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      isIsfMember ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Yes (Free)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsIsfMember(false)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      !isIsfMember ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Non-ISF (₹{selectedEvent.standardFee})
+                  </button>
+                </div>
+              </div>
+              {isIsfMember && (
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter ISF Member ID or CBIT Roll No."
+                  value={isfMemberId}
+                  onChange={(e) => setIsfMemberId(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                />
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <input
+                type="text"
+                required={selectedEvent.minTeam > 1}
+                placeholder={selectedEvent.minTeam === 1 ? 'Team Name (Optional)' : 'Team Name *'}
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="College Name"
+                value={college}
+                onChange={(e) => setCollege(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+
+            <select
+              value={selectedTrack}
+              onChange={(e) => setSelectedTrack(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
+            >
+              {selectedEvent.tracks.map((tr) => (
+                <option key={tr} value={tr}>
+                  Track: {tr}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <input
+                type="text"
+                required
+                placeholder="Team Leader Name *"
+                value={leader.name}
+                onChange={(e) => setLeader({ ...leader, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Roll Number *"
+                value={leader.rollNo}
+                onChange={(e) => setLeader({ ...leader, rollNo: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email Address *"
+                value={leader.email}
+                onChange={(e) => setLeader({ ...leader, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="tel"
+                required
+                placeholder="Mobile Number *"
+                value={leader.phone}
+                onChange={(e) => setLeader({ ...leader, phone: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+
+            {selectedEvent.maxTeam > 1 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">
+                    Teammates (Max {selectedEvent.maxTeam - 1})
+                  </span>
+                  {members.length + 1 < selectedEvent.maxTeam && (
+                    <button
+                      type="button"
+                      onClick={addMember}
+                      className="inline-flex items-center gap-1 text-iete-600 font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Teammate
+                    </button>
+                  )}
+                </div>
+                {members.map((m, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder={`Teammate ${idx + 2} Name & Roll No.`}
+                      value={m}
+                      onChange={(e) => {
+                        const copy = [...members];
+                        copy[idx] = e.target.value;
+                        setMembers(copy);
+                      }}
+                      className="flex-1 px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
+                    />
+                    {members.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeMember(idx)}
+                        className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-3.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {busy ? (
+                'Registering...'
+              ) : payableAmount === 0 ? (
+                <>
+                  <Ticket className="w-4 h-4" /> Generate Fest Pass (Free)
+                </>
+              ) : (
+                <>
+                  <CreditCard className="w-4 h-4" /> Pay ₹{payableAmount} &amp; Register
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

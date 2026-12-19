@@ -1,0 +1,86 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Search } from 'lucide-react';
+import { useSiteData } from '../context/SiteDataContext';
+
+export default function ProjectsPage() {
+  const { siteData } = useSiteData();
+  const { projectWings } = siteData;
+  const [query, setQuery] = useState('');
+
+  const matchingWings = projectWings.filter(
+    (w) =>
+      !query.trim() ||
+      w.name.toLowerCase().includes(query.toLowerCase()) ||
+      w.tagline.toLowerCase().includes(query.toLowerCase()) ||
+      w.projects.some((p) => p.title.toLowerCase().includes(query.toLowerCase()))
+  );
+
+  return (
+    <div className="bg-white">
+      <section className="bg-iete-950 text-white py-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
+              Projects · Technical Wings
+            </p>
+            <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
+              Explore Our Project Wings
+            </h1>
+            <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
+              Select a wing below to open its dedicated page, lab infrastructure, and student
+              hardware portfolio.
+            </p>
+          </div>
+
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search wings or projects..."
+              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-lg bg-white text-iete-950 focus:outline-none"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-20 bg-iete-50">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            {matchingWings.map((wing) => (
+              <Link
+                key={wing.slug}
+                to={`/projects/${wing.slug}`}
+                className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col"
+              >
+                <div className="h-48 bg-iete-950 overflow-hidden">
+                  <img
+                    src={wing.image}
+                    alt={wing.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
+                <div className="p-7 flex-1 flex flex-col">
+                  <span className="text-[11px] font-mono-tech text-iete-600 font-semibold mb-1.5">
+                    {wing.projects.length} Active Projects
+                  </span>
+                  <h2 className="font-display font-bold text-xl text-iete-950 group-hover:text-iete-600 transition-colors mb-2">
+                    {wing.name}
+                  </h2>
+                  <p className="text-sm text-slate-600 leading-relaxed flex-1 mb-5">
+                    {wing.tagline}
+                  </p>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 group-hover:text-iete-600">
+                    Open {wing.shortName} <ArrowRight className="w-4 h-4" />
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

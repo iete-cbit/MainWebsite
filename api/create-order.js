@@ -1,0 +1,224 @@
+/**
+ * POST /api/create-order
+ *
+ * Starts a checkout for a merch order, a membership or a fest registration.
+ * The server looks up the real price from the published website content, saves a
+ * pending record, and (when Razorpay keys are set) creates the Razorpay order.
+ *
+ * Body: { kind: 'merch' | 'membership' | 'fest', ...details }
+ */
+import crypto from 'node:crypto';
+import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
+import { getPublished } from './_lib/content.js';
+import { incrWithTtl, isVerifiedMember } from './_lib/store.js';
+import { saveRecord } from './_lib/records.js';
+import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
+import { priceMerch, priceMembership, priceFest, PricingError } from '../src/utils/pricing.js';
+
+function requireFields(obj, fields) {
+  for (const [key, label] of fields) {
+    if (!clean(obj?.[key])) throw httpError(400, `Please enter ${label}.`);
+  }
+}
+
+async function buildMerch(body, content) {
+  const customer = {
+    name: clean(body.customer?.name, 80),
+    rollNo: clean(body.customer?.rollNo, 30),
+    email: clean(body.customer?.email, 120),
+    phone: clean(body.customer?.phone, 20),
+  };
+  requireFields(customer, [['rollNo', 'your CBIT Roll No'], ['email', 'your email']]);
+  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({
+    id: clean(i.id, 80),
+    size: clean(i.size, 20),
+    color: clean(i.color, 60),
+    qty: i.qty,
+  }));
+  const priced = priceMerch(content.merchProducts, items, body.promoCode);
+  return {
+    id: makeId('MERCH'),
+    kind: 'merch',
+    customer,
+    lines: priced.lines,
+    subtotal: priced.subtotal,
+    discount: priced.discount,
+    promoCode: priced.promoCode,
+    amount: priced.total,
+    description: `CBIT IETE Merch Order (${priced.lines.reduce((s, l) => s + l.qty, 0)} items)`,
+  };
+}
+
+async function buildMembership(body, content) {
+  const c = body.customer || {};
+  const customer = {
+    name: clean(c.name, 80),
+    rollNo: clean(c.rollNo, 30),
+    branch: clean(c.branch, 30),
+    year: clean(c.year, 20),
+    email: clean(c.email, 120),
+    phone: clean(c.phone, 20),
+    wing: clean(c.wing, 80),
+    tshirtSize: clean(c.tshirtSize, 10),
+  };
+  requireFields(customer, [
+    ['name', 'your full name'],
+    ['rollNo', 'your Roll No'],
+    ['email', 'your email'],
+    ['phone', 'your phone number'],
+  ]);
+  const { plan, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
+  return {
+    id: makeId('CBIT-ISF'),
+    kind: 'membership',
+    customer,
+    planId: plan.id,
+    planName: plan.name,
+    amount: total,
+    description: `${plan.name} (${customer.rollNo})`,
+  };
+}
+
+async function buildFest(body, content) {
+  const leader = {
+    name: clean(body.leader?.name, 80),
+    rollNo: clean(body.leader?.rollNo, 30),
+    email: clean(body.leader?.email, 120),
+    phone: clean(body.leader?.phone, 20),
+  };
+  requireFields(leader, [
+    ['name', 'the team leader name'],
+    ['rollNo', 'the team leader Roll No'],
+    ['email', 'the team leader email'],
+    ['phone', 'the team leader phone'],
+  ]);
+  const isIsfMember = Boolean(body.isIsfMember);
+  const isfMemberId = clean(body.isfMemberId, 40);
+  if (isIsfMember && !isfMemberId) {
+    throw httpError(400, 'Please enter your ISF ID or Roll No. for the member fee waiver.');
+  }
+  const { event, total } = priceFest(content.festEvents, clean(body.eventId, 80), isIsfMember);
+  const teammates = (Array.isArray(body.teammates) ? body.teammates : [])
+    .map((t) => clean(t, 100))
+    .filter(Boolean);
+  if (event.maxTeam && teammates.length + 1 > event.maxTeam) {
+    throw httpError(400, `This event allows at most ${event.maxTeam} members per team.`);
+  }
+  const track = clean(body.track, 120);
+  if (event.tracks?.length && track && !event.tracks.includes(track)) {
+    throw httpError(400, 'Please pick one of the listed tracks.');
+  }
+
+  // Check the member waiver using an indexed lookup (fast at 100k+ members).
+  let waiverVerified = null;
+  if (isIsfMember) {
+    waiverVerified = await isVerifiedMember(isfMemberId);
+  }
+
+  return {
+    id: makeId('FEST'),
+    kind: 'fest',
+    eventId: event.id,
+    eventName: event.name,
+    eventDate: event.date,
+    venue: event.venue,
+    teamName: clean(body.teamName, 80) || leader.name,
+    college: clean(body.college, 120),
+    track,
+    leader,
+    teammates,
+    isIsfMember,
+    isfMemberId,
+    waiverVerified,
+    customer: { name: leader.name, email: leader.email, phone: leader.phone, rollNo: leader.rollNo },
+    amount: total,
+    description: `Fest Registration: ${event.name}`,
+  };
+}
+
+const BUILDERS = { merch: buildMerch, membership: buildMembership, fest: buildFest };
+
+export default route(async (req, res) => {
+  if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
+
+  const body = await readBody(req);
+  const ip = clientIp(req);
+  // Campus Wi-Fi safe: allow a full auditorium behind one NAT IP, while capping any single user.
+  const ipAttempts = await incrWithTtl(`checkout:ip:${ip}`, 10 * 60);
+  if (ipAttempts > 250) {
+    throw httpError(429, 'Checkout traffic is very busy right now. Please try again in a minute.');
+  }
+  const userToken = clean(
+    body.customer?.email || body.customer?.rollNo || body.leader?.email || body.leader?.rollNo,
+    120
+  ).toLowerCase();
+  if (userToken) {
+    const userHash = crypto.createHash('sha256').update(`${ip}:${userToken}`).digest('hex').slice(0, 16);
+    const userAttempts = await incrWithTtl(`checkout:u:${userHash}`, 10 * 60);
+    if (userAttempts > 15) {
+      throw httpError(429, 'Too many checkout attempts for this account. Please wait a few minutes.');
+    }
+  }
+
+  const build = BUILDERS[body.kind];
+  if (!build) throw httpError(400, 'Unknown checkout type.');
+
+  const { content } = await getPublished();
+  let record;
+  try {
+    record = await build(body, content);
+  } catch (err) {
+    if (err instanceof PricingError) throw httpError(400, err.message);
+    throw err;
+  }
+  if (!isEmail(record.customer.email)) throw httpError(400, 'Please enter a valid email address.');
+
+  record.createdAt = new Date().toISOString();
+
+  // Free (e.g. ISF member fee waiver): confirm straight away.
+  if (record.amount === 0) {
+    record.status = 'confirmed';
+    record.paymentId = 'FREE';
+    record.paidAt = record.createdAt;
+    await saveRecord(record);
+    return sendJson(res, 200, { free: true, record });
+  }
+
+  const mode = paymentMode();
+  if (mode === 'disabled') {
+    throw httpError(
+      503,
+      'Online payments are not switched on yet. Please contact the IETE desk at the ECE Block.'
+    );
+  }
+
+  record.status = 'pending';
+  record.paymentMode = mode;
+  if (record.kind === 'merch') record.fulfilment = 'awaiting_payment';
+
+  if (mode === 'live') {
+    const order = await createRazorpayOrder({
+      amountPaise: Math.round(record.amount * 100),
+      receipt: record.id,
+      notes: { record_id: record.id, kind: record.kind, roll_number: record.customer.rollNo || '' },
+    });
+    record.razorpayOrderId = order.id;
+  }
+
+  await saveRecord(record);
+
+  return sendJson(res, 200, {
+    mode,
+    recordId: record.id,
+    kind: record.kind,
+    amount: record.amount,
+    description: record.description,
+    razorpayOrderId: record.razorpayOrderId || null,
+    keyId: mode === 'live' ? publicKeyId() : null,
+    prefill: {
+      name: record.customer.name || record.customer.rollNo || '',
+      email: record.customer.email,
+      contact: record.customer.phone || '',
+    },
+  });
+});

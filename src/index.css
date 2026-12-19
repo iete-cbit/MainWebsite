@@ -1,0 +1,9 @@
+/*
+ * CBIT IETE Student Forum — Traditional CSS Entrypoint
+ * No Tailwind compiler or build plugin is used.
+ *
+ * - styles/base.css   : Brand color variables, CSS reset, typography & animations
+ * - styles/layout.css : Layout, spacing, colors, cards, forms & responsive rules
+ */
+@import "./styles/base.css";
+@import "./styles/layout.css";
