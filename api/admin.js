@@ -24,6 +24,7 @@ import {
 } from './_lib/auth.js';
 import { storageMode, mediaMode, hgetall, hdel, getJSON, setJSON } from './_lib/store.js';
 import { collectionFor, getRecord, saveRecord, markPaid } from './_lib/records.js';
+import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
 import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
 
@@ -190,7 +191,9 @@ export default route(async (req, res) => {
       createdAt: now,
       paidAt: now,
     };
-    return sendJson(res, 200, { record: await saveRecord(rec) });
+    const saved = await saveRecord(rec);
+    await sendRecordConfirmationEmails(saved);
+    return sendJson(res, 200, { record: saved });
   }
 
   if (action === 'approve-profile') {

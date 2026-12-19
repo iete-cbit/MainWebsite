@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError, clean, makeId, clientIp } from './_lib/http.js';
 import { incrWithTtl } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
+import { sendInboxNotification } from './_lib/brevo.js';
 
 function safeUrl(value) {
   const v = clean(value, 300);
@@ -47,6 +48,7 @@ export default route(async (req, res) => {
       throw httpError(400, 'Please fill in your name, contact and message.');
     }
     await saveRecord(rec);
+    await sendInboxNotification(rec);
     return sendJson(res, 200, { ok: true, id: rec.id });
   }
 
@@ -71,6 +73,7 @@ export default route(async (req, res) => {
       throw httpError(400, 'Please fill in your name, batch, role and a short bio.');
     }
     await saveRecord(rec);
+    await sendInboxNotification(rec);
     return sendJson(res, 200, { ok: true, id: rec.id });
   }
 

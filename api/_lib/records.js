@@ -1,6 +1,7 @@
 /** Orders, memberships, fest registrations, messages and profile requests. */
 import { hget, hset } from './store.js';
 import { httpError } from './http.js';
+import { sendRecordConfirmationEmails } from './brevo.js';
 
 export const KINDS = {
   merch: 'records:merch',
@@ -34,5 +35,7 @@ export async function markPaid(rec, { paymentId, mode }) {
   rec.paymentMode = mode;
   rec.paidAt = new Date().toISOString();
   if (rec.kind === 'merch') rec.fulfilment = 'to_collect';
-  return saveRecord(rec);
+  const saved = await saveRecord(rec);
+  await sendRecordConfirmationEmails(saved);
+  return saved;
 }

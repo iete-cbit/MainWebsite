@@ -12,6 +12,7 @@ import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp 
 import { getPublished } from './_lib/content.js';
 import { incrWithTtl, isVerifiedMember } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
+import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { priceMerch, priceMembership, priceFest, PricingError } from '../src/utils/pricing.js';
 
@@ -181,6 +182,7 @@ export default route(async (req, res) => {
     record.paymentId = 'FREE';
     record.paidAt = record.createdAt;
     await saveRecord(record);
+    await sendRecordConfirmationEmails(record);
     return sendJson(res, 200, { free: true, record });
   }
 

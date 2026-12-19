@@ -5,7 +5,8 @@
  *   BREVO_API_KEY         – from Brevo → SMTP & API → API Keys (starts with xkeysib-...)
  *   BREVO_SENDER_EMAIL    – verified sender email in Brevo (e.g. cbitietestudentforum@gmail.com)
  *   ADMIN_RECOVERY_EMAIL  – where admin reset OTPs & security alerts are sent
- *                           (defaults to BREVO_SENDER_EMAIL or cbitietestudentforum@gmail.com)
+ *   ADMIN_NOTIFY_EMAIL    – optional separate inbox for order/member/fest alerts
+ *                           (defaults to ADMIN_RECOVERY_EMAIL → BREVO_SENDER_EMAIL)
  */
 import { httpError } from './http.js';
 
@@ -17,11 +18,60 @@ const senderName = () => process.env.BREVO_SENDER_NAME || 'CBIT IETE Student For
 export const recoveryEmail = () =>
   process.env.ADMIN_RECOVERY_EMAIL || process.env.BREVO_SENDER_EMAIL || 'cbitietestudentforum@gmail.com';
 
+export const notifyEmail = () =>
+  process.env.ADMIN_NOTIFY_EMAIL || recoveryEmail();
+
 export function brevoConfigured() {
   return Boolean(apiKey() && senderEmail());
 }
 
-export async function sendBrevoEmail({ to, subject, htmlContent, textContent }) {
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatInr(amount) {
+  return `₹${Number(amount || 0).toLocaleString('en-IN')}`;
+}
+
+function emailShell(title, bodyHtml) {
+  return `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#05053a;background:#ffffff;border:1px solid #e3e7ff;border-radius:14px;">
+      <div style="border-bottom:2px solid #0304d2;padding-bottom:12px;margin-bottom:18px;">
+        <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#64748b;font-weight:700;">CBIT IETE Student Forum</div>
+        <h2 style="margin:4px 0 0;color:#0304d2;font-size:20px;">${escapeHtml(title)}</h2>
+      </div>
+      ${bodyHtml}
+      <div style="margin-top:24px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+        Department of ECE · Chaitanya Bharathi Institute of Technology, Hyderabad
+      </div>
+    </div>
+  `;
+}
+
+function detailRows(rows) {
+  return `
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin:14px 0;">
+      ${rows
+        .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+        .map(
+          ([label, value]) => `
+            <tr>
+              <td style="padding:7px 10px 7px 0;color:#64748b;border-bottom:1px solid #f1f5f9;width:38%;vertical-align:top;">${escapeHtml(label)}</td>
+              <td style="padding:7px 0;color:#05053a;font-weight:600;border-bottom:1px solid #f1f5f9;">${escapeHtml(value)}</td>
+            </tr>
+          `
+        )
+        .join('')}
+    </table>
+  `;
+}
+
+export async function sendBrevoEmail({ to, subject, htmlContent, textContent, replyTo }) {
   if (!brevoConfigured()) {
     throw httpError(
       503,
@@ -39,6 +89,7 @@ export async function sendBrevoEmail({ to, subject, htmlContent, textContent }) 
     body: JSON.stringify({
       sender: { name: senderName(), email: senderEmail() },
       to: [{ email: to }],
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
       subject,
       htmlContent,
       textContent,
@@ -52,24 +103,34 @@ export async function sendBrevoEmail({ to, subject, htmlContent, textContent }) 
   return true;
 }
 
+async function sendSafe(opts) {
+  if (!brevoConfigured() || !opts.to) return false;
+  try {
+    return await sendBrevoEmail(opts);
+  } catch (err) {
+    console.error('[brevo]', err?.message || err);
+    return false;
+  }
+}
+
 export async function sendResetOtpEmail({ code, expiresMinutes = 10 }) {
   const to = recoveryEmail();
   const subject = 'CBIT IETE Admin — Password Reset Code';
   const textContent = `Your CBIT IETE Admin password reset code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, ignore this email.`;
-  const htmlContent = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#05053a;">
-      <h2 style="margin:0 0 12px;color:#0304d2;">CBIT IETE Admin Reset Code</h2>
-      <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 20px;">
+  const htmlContent = emailShell(
+    'Admin Password Reset Code',
+    `
+      <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 18px;">
         Use the 6-digit code below to reset your admin panel password. It expires in <strong>${expiresMinutes} minutes</strong>.
       </p>
-      <div style="font-size:28px;font-weight:800;letter-spacing:0.3em;text-align:center;background:#f3f5ff;border:1px solid #c5ccff;border-radius:12px;padding:16px;color:#0304d2;margin-bottom:20px;">
-        ${code}
+      <div style="font-size:28px;font-weight:800;letter-spacing:0.3em;text-align:center;background:#f3f5ff;border:1px solid #c5ccff;border-radius:12px;padding:16px;color:#0304d2;margin-bottom:18px;">
+        ${escapeHtml(code)}
       </div>
       <p style="font-size:12px;color:#64748b;margin:0;">
         If you did not request a password reset, you can safely ignore this email.
       </p>
-    </div>
-  `;
+    `
+  );
   return sendBrevoEmail({ to, subject, htmlContent, textContent });
 }
 
@@ -79,17 +140,211 @@ export async function sendPasswordChangedAlert({ via }) {
   const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
   const subject = 'CBIT IETE Admin — Password Changed';
   const textContent = `Your CBIT IETE Admin password was changed (${via}) on ${when} IST. All previous sessions have been logged out.\n\nIf this wasn't you, use "Forgot password?" on /admin right away to reclaim access.`;
-  const htmlContent = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#05053a;">
-      <h2 style="margin:0 0 12px;color:#0304d2;">Admin Password Changed</h2>
+  const htmlContent = emailShell(
+    'Admin Password Changed',
+    `
       <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 12px;">
-        The CBIT IETE Admin password was changed via <strong>${via}</strong> on <strong>${when} IST</strong>.
+        The CBIT IETE Admin password was changed via <strong>${escapeHtml(via)}</strong> on <strong>${escapeHtml(when)} IST</strong>.
         All other signed-in devices have been logged out.
       </p>
       <p style="font-size:13px;color:#dc2626;margin:0;">
         If this was not you, open <strong>/admin</strong> and click <strong>Forgot password?</strong> immediately to reset it.
       </p>
-    </div>
-  `;
-  return sendBrevoEmail({ to, subject, htmlContent, textContent }).catch(() => false);
+    `
+  );
+  return sendSafe({ to, subject, htmlContent, textContent });
+}
+
+/**
+ * Sends instant confirmation email to the buyer/student AND alert email to the club
+ * for paid Merch orders, ISF Memberships, and paid/free Fest registrations.
+ * Never throws so a slow/failed email cannot break checkout or payment confirmation.
+ */
+export async function sendRecordConfirmationEmails(record) {
+  if (!brevoConfigured() || !record) return false;
+  const clubTo = notifyEmail();
+  const studentEmail = record.customer?.email || record.leader?.email || '';
+  const testTag = record.paymentMode === 'simulator' ? '[TEST] ' : '';
+
+  const jobs = [];
+
+  if (record.kind === 'merch') {
+    const items = (record.lines || []).map((l) => `${l.title} (${l.size}, ${l.color}) × ${l.qty} — ${formatInr(l.lineTotal ?? l.price * l.qty)}`);
+    const itemsHtml = items.length
+      ? `<ul style="margin:10px 0;padding-left:18px;font-size:13px;color:#334155;">${items.map((i) => `<li style="margin:4px 0;">${escapeHtml(i)}</li>`).join('')}</ul>`
+      : '';
+    const rows = [
+      ['Order ID', record.id],
+      ['Name', record.customer?.name],
+      ['Roll No', record.customer?.rollNo],
+      ['Email', record.customer?.email],
+      ['Phone', record.customer?.phone],
+      ['Promo Code', record.promoCode],
+      ['Discount', record.discount > 0 ? `-${formatInr(record.discount)}` : ''],
+      ['Total Paid', formatInr(record.amount)],
+      ['Payment ID', record.paymentId],
+      ['Pickup', 'CBIT ECE Block — IETE Desk'],
+    ];
+    const itemsText = items.map((i) => `- ${i}`).join('\n');
+
+    if (studentEmail) {
+      jobs.push(
+        sendSafe({
+          to: studentEmail,
+          subject: `${testTag}Order Confirmed: ${record.id} — CBIT IETE Merch`,
+          textContent: `Thank you for ordering from CBIT IETE Merch!\n\nOrder ID: ${record.id}\nTotal Paid: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nItems:\n${itemsText}\n\nShow this Order ID at the CBIT ECE Block IETE Desk to collect your order.`,
+          htmlContent: emailShell(
+            'Merch Order Confirmed',
+            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Thank you for supporting CBIT IETE! Show your Order ID at the <strong>ECE Block IETE Desk</strong> to collect your items.</p>${itemsHtml}${detailRows(rows)}`
+          ),
+        })
+      );
+    }
+
+    jobs.push(
+      sendSafe({
+        to: clubTo,
+        replyTo: studentEmail || undefined,
+        subject: `${testTag}New Merch Order: ${record.id} (${formatInr(record.amount)})`,
+        textContent: `New CBIT IETE Merch order paid!\n\nOrder ID: ${record.id}\nCustomer: ${record.customer?.name || record.customer?.rollNo} (${record.customer?.rollNo})\nEmail: ${studentEmail}\nPhone: ${record.customer?.phone || '-'}\nTotal: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nItems:\n${itemsText}\n\nView in /admin → Merch orders.`,
+        htmlContent: emailShell(
+          'New Merch Order Received',
+          `<p style="font-size:14px;color:#475569;margin:0 0 10px;">A student just completed a merch order on the website. Open <strong>/admin → Merch orders</strong> to manage pickup.</p>${itemsHtml}${detailRows(rows)}`
+        ),
+      })
+    );
+  } else if (record.kind === 'membership') {
+    const rows = [
+      ['ISF Member ID', record.id],
+      ['Name', record.customer?.name],
+      ['Roll No', record.customer?.rollNo],
+      ['Branch / Year', [record.customer?.branch, record.customer?.year].filter(Boolean).join(' · ')],
+      ['Primary Wing', record.customer?.wing],
+      ['T-Shirt Size', record.customer?.tshirtSize],
+      ['Plan', record.planName],
+      ['Amount Paid', record.amount > 0 ? formatInr(record.amount) : 'Offline'],
+      ['Payment ID', record.paymentId],
+      ['Email', record.customer?.email],
+      ['Phone', record.customer?.phone],
+    ];
+
+    if (studentEmail) {
+      jobs.push(
+        sendSafe({
+          to: studentEmail,
+          subject: `${testTag}Welcome to CBIT IETE-ISF — ${record.id}`,
+          textContent: `Welcome to the CBIT IETE Student Forum!\n\nISF ID: ${record.id}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\nPrimary Wing: ${record.customer?.wing || '-'}\n\nKeep this email as your digital membership receipt.`,
+          htmlContent: emailShell(
+            'Welcome to CBIT IETE-ISF',
+            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Your IETE Student Forum membership is now active. Save this email as your digital membership pass.</p>${detailRows(rows)}`
+          ),
+        })
+      );
+    }
+
+    jobs.push(
+      sendSafe({
+        to: clubTo,
+        replyTo: studentEmail || undefined,
+        subject: `${testTag}New ISF Member: ${record.customer?.name || record.id} (${record.customer?.rollNo || ''})`,
+        textContent: `New ISF member enrolled!\n\nID: ${record.id}\nName: ${record.customer?.name}\nRoll No: ${record.customer?.rollNo}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nView in /admin → ISF members.`,
+        htmlContent: emailShell(
+          'New ISF Membership',
+          `<p style="font-size:14px;color:#475569;margin:0 0 10px;">A new student joined CBIT IETE-ISF. Open <strong>/admin → ISF members</strong> to review.</p>${detailRows(rows)}`
+        ),
+      })
+    );
+  } else if (record.kind === 'fest') {
+    const teammates = (record.teammates || []).join(', ');
+    const rows = [
+      ['Pass Code', record.id],
+      ['Event', record.eventName],
+      ['Date / Venue', [record.eventDate, record.venue].filter(Boolean).join(' · ')],
+      ['Track', record.track],
+      ['Team Name', record.teamName],
+      ['Leader', `${record.leader?.name || ''} (${record.leader?.rollNo || ''})`],
+      ['Teammates', teammates],
+      ['College', record.college],
+      ['ISF Waiver', record.isIsfMember ? `Yes (${record.isfMemberId}${record.waiverVerified ? ' · verified' : ' · check ID'})` : 'No'],
+      ['Fee Paid', record.amount === 0 ? 'FREE (ISF Waiver)' : formatInr(record.amount)],
+      ['Payment ID', record.paymentId],
+      ['Phone', record.leader?.phone],
+    ];
+
+    if (studentEmail) {
+      jobs.push(
+        sendSafe({
+          to: studentEmail,
+          subject: `${testTag}Fest Pass Confirmed: ${record.id} — ${record.eventName}`,
+          textContent: `Your fest registration is confirmed!\n\nPass Code: ${record.id}\nEvent: ${record.eventName}\nDate: ${record.eventDate || '-'}\nVenue: ${record.venue || '-'}\nTeam: ${record.teamName}\nTrack: ${record.track || '-'}\nFee: ${record.amount === 0 ? 'FREE (ISF Waiver)' : formatInr(record.amount)}\n\nShow this Pass Code at event check-in.`,
+          htmlContent: emailShell(
+            'Fest Registration Confirmed',
+            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Your team is registered! Show your Pass Code <strong>${escapeHtml(record.id)}</strong> at the event check-in desk.</p>${detailRows(rows)}`
+          ),
+        })
+      );
+    }
+
+    jobs.push(
+      sendSafe({
+        to: clubTo,
+        replyTo: studentEmail || undefined,
+        subject: `${testTag}New Fest Registration: ${record.eventName} — ${record.teamName}`,
+        textContent: `New fest registration received!\n\nPass: ${record.id}\nEvent: ${record.eventName}\nTeam: ${record.teamName}\nLeader: ${record.leader?.name} (${record.leader?.rollNo})\nFee: ${record.amount === 0 ? 'FREE (ISF Waiver)' : formatInr(record.amount)}\n\nView in /admin → Fest registrations.`,
+        htmlContent: emailShell(
+          'New Fest Registration',
+          `<p style="font-size:14px;color:#475569;margin:0 0 10px;">A team just registered on the website. Open <strong>/admin → Fest registrations</strong> to manage check-in.</p>${detailRows(rows)}`
+        ),
+      })
+    );
+  }
+
+  await Promise.allSettled(jobs);
+  return true;
+}
+
+/** Sends an instant club alert when a student submits a message or profile request. */
+export async function sendInboxNotification(record) {
+  if (!brevoConfigured() || !record) return false;
+  const clubTo = notifyEmail();
+
+  if (record.kind === 'message') {
+    return sendSafe({
+      to: clubTo,
+      subject: `New Message for ${record.personName || 'CBIT IETE'} — ${record.senderName}`,
+      textContent: `New inquiry from Chat with a Student:\n\nTo: ${record.personName || 'General'}\nFrom: ${record.senderName}\nContact: ${record.senderContact}\nTopic: ${record.topic || '-'}\n\n${record.message}\n\nView in /admin → Inbox.`,
+      htmlContent: emailShell(
+        'New Student Message',
+        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone sent a message via <strong>Chat with a Student</strong>. Open <strong>/admin → Inbox</strong> to respond.</p>${detailRows([
+          ['To', record.personName || 'General'],
+          ['From', record.senderName],
+          ['Contact', record.senderContact],
+          ['Topic', record.topic],
+        ])}<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;color:#1e293b;white-space:pre-wrap;">${escapeHtml(record.message)}</div>`
+      ),
+    });
+  }
+
+  if (record.kind === 'profile') {
+    return sendSafe({
+      to: clubTo,
+      replyTo: record.email || undefined,
+      subject: `New Directory Profile Request: ${record.name} (${record.roleType})`,
+      textContent: `New Alumni / Core profile request:\n\nName: ${record.name}\nType: ${record.roleType}\nBatch: ${record.batch}\nRole: ${record.title}\nWing: ${record.wing}\n\nReview and approve in /admin → Inbox.`,
+      htmlContent: emailShell(
+        'New Profile Request',
+        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone requested to be added to the <strong>Chat with a Student</strong> directory. Review in <strong>/admin → Inbox</strong>.</p>${detailRows([
+          ['Name', record.name],
+          ['Type', record.roleType],
+          ['Batch', record.batch],
+          ['Role', record.title],
+          ['Wing', record.wing],
+          ['Email', record.email],
+          ['Bio', record.bio],
+        ])}`
+      ),
+    });
+  }
+
+  return false;
 }
