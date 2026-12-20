@@ -65,6 +65,13 @@ export function priceMembership(plans, planId) {
   return { plan, total: Math.max(0, Number(plan.price) || 0) };
 }
 
+export const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+
+/** Whether a membership plan comes with a T-shirt, so we only ask for a size when one is needed. */
+export function planIncludesTshirt(plan) {
+  return /\bt-?\s?shirt|\btee\b/i.test([plan?.name, plan?.duration, ...(plan?.perks || [])].join(' '));
+}
+
 export function priceFest(events, eventId, isIsfMember) {
   const event = events.find((e) => e.id === eventId);
   if (!event) throw new PricingError('Selected fest event is no longer open.');

@@ -66,6 +66,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     );
   }
 
+  const isfFeeLabel = Number(selectedEvent.isfFee) > 0 ? `₹${selectedEvent.isfFee}` : 'Free';
   const payableAmount = isIsfMember ? selectedEvent.isfFee : selectedEvent.standardFee;
 
   const addMember = () => {
@@ -86,7 +87,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       return;
     }
     if (isIsfMember && !isfMemberId.trim()) {
-      setError('Please enter your CBIT Roll No. or ISF ID for the member fee waiver.');
+      setError('Please enter your CBIT Roll No. or ISF ID for the member fee.');
       return;
     }
 
@@ -237,7 +238,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               </div>
               <div className="flex items-center gap-2 font-semibold text-emerald-700">
                 <Ticket className="w-4 h-4" />
-                <span>ISF: Free · Standard: ₹{selectedEvent.standardFee}</span>
+                <span>ISF: {isfFeeLabel} · Standard: ₹{selectedEvent.standardFee}</span>
               </div>
             </div>
 
@@ -321,7 +322,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                       isIsfMember ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
                     }`}
                   >
-                    Yes (Free)
+                    Yes ({isfFeeLabel})
                   </button>
                   <button
                     type="button"
@@ -335,14 +336,19 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                 </div>
               </div>
               {isIsfMember && (
-                <input
-                  type="text"
-                  required
-                  placeholder="Enter ISF Member ID or CBIT Roll No."
-                  value={isfMemberId}
-                  onChange={(e) => setIsfMemberId(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-                />
+                <>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter ISF Member ID or CBIT Roll No."
+                    value={isfMemberId}
+                    onChange={(e) => setIsfMemberId(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    The team leader must be the ISF member. We check this against their roll number below.
+                  </p>
+                </>
               )}
             </div>
 

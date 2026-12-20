@@ -189,6 +189,28 @@ function useAction(showToast) {
   return [busyId, wrap];
 }
 
+/** The student portal shows a record to whoever owns its email, so a wrong one has to be fixable. */
+function ChangeEmailButton({ id, current, busyId, act, onSave }) {
+  const change = () => {
+    const next = window.prompt(
+      'Email for this record. The student sees it in their portal after signing in with this email.',
+      current || ''
+    );
+    if (next === null || !next.trim() || next.trim().toLowerCase() === String(current || '').toLowerCase()) return;
+    act(id, () => onSave(next.trim()), 'Email updated. The student can now see this after signing in with it.');
+  };
+  return (
+    <button
+      type="button"
+      disabled={busyId === id}
+      onClick={change}
+      className="text-[11px] font-semibold text-iete-600 hover:underline cursor-pointer"
+    >
+      Change email
+    </button>
+  );
+}
+
 function PendingActions({ rec, run, remove, busyId, act }) {
   if (rec.status === 'pending') {
     return (
@@ -307,6 +329,10 @@ export function OrdersAdmin({ showToast }) {
                 <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
                 <div className="text-xs mt-2 font-semibold text-iete-950">{r.customer?.rollNo}</div>
                 <div className="text-[11px] text-slate-500 break-all">{r.customer?.email}</div>
+                <ChangeEmailButton
+                  {...{ id: r.id, current: r.customer?.email, busyId, act }}
+                  onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
+                />
               </div>
               <div className="md:col-span-4 space-y-1">
                 {r.lines?.map((l, i) => (
@@ -973,6 +999,12 @@ export function MembersAdmin({ showToast }) {
                         <div className="font-semibold text-iete-950">{r.customer?.name}</div>
                         <div className="text-slate-500">{r.customer?.rollNo} · {[r.customer?.branch, r.customer?.year].filter(Boolean).join(' ')}</div>
                         <div className="text-slate-500 break-all">{r.customer?.email} {r.customer?.phone && `· ${r.customer.phone}`}</div>
+                        <ChangeEmailButton
+                          {...{ id: rowId, current: r.customer?.email, busyId, act }}
+                          onSave={(contactEmail) =>
+                            run('update', { id: rowId, patch: { contactEmail } }).then(() => activeStore.reload())
+                          }
+                        />
                         {(r.customer?.wing || r.customer?.tshirtSize) && (
                           <div className="text-[11px] text-slate-400">{r.customer?.wing} {r.customer?.tshirtSize && `· Tee ${r.customer.tshirtSize}`}</div>
                         )}
@@ -1049,8 +1081,8 @@ export function MembersAdmin({ showToast }) {
                             type="button"
                             disabled={busyId === rowId}
                             onClick={() => {
-                              setFilter('applied');
                               setDecisionRow({ id: rowId, type: 'reject' });
+                              setRejectReason('');
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-600 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                           >
@@ -1118,7 +1150,7 @@ export function MembersAdmin({ showToast }) {
                       </tr>
                     )}
 
-                    {!isActiveView && decisionRow?.id === rowId && decisionRow.type === 'reject' && (
+                    {decisionRow?.id === rowId && decisionRow.type === 'reject' && (
                       <tr className="bg-red-50/60">
                         <td colSpan={6} className="p-4">
                           <div className="text-[11px] font-semibold text-red-700 mb-2">
@@ -1399,6 +1431,10 @@ export function RegistrationsAdmin({ showToast }) {
                 <div className="font-semibold text-iete-950">{r.teamName} <span className="font-normal text-slate-500">· {r.college}</span></div>
                 <div className="text-slate-700">Leader: {r.leader?.name} ({r.leader?.rollNo})</div>
                 <div className="text-slate-500 break-all">{r.leader?.email} · {r.leader?.phone}</div>
+                <ChangeEmailButton
+                  {...{ id: r.id, current: r.leader?.email, busyId, act }}
+                  onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
+                />
                 {r.teammates?.length > 0 && <div className="text-slate-500">Team: {r.teammates.join(', ')}</div>}
                 {r.slot && <div className="text-iete-700 font-semibold mt-1">Slot: {r.slot}</div>}
                 {r.whatsappLink && <div className="text-emerald-700 font-medium">Custom WhatsApp link set</div>}
@@ -1548,8 +1584,23 @@ export function InboxAdmin({ showToast }) {
   const [view, setView] = useState('messages');
   const [busyId, act] = useAction(showToast);
 
-  const newMessages = messages.records.filter((m) => m.status === 'new').length;
+  const isRequest = (m) => m.category === 'seat' || m.category === 'join';
+  const chats = messages.records.filter((m) => !isRequest(m));
+  const requests = messages.records.filter(isRequest);
+  const newCount = (list) => {
+    const n = list.filter((m) => m.status === 'new').length;
+    return n ? ` (${n} new)` : '';
+  };
+  const visibleMessages = view === 'requests' ? requests : chats;
   const pendingProfiles = profiles.records.filter((p) => p.status === 'pending').length;
+
+  const exportRequests = () => {
+    const rows = [['Received', 'Type', 'Event / wing', 'Name', 'Roll No', 'Email', 'Message', 'Status']];
+    requests.forEach((m) =>
+      rows.push([m.createdAt, m.topic, m.personName, m.senderName, m.rollNo, m.senderContact, m.message, m.status])
+    );
+    downloadTextFile('cbit-iete-seat-and-join-requests.csv', toCsv(rows), 'text/csv;charset=utf-8');
+  };
 
   const approve = (p) =>
     act(p.id, async () => {
@@ -1574,23 +1625,34 @@ export function InboxAdmin({ showToast }) {
         <div>
           <h2 className="font-display font-bold text-2xl text-iete-950">Inbox</h2>
           <p className="text-xs text-slate-500 mt-1">
-            Messages sent to students/alumni from the Chat page, and requests to be listed in the directory.
+            Messages from the Chat page, seat reservations and wing join requests, and requests to be listed in the directory.
           </p>
         </div>
-        <button
-          onClick={() => {
-            messages.reload();
-            profiles.reload();
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
+        <div className="flex gap-2">
+          {view === 'requests' && requests.length > 0 && (
+            <button
+              onClick={exportRequests}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          )}
+          <button
+            onClick={() => {
+              messages.reload();
+              profiles.reload();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-1.5">
         {[
-          ['messages', `Messages${newMessages ? ` (${newMessages} new)` : ''}`],
+          ['messages', `Messages${newCount(chats)}`],
+          ['requests', `Seats & join requests${newCount(requests)}`],
           ['profiles', `Profile requests${pendingProfiles ? ` (${pendingProfiles})` : ''}`],
         ].map(([id, label]) => (
           <button
@@ -1605,12 +1667,14 @@ export function InboxAdmin({ showToast }) {
         ))}
       </div>
 
-      {view === 'messages' &&
-        (messages.records.length === 0 ? (
-          <Empty loading={messages.loading} error={messages.error}>No messages yet.</Empty>
+      {view !== 'profiles' &&
+        (visibleMessages.length === 0 ? (
+          <Empty loading={messages.loading} error={messages.error}>
+            {view === 'requests' ? 'No seat or join requests yet.' : 'No messages yet.'}
+          </Empty>
         ) : (
           <div className="space-y-3">
-            {messages.records.map((m) => (
+            {visibleMessages.map((m) => (
               <div key={m.id} className={`bg-white rounded-2xl border p-5 ${m.status === 'new' ? 'border-iete-300' : 'border-slate-200 opacity-80'}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="text-xs">
@@ -1622,6 +1686,7 @@ export function InboxAdmin({ showToast }) {
                       {m.status === 'new' && <span className="px-1.5 py-0.5 rounded bg-iete-600 text-white text-[10px] font-bold">NEW</span>}
                     </div>
                     <div className="text-slate-500 mt-1 break-all">Reply to: {m.senderContact} · {fmtDate(m.createdAt)}</div>
+                    {m.rollNo && <div className="text-slate-500">Roll No: {m.rollNo}</div>}
                     {m.topic && <div className="text-slate-500">Topic: {m.topic}</div>}
                   </div>
                   <div className="flex gap-1.5">

@@ -1,20 +1,26 @@
 /**
  * /api/content
- *   GET    – published website content (public)
+ *   GET    – published website content (public). Student-only fest details are sent to admins only.
  *   PUT    – publish new content (admin). Body: { content, baseUpdatedAt, force? }
  *   DELETE – reset the live website to the built-in default content (admin)
  */
 import { route, sendJson, readBody, httpError } from './_lib/http.js';
-import { requireAdmin } from './_lib/auth.js';
+import { isAdmin, requireAdmin } from './_lib/auth.js';
 import { getJSON, setJSON, del } from './_lib/store.js';
-import { CONTENT_KEY, CONTENT_SECTIONS, getPublished, mergeWithDefaults } from './_lib/content.js';
+import { CONTENT_KEY, CONTENT_SECTIONS, getPublished, keepPrivateFestDetails, mergeWithDefaults } from './_lib/content.js';
+import { paymentMode } from './_lib/razorpay.js';
+import { withoutPrivateFestDetails } from '../src/utils/cmsExport.js';
 
 const MAX_CONTENT_BYTES = 3.5 * 1024 * 1024;
 
 export default route(async (req, res) => {
   if (req.method === 'GET') {
-    const published = await getPublished();
-    return sendJson(res, 200, published);
+    const [{ content, updatedAt }, admin] = await Promise.all([getPublished(), isAdmin(req)]);
+    return sendJson(res, 200, {
+      content: admin ? content : withoutPrivateFestDetails(content),
+      updatedAt,
+      payments: paymentMode(),
+    });
   }
 
   if (req.method === 'PUT') {
@@ -45,8 +51,9 @@ export default route(async (req, res) => {
     }
 
     const updatedAt = new Date().toISOString();
-    await setJSON(CONTENT_KEY, { content: mergeWithDefaults(content), updatedAt });
-    return sendJson(res, 200, { ok: true, updatedAt });
+    const next = keepPrivateFestDetails(mergeWithDefaults(content), current?.content);
+    await setJSON(CONTENT_KEY, { content: next, updatedAt });
+    return sendJson(res, 200, { ok: true, updatedAt, content: next });
   }
 
   if (req.method === 'DELETE') {

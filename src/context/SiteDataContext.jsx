@@ -87,6 +87,7 @@ export function SiteDataProvider({ children }) {
   });
   const [draftSavedLocally, setDraftSavedLocally] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [payments, setPayments] = useState(null); // 'live' | 'simulator' | 'disabled', null until loaded
 
   const reloadPublished = useCallback(async () => {
     try {
@@ -94,6 +95,7 @@ export function SiteDataProvider({ children }) {
       const next = { content: withDefaults(data.content), updatedAt: data.updatedAt || null };
       setPublished(next);
       writeJson(PUBLISHED_CACHE_KEY, next);
+      setPayments(data.payments || null);
       setLoadError('');
       return next;
     } catch (err) {
@@ -137,11 +139,11 @@ export function SiteDataProvider({ children }) {
     if (!draft) return;
     const content = await uploadEmbeddedImages(draft.content, onProgress);
     onProgress?.('Publishing...');
-    const { updatedAt } = await api('/api/content', {
+    const saved = await api('/api/content', {
       method: 'PUT',
       body: { content, baseUpdatedAt: draft.base, force },
     });
-    const next = { content: withDefaults(content), updatedAt };
+    const next = { content: withDefaults(saved.content || content), updatedAt: saved.updatedAt };
     setPublished(next);
     writeJson(PUBLISHED_CACHE_KEY, next);
     setDraft(null);
@@ -174,6 +176,7 @@ export function SiteDataProvider({ children }) {
         hasDraft: Boolean(draft),
         draftSavedLocally,
         loadError,
+        payments,
         updateSection,
         replaceAllData,
         discardDraft,

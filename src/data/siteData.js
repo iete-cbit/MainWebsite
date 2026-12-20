@@ -43,6 +43,23 @@ export const IMPACT_STATS = [
   { value: '40+', label: 'Alumni & Core Mentors', sub: 'Direct LinkedIn & Insta Connect' },
 ];
 
+export const ABOUT_CONFIG = {
+  chapterTitle: 'Welcome to IETE–ISF, CBIT.',
+  chapterSubtitle:
+    'A student-driven technical forum that brings together aspiring engineers to explore technology, build innovative projects, participate in technical events and connect with industry experts.',
+  mottoSanskrit: 'सह वीर्यं करवावहै',
+  mottoEnglish: 'Let us work together with vigor',
+  email: 'cbitietestudentforum@gmail.com',
+  address:
+    'Department of ECE, Chaitanya Bharathi Institute of Technology (CBIT), Gandipet, Hyderabad, Telangana – 500075',
+  highlights: [
+    'Hands-on PCB Design workshops (including OUCE collaborations)',
+    'Guest lectures by telecom, VLSI & semiconductor industry experts',
+    'Aavishkar hardware/software prototyping and IETE Students’ Day events',
+    'Career guidance seminars for core placements, GATE & MS pathways',
+  ],
+};
+
 export const MEMBERSHIP_PLANS = [
   {
     id: 'isf-annual',

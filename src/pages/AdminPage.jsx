@@ -347,7 +347,7 @@ function SystemNotices({ session }) {
     notes.push({
       tone: 'error',
       icon: Database,
-      text: 'No database is connected, so orders, registrations and publishing will fail. Add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY (recommended) or Upstash Redis KV vars in Vercel, then redeploy.',
+      text: 'No database is connected, so orders, registrations and publishing will fail. Add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY (recommended) or Upstash Redis KV vars in your hosting settings (Render), then redeploy.',
     });
   }
   if (session.storage === 'redis') {
@@ -368,14 +368,14 @@ function SystemNotices({ session }) {
     notes.push({
       tone: 'warn',
       icon: Wallet,
-      text: 'Razorpay webhook is not configured yet. Add RAZORPAY_WEBHOOK_SECRET in Vercel and point a Razorpay webhook to /api/razorpay-webhook (payment.captured, order.paid) so dropped-network payments confirm automatically.',
+      text: 'Razorpay webhook is not configured yet. Add RAZORPAY_WEBHOOK_SECRET in your hosting settings (Render) and point a Razorpay webhook to /api/razorpay-webhook (payment.captured, order.paid) so dropped-network payments confirm automatically.',
     });
   }
   if (session.payments === 'disabled') {
     notes.push({
       tone: 'warn',
       icon: Wallet,
-      text: 'Online payments are OFF on the live site because Razorpay keys are not set. Free fest registrations still work. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Vercel to switch payments on.',
+      text: 'Online payments are OFF on the live site because Razorpay keys are not set. Free fest registrations still work, and the membership form is closed so no Aadhaar photos are collected. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your hosting settings (Render) to switch payments on.',
     });
   }
   if (session.payments === 'simulator') {
@@ -724,7 +724,7 @@ const NAV = [
 ];
 
 export default function AdminPage() {
-  const { hasDraft, draftSavedLocally, publishDraft, discardDraft } = useSiteData();
+  const { hasDraft, draftSavedLocally, publishDraft, discardDraft, reloadPublished } = useSiteData();
   const [session, setSession] = useState(null);
   const [activeTab, setActiveTabState] = useState('overview');
   const setActiveTab = (id) => {
@@ -743,11 +743,14 @@ export default function AdminPage() {
 
   const loadSession = useCallback(async () => {
     try {
-      setSession(await api('/api/admin?action=session'));
+      const next = await api('/api/admin?action=session');
+      // Student-only fest details are sent to signed-in admins only, so fetch them before any editing.
+      if (next.authed) await reloadPublished();
+      setSession(next);
     } catch (err) {
       setSession({ authed: false, error: err.message });
     }
-  }, []);
+  }, [reloadPublished]);
 
   useEffect(() => {
     loadSession();
@@ -775,6 +778,7 @@ export default function AdminPage() {
   const handleLogout = async () => {
     await api('/api/admin?action=logout', { method: 'POST' }).catch(() => {});
     setSession((s) => ({ ...s, authed: false }));
+    reloadPublished();
   };
 
   if (!session) {

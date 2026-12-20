@@ -20,7 +20,7 @@ import {
   verifySignupOtp,
   updateStudentRollNo,
   getStudentByEmail,
-  normalizeRollNo,
+  normalizeEmail,
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
@@ -153,21 +153,20 @@ export default route(async (req, res) => {
 
     const currentRollNo = studentAccount?.rollNo || session.rollNo || '';
     const isPaidStatus = (s) => s === 'paid' || s === 'confirmed';
-    const matchesPerson = (rec, emailSet, rollNormSet) => {
-      const email = String(rec.customer?.email || rec.leader?.email || '').trim().toLowerCase();
-      const rNorm = normalizeRollNo(rec.customer?.rollNo || rec.leader?.rollNo || '');
-      return emailSet.has(email) || (rNorm && rollNormSet.has(rNorm));
-    };
-
-    const seedEmails = new Set([session.email].filter(Boolean));
-    const seedRollNorms = new Set([normalizeRollNo(currentRollNo)].filter(Boolean));
+    // Only the email proved by the one-time code decides what this person may see. Anyone can type
+    // any roll number at sign-up, and the other emails on a record were typed by whoever filled in
+    // the form, so neither may be used to pull in further records.
+    const isMine = (rec) =>
+      [rec.customer?.email, rec.customer?.officialEmail, rec.leader?.email].some(
+        (e) => normalizeEmail(e) === session.email
+      );
 
     const myAllMembers = allMembers
-      .filter((m) => matchesPerson(m, seedEmails, seedRollNorms))
+      .filter(isMine)
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const myActiveFromDataset = allActiveMembers
-      .filter((m) => isPaidStatus(m.status) && matchesPerson(m, seedEmails, seedRollNorms))
+      .filter((m) => isPaidStatus(m.status) && isMine(m))
       .sort((a, b) => String(b.acceptedAt || b.createdAt || '').localeCompare(String(a.acceptedAt || a.createdAt || '')));
 
     const activeIds = new Set(myActiveFromDataset.map((m) => m.applicationId || m.id));
@@ -184,23 +183,10 @@ export default route(async (req, res) => {
     const primary = memberships.find((m) => m.hqStatus === 'accepted') || memberships[0] || null;
     const hasActiveMembership = memberships.some((m) => m.hqStatus === 'accepted');
 
-    const rollNormSet = new Set(
-      [
-        normalizeRollNo(currentRollNo),
-        ...memberships.map((m) => normalizeRollNo(m.customer.rollNo)),
-      ].filter(Boolean)
-    );
-    const emailSet = new Set(
-      [
-        session.email,
-        ...memberships.map((m) => m.customer.email.toLowerCase()),
-      ].filter(Boolean)
-    );
-
     const festEventMap = new Map((content.festEvents || []).map((evt) => [evt.id, evt]));
 
     const myAllFest = allFest
-      .filter((f) => matchesPerson(f, emailSet, rollNormSet))
+      .filter(isMine)
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const festRegistrations = myAllFest
@@ -246,7 +232,7 @@ export default route(async (req, res) => {
       });
 
     const myAllMerch = allMerch
-      .filter((o) => matchesPerson(o, emailSet, rollNormSet))
+      .filter(isMine)
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const paidMerchRaw = myAllMerch.filter((o) => isPaidStatus(o.status));

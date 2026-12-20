@@ -12,6 +12,8 @@
 import { route, sendJson, readBody, httpError, clean, clientIp } from './_lib/http.js';
 import { incrWithTtl } from './_lib/store.js';
 import { uploadKycFile, signKycToken } from './_lib/gdrive.js';
+import { getPublished } from './_lib/content.js';
+import { paymentMode } from './_lib/razorpay.js';
 
 const ALLOWED_SLOTS = new Set(['passport', 'aadhaarFront', 'aadhaarBack']);
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -42,6 +44,15 @@ export default route(async (req, res) => {
   const slot = clean(body.slot, 30);
   if (!ALLOWED_SLOTS.has(slot)) {
     throw httpError(400, 'Invalid photo slot.');
+  }
+
+  // Never take ID photos for an application that checkout would refuse.
+  if (paymentMode() === 'disabled') {
+    const { content } = await getPublished();
+    const plan = content.membershipPlans.find((p) => p.id === body.planId);
+    if (!plan || Number(plan.price) > 0) {
+      throw httpError(503, 'Membership applications are closed until online payments are switched on.');
+    }
   }
 
   const rollNo = clean(body.rollNo, 30);

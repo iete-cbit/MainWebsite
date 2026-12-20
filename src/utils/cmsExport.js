@@ -1,6 +1,7 @@
 import {
   HERO_SLIDES,
   IMPACT_STATS,
+  ABOUT_CONFIG,
   MEMBERSHIP_PLANS,
   PROJECT_WINGS,
   EVENT_DIVISIONS,
@@ -11,27 +12,10 @@ import {
   CAMPUS_GALLERY,
 } from '../data/siteData.js';
 
-export const DEFAULT_ABOUT_CONFIG = {
-  chapterTitle: 'About the IETE Student Forum at CBIT Hyderabad',
-  chapterSubtitle:
-    'Operating under the Department of Electronics and Communication Engineering (ECE) at Chaitanya Bharathi Institute of Technology, Gandipet, Hyderabad.',
-  mottoSanskrit: 'सह वीर्यं करवावहै',
-  mottoEnglish: 'Let us work together with vigor',
-  email: 'cbitietestudentforum@gmail.com',
-  address:
-    'Department of ECE, Chaitanya Bharathi Institute of Technology (CBIT), Gandipet, Hyderabad, Telangana – 500075',
-  highlights: [
-    'Hands-on PCB Design workshops (including OUCE collaborations)',
-    'Guest lectures by telecom, VLSI & semiconductor industry experts',
-    'Aavishkar hardware/software prototyping and IETE Students’ Day events',
-    'Career guidance seminars for core placements, GATE & MS pathways',
-  ],
-};
-
 export const INITIAL_CMS_STATE = {
   heroSlides: HERO_SLIDES,
   impactStats: IMPACT_STATS,
-  aboutConfig: DEFAULT_ABOUT_CONFIG,
+  aboutConfig: ABOUT_CONFIG,
   membershipPlans: MEMBERSHIP_PLANS,
   projectWings: PROJECT_WINGS,
   eventDivisions: EVENT_DIVISIONS,
@@ -42,17 +26,33 @@ export const INITIAL_CMS_STATE = {
   campusGallery: CAMPUS_GALLERY,
 };
 
+/** Fest event fields meant only for registered students (shown in their portal) and admins. */
+export const PRIVATE_FEST_FIELDS = ['whatsappLink', 'defaultSlot', 'instructions'];
+
+export function withoutPrivateFestDetails(content) {
+  return {
+    ...content,
+    festEvents: (content.festEvents || []).map((evt) =>
+      Object.fromEntries(Object.entries(evt).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)))
+    ),
+  };
+}
+
 /**
  * Generates a ready-to-commit `src/data/siteData.js` module string from the current CMS state
  * so coordinators can permanently publish changes made in the Admin Panel without hand-editing code.
+ * That file ships to every visitor, so student-only fest details are left out.
  */
-export function generateSiteDataModule(state) {
+export function generateSiteDataModule(fullState) {
+  const state = withoutPrivateFestDetails(fullState);
   const serialize = (val) => JSON.stringify(val, null, 2);
   return `// Exported from CBIT IETE Admin Panel on ${new Date().toLocaleString('en-IN')}
 
 export const HERO_SLIDES = ${serialize(state.heroSlides)};
 
 export const IMPACT_STATS = ${serialize(state.impactStats)};
+
+export const ABOUT_CONFIG = ${serialize(state.aboutConfig)};
 
 export const MEMBERSHIP_PLANS = ${serialize(state.membershipPlans)};
 

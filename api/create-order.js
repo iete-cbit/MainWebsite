@@ -11,11 +11,11 @@ import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
 import { getPublished } from './_lib/content.js';
 import { incrWithTtl, isVerifiedMember } from './_lib/store.js';
-import { saveRecord } from './_lib/records.js';
+import { saveRecord, publicReceipt } from './_lib/records.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
-import { priceMerch, priceMembership, priceFest, PricingError } from '../src/utils/pricing.js';
+import { priceMerch, priceMembership, priceFest, planIncludesTshirt, TSHIRT_SIZES, PricingError } from '../src/utils/pricing.js';
 
 function requireFields(obj, fields) {
   for (const [key, label] of fields) {
@@ -122,6 +122,8 @@ async function buildMembership(body, content) {
   }
 
   const { plan, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
+  if (!planIncludesTshirt(plan)) customer.tshirtSize = '';
+  else if (!TSHIRT_SIZES.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
   return {
     id: makeId('CBIT-ISF'),
     kind: 'membership',
@@ -169,10 +171,16 @@ async function buildFest(body, content) {
     throw httpError(400, 'Please pick one of the listed tracks.');
   }
 
-  // Check the member waiver using an indexed lookup (fast at 100k+ members).
+  // The member fee is only for a leader who really is a member.
   let waiverVerified = null;
   if (isIsfMember) {
-    waiverVerified = await isVerifiedMember(isfMemberId);
+    waiverVerified = await isVerifiedMember({ identifier: isfMemberId, rollNo: leader.rollNo });
+    if (!waiverVerified) {
+      throw httpError(
+        400,
+        'We could not find an ISF membership with that ID for the team leader\'s roll number. Check both, or choose Non-ISF. If you are a member, the IETE desk at the ECE Block can help.'
+      );
+    }
   }
 
   return {
@@ -242,7 +250,7 @@ export default route(async (req, res) => {
     record.paidAt = record.createdAt;
     await saveRecord(record);
     await sendRecordConfirmationEmails(record);
-    return sendJson(res, 200, { free: true, record });
+    return sendJson(res, 200, { free: true, record: publicReceipt(record) });
   }
 
   const mode = paymentMode();

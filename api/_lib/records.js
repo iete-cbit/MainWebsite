@@ -32,6 +32,33 @@ export async function saveRecord(rec) {
   return rec;
 }
 
+/**
+ * The receipt shown in the payer's browser. Checkout endpoints must send this, never the
+ * record itself: records hold Aadhaar numbers, dates of birth, addresses and ID photo links.
+ */
+export function publicReceipt(rec) {
+  const person = (p) => p && { name: p.name || '', rollNo: p.rollNo || '', email: p.email || '' };
+  return {
+    id: rec.id,
+    kind: rec.kind,
+    status: rec.status,
+    amount: rec.amount,
+    paymentId: rec.paymentId,
+    paymentMode: rec.paymentMode,
+    createdAt: rec.createdAt,
+    paidAt: rec.paidAt,
+    planName: rec.planName,
+    eventId: rec.eventId,
+    eventName: rec.eventName,
+    eventDate: rec.eventDate,
+    venue: rec.venue,
+    teamName: rec.teamName,
+    track: rec.track,
+    customer: person(rec.customer),
+    leader: person(rec.leader),
+  };
+}
+
 export async function markPaid(rec, { paymentId, mode }) {
   rec.status = 'paid';
   rec.paymentId = paymentId;

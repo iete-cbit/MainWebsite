@@ -383,25 +383,28 @@ export async function findRecordByOrderId(orderId) {
 }
 
 /**
- * Checks whether an ISF Member ID or CBIT Roll Number belongs to a paid/confirmed member.
- * Instant indexed lookup on Postgres instead of scanning all memberships.
+ * Checks that `identifier` (ISF ID, IETE HQ ID or roll number) belongs to a paid, not-rejected
+ * member whose roll number is `rollNo`. Both must match, so knowing someone else's ID is not enough.
+ * Uses the roll number column, so it stays fast on Postgres.
  */
-export async function isVerifiedMember(identifier) {
+export async function isVerifiedMember({ identifier, rollNo }) {
   assertConfigured();
-  const wanted = String(identifier || '').trim().toUpperCase();
-  if (!wanted || !/^[A-Z0-9_\-./ ]{1,40}$/.test(wanted)) return false;
+  const norm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const wanted = norm(identifier);
+  const roll = norm(rollNo);
+  if (!wanted || !roll) return false;
 
   const isMatch = (m) =>
     (m?.status === 'paid' || m?.status === 'confirmed') &&
     m?.hqStatus !== 'rejected' &&
-    (String(m.id || '').toUpperCase() === wanted ||
-      String(m.ieteMemberId || '').toUpperCase() === wanted ||
-      String(m.customer?.rollNo || '').trim().toUpperCase() === wanted);
+    norm(m.customer?.rollNo) === roll &&
+    [m.id, m.ieteMemberId, m.customer?.rollNo].some((v) => norm(v) === wanted);
 
   if (storageMode() === 'postgres') {
-    const q = encodeURIComponent(wanted);
+    const asTyped = String(rollNo).trim().toUpperCase().replace(/["\\]/g, '');
+    const rolls = [...new Set([asTyped, roll])].map((r) => `"${r}"`).join(',');
     const rows = await supaFetch(
-      `/rest/v1/iete_records?kind=in.(active_member,membership)&status=in.(paid,confirmed)&or=(id.eq.${q},roll_no_norm.eq.${q})&select=data&limit=5`
+      `/rest/v1/iete_records?kind=in.(active_member,membership)&status=in.(paid,confirmed)&roll_no_norm=in.${encodeURIComponent(`(${rolls})`)}&select=data&limit=20`
     );
     return (rows || []).some((r) => isMatch(r.data));
   }

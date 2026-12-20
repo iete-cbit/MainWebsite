@@ -330,15 +330,20 @@ export async function sendInboxNotification(record) {
   const clubTo = notifyEmail();
 
   if (record.kind === 'message') {
+    const { label, title } = {
+      seat: { label: 'Reserve Seat', title: 'New Seat Reservation' },
+      join: { label: 'Join or Pitch a Project', title: 'New Wing Join Request' },
+    }[record.category] || { label: 'Chat with a Student', title: 'New Student Message' };
     return sendSafe({
       to: clubTo,
-      subject: `New Message for ${record.personName || 'CBIT IETE'} — ${record.senderName}`,
-      textContent: `New inquiry from Chat with a Student:\n\nTo: ${record.personName || 'General'}\nFrom: ${record.senderName}\nContact: ${record.senderContact}\nTopic: ${record.topic || '-'}\n\n${record.message}\n\nView in /admin → Inbox.`,
+      subject: `${title}: ${record.personName || 'CBIT IETE'} — ${record.senderName}`,
+      textContent: `New request from ${label}:\n\nTo: ${record.personName || 'General'}\nFrom: ${record.senderName}${record.rollNo ? `\nRoll No: ${record.rollNo}` : ''}\nContact: ${record.senderContact}\nTopic: ${record.topic || '-'}\n\n${record.message}\n\nView in /admin → Inbox.`,
       htmlContent: emailShell(
-        'New Student Message',
-        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone sent a message via <strong>Chat with a Student</strong>. Open <strong>/admin → Inbox</strong> to respond.</p>${detailRows([
+        title,
+        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone sent a request via <strong>${label}</strong>. Open <strong>/admin → Inbox</strong> to respond.</p>${detailRows([
           ['To', record.personName || 'General'],
           ['From', record.senderName],
+          ['Roll No', record.rollNo],
           ['Contact', record.senderContact],
           ['Topic', record.topic],
         ])}<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;color:#1e293b;white-space:pre-wrap;">${escapeHtml(record.message)}</div>`

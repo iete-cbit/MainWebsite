@@ -14,6 +14,7 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { startCheckout } from '../utils/razorpay';
 import { api } from '../utils/api';
+import { planIncludesTshirt, TSHIRT_SIZES } from '../utils/pricing';
 
 function formatAadharInput(raw) {
   const digits = String(raw || '').replace(/\D/g, '').slice(0, 12);
@@ -142,7 +143,7 @@ function KycPhotoField({ label, hint, slot, state, onSelect, onRemove, disabled 
 const EMPTY_PHOTO = { uploading: false, token: '', fileName: '', previewUrl: '', error: '' };
 
 export default function MembershipPage({ onOpenSimulator }) {
-  const { siteData } = useSiteData();
+  const { siteData, payments } = useSiteData();
   const { membershipPlans, projectWings } = siteData;
   const [selectedPlanId, setSelectedPlanId] = useState(membershipPlans[0]?.id || '');
   const selectedPlan =
@@ -163,7 +164,7 @@ export default function MembershipPage({ onOpenSimulator }) {
     aadharName: '',
     aadharNumber: '',
     wing: projectWings[0]?.name || 'VLSI & Semiconductor Wing',
-    tshirtSize: 'M',
+    tshirtSize: '',
   });
   const [photos, setPhotos] = useState({
     passport: { ...EMPTY_PHOTO },
@@ -187,6 +188,10 @@ export default function MembershipPage({ onOpenSimulator }) {
     }
   }, [receipt]);
 
+  const needsTshirt = planIncludesTshirt(selectedPlan);
+  // While payments are off, checkout would refuse the application, so don't collect ID photos either.
+  const closed = payments === 'disabled' && Number(selectedPlan?.price) > 0;
+
   const handlePhotoSelect = async (slot, file) => {
     setError('');
     if (!form.sscName.trim() || !form.rollNo.trim()) {
@@ -208,6 +213,7 @@ export default function MembershipPage({ onOpenSimulator }) {
           slot,
           rollNo: form.rollNo.trim().toUpperCase(),
           studentName: form.sscName.trim(),
+          planId: selectedPlan.id,
           dataUrl,
         },
       });
@@ -250,6 +256,10 @@ export default function MembershipPage({ onOpenSimulator }) {
       !form.aadharName.trim()
     ) {
       setError('Please fill in all required membership application fields.');
+      return;
+    }
+    if (needsTshirt && !form.tshirtSize) {
+      setError('Please choose your T-shirt size.');
       return;
     }
     if (aadharDigits.length !== 12) {
@@ -307,7 +317,7 @@ export default function MembershipPage({ onOpenSimulator }) {
     }
   };
 
-  const canUpload = Boolean(form.sscName.trim() && form.rollNo.trim());
+  const canUpload = !closed && Boolean(form.sscName.trim() && form.rollNo.trim());
 
   return (
     <div className="bg-iete-50 min-h-screen">
@@ -460,6 +470,13 @@ export default function MembershipPage({ onOpenSimulator }) {
                   ₹{selectedPlan?.price}
                 </span>
               </div>
+
+              {closed && (
+                <div className="mb-5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  Online membership applications are not open yet because online payments are switched off. Please
+                  visit the IETE desk at the ECE Block to join.
+                </div>
+              )}
 
               {error && (
                 <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
@@ -654,6 +671,26 @@ export default function MembershipPage({ onOpenSimulator }) {
                       ))}
                     </select>
                   </div>
+
+                  {needsTshirt && (
+                    <div>
+                      <label htmlFor="tshirt-size" className="block text-xs font-semibold text-slate-700 mb-1">
+                        T-Shirt Size (included in this plan) *
+                      </label>
+                      <select
+                        id="tshirt-size"
+                        required
+                        value={form.tshirtSize}
+                        onChange={(e) => setForm({ ...form, tshirtSize: e.target.value })}
+                        className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
+                      >
+                        <option value="">Choose a size</option>
+                        {TSHIRT_SIZES.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 {/* Subsection B: Aadhaar Verification Details */}
@@ -702,7 +739,9 @@ export default function MembershipPage({ onOpenSimulator }) {
                     <p className="text-xs text-slate-500 mt-1">
                       {canUpload
                         ? 'Photos are automatically compressed and kept strictly private for Head Office verification only.'
-                        : 'Enter your SSC Name and Roll Number above first to enable photo uploads.'}
+                        : closed
+                          ? 'Photo uploads open once online payments are switched on.'
+                          : 'Enter your SSC Name and Roll Number above first to enable photo uploads.'}
                     </p>
                   </div>
 
@@ -739,11 +778,11 @@ export default function MembershipPage({ onOpenSimulator }) {
 
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || closed}
                   className="w-full py-3.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <CreditCard className="w-4 h-4" />
-                  {busy ? 'Starting secure checkout...' : `Submit & Pay ₹${selectedPlan?.price} with Razorpay`}
+                  {busy ? 'Starting secure checkout...' : closed ? 'Applications not open yet' : `Submit & Pay ₹${selectedPlan?.price} with Razorpay`}
                 </button>
 
                 <div className="flex items-center justify-center gap-2 text-xs text-slate-500">

@@ -95,8 +95,12 @@ export default function Navbar({ cartCount, onOpenCart }) {
             </div>
           </Link>
 
-          {/* 7 Top Navigation Tabs */}
+          {/* Top Navigation Tabs */}
           <div className="hidden xl:flex items-center gap-1">
+            <NavLink to="/" end className={navLinkClass}>
+              Home
+            </NavLink>
+
             <NavLink to="/about" className={navLinkClass}>
               About Us
             </NavLink>
@@ -220,6 +224,9 @@ export default function Navbar({ cartCount, onOpenCart }) {
         {/* Mobile Menu */}
         {mobileOpen && (
           <div className="xl:hidden bg-white border-t border-slate-100 px-5 py-4 space-y-2 shadow-xl max-h-[80vh] overflow-y-auto">
+            <Link to="/" className="block py-2 text-sm font-medium text-slate-800">
+              Home
+            </Link>
             <Link to="/about" className="block py-2 text-sm font-medium text-slate-800">
               About Us
             </Link>

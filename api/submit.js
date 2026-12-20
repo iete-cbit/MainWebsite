@@ -1,10 +1,12 @@
 /**
  * POST /api/submit – public forms that the admin team reviews.
  *   { type: 'message', personId, personName, senderName, senderContact, topic, message }
+ *   { type: 'seat', target, name, rollNo, email }          – Reserve Seat on an event
+ *   { type: 'join', target, name, rollNo, email, message } – Join or pitch a project in a wing
  *   { type: 'profile', name, roleType, batch, title, wing, topics, bio, linkedin, instagram, email }
  */
 import crypto from 'node:crypto';
-import { route, sendJson, readBody, httpError, clean, makeId, clientIp } from './_lib/http.js';
+import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
 import { incrWithTtl } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
 import { sendInboxNotification } from './_lib/brevo.js';
@@ -47,6 +49,32 @@ export default route(async (req, res) => {
     if (!rec.senderName || !rec.senderContact || !rec.message) {
       throw httpError(400, 'Please fill in your name, contact and message.');
     }
+    await saveRecord(rec);
+    await sendInboxNotification(rec);
+    return sendJson(res, 200, { ok: true, id: rec.id });
+  }
+
+  // Seat and join requests go to the same admin inbox as messages, marked with a category.
+  if (body.type === 'seat' || body.type === 'join') {
+    const seat = body.type === 'seat';
+    const target = clean(body.target, 160);
+    const rec = {
+      id: makeId(seat ? 'SEAT' : 'JOIN'),
+      kind: 'message',
+      category: body.type,
+      status: 'new',
+      createdAt,
+      personName: target,
+      senderName: clean(body.name, 80),
+      rollNo: clean(body.rollNo, 30).toUpperCase(),
+      senderContact: clean(body.email, 160).toLowerCase(),
+      topic: seat ? 'Seat reservation' : 'Join or pitch a project',
+      message: seat ? `Please reserve a seat for ${target}.` : clean(body.message, 2000),
+    };
+    if (!target || !rec.senderName || !rec.rollNo || !rec.message) {
+      throw httpError(400, 'Please fill in all the fields.');
+    }
+    if (!isEmail(rec.senderContact)) throw httpError(400, 'Please enter a valid email address.');
     await saveRecord(rec);
     await sendInboxNotification(rec);
     return sendJson(res, 200, { ok: true, id: rec.id });

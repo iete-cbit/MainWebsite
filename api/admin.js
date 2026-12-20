@@ -10,7 +10,7 @@
  *   POST add-member       – record a member who paid offline
  *   POST approve-profile  – { id } add a requested profile to the live directory
  */
-import { route, sendJson, readBody, httpError, getQuery, clean, makeId } from './_lib/http.js';
+import { route, sendJson, readBody, httpError, getQuery, clean, isEmail, makeId } from './_lib/http.js';
 import {
   isAdmin,
   requireAdmin,
@@ -30,8 +30,9 @@ import { gdriveConfigured, isProdEnv, downloadKycFile, deleteKycFile } from './_
 import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
 
 const PATCHABLE = {
-  merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text' },
+  merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', contactEmail: 'email' },
   membership: {
+    contactEmail: 'email',
     cardIssued: 'bool',
     adminNote: 'text',
     certificateIssued: 'bool',
@@ -39,6 +40,7 @@ const PATCHABLE = {
     certificateUrl: 'url',
   },
   fest: {
+    contactEmail: 'email',
     checkedIn: 'bool',
     adminNote: 'text',
     slot: 'text',
@@ -64,6 +66,14 @@ function cleanUrl(value) {
   throw httpError(400, 'Enter a valid https:// or http:// link.');
 }
 
+/** The student portal shows a record to whoever owns its email, so admins can correct it here. */
+function setContactEmail(rec, value) {
+  const email = clean(value, 120).toLowerCase();
+  if (!isEmail(email)) throw httpError(400, 'Please enter a valid email address.');
+  rec.customer = { ...rec.customer, email };
+  if (rec.leader) rec.leader = { ...rec.leader, email };
+}
+
 function applyPatch(rec, patch = {}) {
   const rules = PATCHABLE[rec.kind] || {};
   for (const [key, value] of Object.entries(patch)) {
@@ -75,6 +85,7 @@ function applyPatch(rec, patch = {}) {
     if (!rule) throw httpError(400, `Cannot change ${key}.`);
     if (rule === 'text') rec[key] = clean(value, 500);
     else if (rule === 'url') rec[key] = cleanUrl(value);
+    else if (rule === 'email') setContactEmail(rec, value);
     else if (rule === 'bool') rec[key] = Boolean(value);
     else if (Array.isArray(rule) && rule.includes(value)) rec[key] = value;
     else throw httpError(400, `Invalid value for ${key}.`);

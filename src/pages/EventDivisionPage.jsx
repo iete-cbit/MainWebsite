@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Calendar, MapPin, CheckCircle2, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { api } from '../utils/api';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function EventDivisionPage() {
@@ -13,6 +14,23 @@ export default function EventDivisionPage() {
   const [rsvpEvent, setRsvpEvent] = useState(null);
   const [rsvpDone, setRsvpDone] = useState(false);
   const [rsvpForm, setRsvpForm] = useState({ name: '', rollNo: '', email: '' });
+  const [rsvpBusy, setRsvpBusy] = useState(false);
+  const [rsvpError, setRsvpError] = useState('');
+
+  const handleReserve = async (e) => {
+    e.preventDefault();
+    setRsvpBusy(true);
+    setRsvpError('');
+    try {
+      const target = [rsvpEvent.title, rsvpEvent.date].filter(Boolean).join(' · ');
+      await api('/api/submit', { method: 'POST', body: { type: 'seat', target, ...rsvpForm } });
+      setRsvpDone(true);
+    } catch (err) {
+      setRsvpError(err.message);
+    } finally {
+      setRsvpBusy(false);
+    }
+  };
 
   if (!division) {
     return (
@@ -113,6 +131,7 @@ export default function EventDivisionPage() {
                       onClick={() => {
                         setRsvpEvent(evt);
                         setRsvpDone(false);
+                        setRsvpError('');
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white font-semibold cursor-pointer"
                     >
@@ -160,16 +179,14 @@ export default function EventDivisionPage() {
 
             {rsvpDone ? (
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900">
-                Seat confirmed for <strong>{rsvpForm.name}</strong> ({rsvpForm.rollNo}).
+                Seat request sent for <strong>{rsvpForm.name}</strong> ({rsvpForm.rollNo}). The IETE team will
+                contact you at {rsvpForm.email}.
               </div>
             ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setRsvpDone(true);
-                }}
-                className="space-y-3"
-              >
+              <form onSubmit={handleReserve} className="space-y-3">
+                {rsvpError && (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{rsvpError}</div>
+                )}
                 <input
                   type="text"
                   required
@@ -196,9 +213,10 @@ export default function EventDivisionPage() {
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-iete-600 text-white font-semibold text-sm cursor-pointer"
+                  disabled={rsvpBusy}
+                  className="w-full py-2.5 rounded-lg bg-iete-600 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer"
                 >
-                  Confirm Registration
+                  {rsvpBusy ? 'Sending...' : 'Reserve Seat'}
                 </button>
               </form>
             )}

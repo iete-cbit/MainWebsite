@@ -765,7 +765,8 @@ function MemberLoginCard({ onLoggedIn }) {
             <form onSubmit={requestCode} className="mp-auth-body">
               <p className="mp-auth-desc">
                 Enter both your <strong>Email</strong> and unique <strong>Roll Number</strong>.
-                We&apos;ll send a 6-digit OTP to verify your email before creating your account.
+                We&apos;ll send a 6-digit OTP to verify your email before creating your account. Use the
+                same email you paid or registered with, so your passes and membership show up.
               </p>
 
               {error && <div className="mp-alert mp-alert-error">{error}</div>}
@@ -1649,6 +1650,11 @@ export default function MemberPortalPage() {
             )}
           </section>
         )}
+
+        <p className="mp-auth-desc mp-no-print">
+          Something missing? This page shows everything registered with <strong>{p.email}</strong>. If you used
+          another email, sign in with that one or ask the IETE desk at the ECE Block to update it.
+        </p>
 
         {/* Subtle Membership CTA for Normal Event Users */}
         {!isMember && (

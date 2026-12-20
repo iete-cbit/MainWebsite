@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, MapPin, Clock, CheckCircle2, Send, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { api } from '../utils/api';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function WingDetailPage() {
@@ -12,7 +13,23 @@ export default function WingDetailPage() {
 
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchSubmitted, setPitchSubmitted] = useState(false);
-  const [pitch, setPitch] = useState({ name: '', rollNo: '', title: '', abstract: '' });
+  const [pitch, setPitch] = useState({ name: '', rollNo: '', email: '', message: '' });
+  const [pitchBusy, setPitchBusy] = useState(false);
+  const [pitchError, setPitchError] = useState('');
+
+  const handlePitch = async (e) => {
+    e.preventDefault();
+    setPitchBusy(true);
+    setPitchError('');
+    try {
+      await api('/api/submit', { method: 'POST', body: { type: 'join', target: wing.name, ...pitch } });
+      setPitchSubmitted(true);
+    } catch (err) {
+      setPitchError(err.message);
+    } finally {
+      setPitchBusy(false);
+    }
+  };
 
   if (!wing) {
     return (
@@ -147,6 +164,7 @@ export default function WingDetailPage() {
               onClick={() => {
                 setPitchOpen(true);
                 setPitchSubmitted(false);
+                setPitchError('');
               }}
               className="w-full mt-4 py-3 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm cursor-pointer"
             >
@@ -175,16 +193,14 @@ export default function WingDetailPage() {
 
             {pitchSubmitted ? (
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900">
-                Request received for <strong>{pitch.name}</strong>. See you at {wing.meetingTime}!
+                Request sent for <strong>{pitch.name}</strong>. The wing meets {wing.meetingTime}, and the team
+                will reply to {pitch.email}.
               </div>
             ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setPitchSubmitted(true);
-                }}
-                className="space-y-3"
-              >
+              <form onSubmit={handlePitch} className="space-y-3">
+                {pitchError && (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{pitchError}</div>
+                )}
                 <input
                   type="text"
                   required
@@ -202,18 +218,27 @@ export default function WingDetailPage() {
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
                 />
                 <input
+                  type="email"
+                  required
+                  placeholder="Email ID"
+                  value={pitch.email}
+                  onChange={(e) => setPitch({ ...pitch, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
                   type="text"
                   required
                   placeholder="Project Idea / Interest Area"
-                  value={pitch.title}
-                  onChange={(e) => setPitch({ ...pitch, title: e.target.value })}
+                  value={pitch.message}
+                  onChange={(e) => setPitch({ ...pitch, message: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-iete-600 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={pitchBusy}
+                  className="w-full py-2.5 rounded-lg bg-iete-600 disabled:opacity-70 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Send className="w-4 h-4" /> Submit Request
+                  <Send className="w-4 h-4" /> {pitchBusy ? 'Sending...' : 'Submit Request'}
                 </button>
               </form>
             )}

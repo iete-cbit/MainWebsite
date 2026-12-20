@@ -11,8 +11,8 @@ export default function AboutPage() {
     <div className="bg-white">
       <section className="bg-iete-950 text-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-            About Us
+          <p className="text-sm font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
+            INNOVATE.CONNECT.ENGINEER.
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight max-w-3xl mb-4">
             {aboutConfig.chapterTitle}

@@ -1,5 +1,5 @@
 /** Published website content (what every visitor sees), stored on the server. */
-import { INITIAL_CMS_STATE } from '../../src/utils/cmsExport.js';
+import { INITIAL_CMS_STATE, PRIVATE_FEST_FIELDS } from '../../src/utils/cmsExport.js';
 import { getJSON, StorageNotConfiguredError } from './store.js';
 
 export const CONTENT_KEY = 'site:content';
@@ -13,6 +13,22 @@ export function mergeWithDefaults(content = {}) {
       ...INITIAL_CMS_STATE.aboutConfig,
       ...(content.aboutConfig || {}),
     },
+  };
+}
+
+/**
+ * Visitors are sent fest events without their student-only fields. If an event comes back from the
+ * admin panel with such a field missing (not just blank), keep the saved value instead of losing it.
+ */
+export function keepPrivateFestDetails(content, saved) {
+  const savedEvents = new Map((saved?.festEvents || []).map((e) => [e.id, e]));
+  return {
+    ...content,
+    festEvents: (content.festEvents || []).map((evt) => {
+      const before = savedEvents.get(evt.id) || {};
+      const kept = PRIVATE_FEST_FIELDS.filter((f) => evt[f] === undefined && before[f] !== undefined);
+      return kept.length ? { ...evt, ...Object.fromEntries(kept.map((f) => [f, before[f]])) } : evt;
+    }),
   };
 }
 

@@ -6,10 +6,13 @@
  * - Simulator (local dev / previews without keys only): accepts { simulated: true }.
  *
  * Body: { kind, recordId, razorpay_order_id, razorpay_payment_id, razorpay_signature }
+ *
+ * The proof of payment is checked before anything is returned, even for records that are
+ * already paid: an ID alone must never be enough to read someone's details.
  */
 import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError } from './_lib/http.js';
-import { getRecord, markPaid } from './_lib/records.js';
+import { getRecord, markPaid, publicReceipt } from './_lib/records.js';
 import { paymentMode, verifySignature } from './_lib/razorpay.js';
 
 export default route(async (req, res) => {
@@ -19,20 +22,20 @@ export default route(async (req, res) => {
 
   const record = await getRecord(body.kind, body.recordId);
 
-  // Already confirmed (e.g. the browser retried): just return it.
-  if (record.status === 'paid' || record.status === 'confirmed') {
-    return sendJson(res, 200, { verified: true, record });
-  }
+  // Already confirmed (e.g. the webhook arrived first, or the browser retried): don't mark it twice.
+  const alreadyPaid = record.status === 'paid' || record.status === 'confirmed';
 
   if (body.simulated) {
     if (paymentMode() !== 'simulator' || record.paymentMode !== 'simulator') {
       throw httpError(400, 'Simulated payments are only allowed in local testing.');
     }
-    const paid = await markPaid(record, {
-      paymentId: `sim_${crypto.randomBytes(5).toString('hex')}`,
-      mode: 'simulator',
-    });
-    return sendJson(res, 200, { verified: true, record: paid });
+    const paid = alreadyPaid
+      ? record
+      : await markPaid(record, {
+          paymentId: `sim_${crypto.randomBytes(5).toString('hex')}`,
+          mode: 'simulator',
+        });
+    return sendJson(res, 200, { verified: true, record: publicReceipt(paid) });
   }
 
   const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = body;
@@ -43,6 +46,6 @@ export default route(async (req, res) => {
     throw httpError(400, 'Payment signature verification failed.');
   }
 
-  const paid = await markPaid(record, { paymentId, mode: 'live' });
-  return sendJson(res, 200, { verified: true, record: paid });
+  const paid = alreadyPaid ? record : await markPaid(record, { paymentId, mode: 'live' });
+  return sendJson(res, 200, { verified: true, record: publicReceipt(paid) });
 });
