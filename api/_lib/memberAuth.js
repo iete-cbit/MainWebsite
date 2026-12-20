@@ -7,7 +7,7 @@
  */
 import crypto from 'node:crypto';
 import { getCookie, httpError, clientIp } from './http.js';
-import { getJSON, setJSON, del, hgetall, incrWithTtl, getCounter } from './store.js';
+import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } from './store.js';
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 
@@ -108,6 +108,102 @@ export function safeExternalUrl(value) {
   }
 }
 
+export function normalizeEmail(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+export function formatRollNo(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+export function normalizeRollNo(value) {
+  return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function validateEmailOrThrow(email) {
+  const clean = normalizeEmail(email);
+  if (!clean || clean.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+    throw httpError(400, 'Please enter a valid email address.');
+  }
+  return clean;
+}
+
+function validateRollNoOrThrow(rollNo) {
+  const display = formatRollNo(rollNo);
+  const norm = normalizeRollNo(rollNo);
+  if (!display || display.length > 30 || norm.length < 4 || norm.length > 24 || !/^[A-Z0-9][A-Z0-9\-/.\s]{2,29}$/.test(display)) {
+    throw httpError(400, 'Please enter a valid roll number (4–24 letters/digits).');
+  }
+  return { rollNo: display, rollNoNorm: norm };
+}
+
+function rollLockKey(rollNoNorm) {
+  return `student-roll:${rollNoNorm}`;
+}
+
+export async function getStudentByEmail(email) {
+  const clean = normalizeEmail(email);
+  if (!clean) return null;
+  return (await hget(KINDS.student, clean)) || null;
+}
+
+async function findStudentByRollNorm(rollNoNorm, allStudents = null) {
+  if (!rollNoNorm) return null;
+  const list = allStudents || (await hgetall(KINDS.student));
+  return list.find((s) => normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNoNorm) || null;
+}
+
+/** Checks if a roll number is already linked to any email other than `excludeEmail`. */
+async function assertRollNoAvailable(rollNoNorm, excludeEmail = '') {
+  const exclude = normalizeEmail(excludeEmail);
+  const [ownerLock, match] = await Promise.all([
+    getJSON(rollLockKey(rollNoNorm)),
+    findStudentByRollNorm(rollNoNorm),
+  ]);
+  const lockedEmail = ownerLock?.email ? normalizeEmail(ownerLock.email) : '';
+  const matchEmail = match?.email ? normalizeEmail(match.email) : '';
+
+  if (lockedEmail && lockedEmail !== exclude) {
+    throw httpError(409, 'This roll number is already linked to another email address.');
+  }
+  if (matchEmail && matchEmail !== exclude) {
+    throw httpError(409, 'This roll number is already linked to another email address.');
+  }
+}
+
+export async function resolveStudentOrLegacyAccount(identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw) {
+    return { student: null, memberships: [], fest: [], merch: [], primary: null, email: '', rollNo: '', name: '' };
+  }
+  const lower = normalizeEmail(raw);
+  const rollNorm = normalizeRollNo(raw);
+
+  const allStudents = await hgetall(KINDS.student);
+  const student =
+    allStudents.find(
+      (s) =>
+        normalizeEmail(s.email) === lower ||
+        (rollNorm && normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNorm)
+    ) || null;
+
+  if (student) {
+    return {
+      student,
+      memberships: [],
+      fest: [],
+      merch: [],
+      primary: student,
+      email: normalizeEmail(student.email),
+      rollNo: formatRollNo(student.rollNo),
+      name: String(student.name || '').trim(),
+    };
+  }
+
+  const legacy = await findAccountsByIdentifier(raw);
+  return { student: null, ...legacy };
+}
+
 /** Finds all paid/confirmed membership records matching an email, roll number, or ISF ID. */
 export async function findMembershipsByIdentifier(identifier) {
   const raw = String(identifier || '').trim();
@@ -141,6 +237,7 @@ export async function findAccountsByIdentifier(identifier) {
   if (!raw) return { memberships: [], fest: [], merch: [], primary: null, email: '', rollNo: '', name: '' };
   const lower = raw.toLowerCase();
   const upper = raw.toUpperCase();
+  const rollNorm = normalizeRollNo(raw);
 
   const [allMembers, allFest, allMerch] = await Promise.all([
     hgetall(KINDS.membership),
@@ -153,7 +250,7 @@ export async function findAccountsByIdentifier(identifier) {
       (m) =>
         isActiveRecord(m) &&
         (String(m.customer?.email || '').trim().toLowerCase() === lower ||
-          String(m.customer?.rollNo || '').trim().toUpperCase() === upper ||
+          (rollNorm && normalizeRollNo(m.customer?.rollNo) === rollNorm) ||
           String(m.id || '').trim().toUpperCase() === upper)
     )
   );
@@ -163,7 +260,7 @@ export async function findAccountsByIdentifier(identifier) {
       (f) =>
         isActiveRecord(f) &&
         (String(f.leader?.email || f.customer?.email || '').trim().toLowerCase() === lower ||
-          String(f.leader?.rollNo || f.customer?.rollNo || '').trim().toUpperCase() === upper ||
+          (rollNorm && normalizeRollNo(f.leader?.rollNo || f.customer?.rollNo) === rollNorm) ||
           String(f.id || '').trim().toUpperCase() === upper ||
           (f.isfMemberId && String(f.isfMemberId).trim().toUpperCase() === upper))
     )
@@ -174,7 +271,7 @@ export async function findAccountsByIdentifier(identifier) {
       (o) =>
         isActiveRecord(o) &&
         (String(o.customer?.email || '').trim().toLowerCase() === lower ||
-          String(o.customer?.rollNo || '').trim().toUpperCase() === upper ||
+          (rollNorm && normalizeRollNo(o.customer?.rollNo) === rollNorm) ||
           String(o.id || '').trim().toUpperCase() === upper)
     )
   );
@@ -238,16 +335,166 @@ export function computeMembershipValidity(rec, planObj) {
   };
 }
 
+export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, name: rawName = '' }) {
+  const ip = clientIp(req);
+  const ipCount = await incrWithTtl(`member-otp-ip:${ip}`, 10 * 60);
+  if (ipCount > 30) throw httpError(429, 'Too many requests right now. Please wait a few minutes.');
+
+  const email = validateEmailOrThrow(rawEmail);
+  const { rollNo, rollNoNorm } = validateRollNoOrThrow(rawRoll);
+  const name = String(rawName || '').trim().slice(0, 100);
+
+  const existingEmail = await getStudentByEmail(email);
+  if (existingEmail) {
+    throw httpError(409, 'An account with this email already exists. Please switch to Sign In.');
+  }
+  await assertRollNoAvailable(rollNoNorm);
+
+  const key = otpStorageKey(email);
+  const cooldownKey = `member-otp-cd:${key}`;
+  if ((await getCounter(cooldownKey)) >= 1) {
+    throw httpError(429, 'A verification code was just sent. Please wait 60 seconds before requesting another.');
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const salt = crypto.randomBytes(12).toString('hex');
+  const codeHash = hashOtp(code, salt);
+  const expiresAt = Date.now() + OTP_TTL_SECONDS * 1000;
+
+  await setJSON(
+    key,
+    {
+      purpose: 'signup',
+      email,
+      rollNo,
+      rollNoNorm,
+      name,
+      salt,
+      codeHash,
+      expiresAt,
+      attempts: 0,
+    },
+    OTP_TTL_SECONDS
+  );
+  await incrWithTtl(cooldownKey, 60);
+
+  if (brevoConfigured()) {
+    await sendMemberOtpEmail({ to: email, name, code, expiresMinutes: 10 });
+  } else {
+    console.log(`[TEMP OTP] Signup OTP for ${email} (${rollNo}): ${code} (expires in 10 min)`);
+  }
+
+  return {
+    ok: true,
+    sentTo: maskEmail(email),
+    devMode: !brevoConfigured(),
+  };
+}
+
+export async function verifySignupOtp(req, { email: rawEmail, code }) {
+  const email = validateEmailOrThrow(rawEmail);
+  const key = otpStorageKey(email);
+  const rec = await getJSON(key);
+
+  if (!rec || rec.purpose !== 'signup' || !rec.codeHash || !rec.salt || !rec.expiresAt || rec.expiresAt <= Date.now()) {
+    throw httpError(400, 'Verification code has expired or is invalid. Please request a new code.');
+  }
+
+  const attempts = Number(rec.attempts || 0);
+  if (attempts >= OTP_MAX_ATTEMPTS) {
+    await del(key);
+    throw httpError(429, 'Too many incorrect codes. Please request a new code.');
+  }
+
+  if (!safeEqual(hashOtp(code, rec.salt), rec.codeHash)) {
+    const nextAttempts = attempts + 1;
+    if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+      await del(key);
+      throw httpError(429, 'Too many incorrect codes. Please request a new code.');
+    }
+    const remainingTtl = Math.max(1, Math.ceil((rec.expiresAt - Date.now()) / 1000));
+    await setJSON(key, { ...rec, attempts: nextAttempts }, remainingTtl);
+    throw httpError(400, `Incorrect code (${OTP_MAX_ATTEMPTS - nextAttempts} attempts left).`);
+  }
+
+  // Re-check uniqueness right before creating the account to prevent duplicates
+  const existingEmail = await getStudentByEmail(email);
+  if (existingEmail) {
+    await del(key);
+    throw httpError(409, 'An account with this email already exists. Please switch to Sign In.');
+  }
+  await assertRollNoAvailable(rec.rollNoNorm);
+
+  const now = new Date().toISOString();
+  const studentRec = {
+    id: email,
+    kind: 'student',
+    email,
+    rollNo: rec.rollNo,
+    rollNoNorm: rec.rollNoNorm,
+    name: rec.name || '',
+    status: 'confirmed',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setJSON(rollLockKey(rec.rollNoNorm), { email, updatedAt: now });
+  await hset(KINDS.student, email, studentRec);
+  await del(key);
+
+  return { email, rollNo: rec.rollNo };
+}
+
+export async function updateStudentRollNo(session, newRollRaw) {
+  const email = normalizeEmail(session?.email);
+  if (!email) throw httpError(401, 'Please sign in first.');
+
+  const { rollNo, rollNoNorm } = validateRollNoOrThrow(newRollRaw);
+  const existing = await getStudentByEmail(email);
+  const oldNorm = normalizeRollNo(existing?.rollNoNorm || existing?.rollNo || session.rollNo || '');
+
+  if (existing && oldNorm === rollNoNorm && formatRollNo(existing.rollNo) === rollNo) {
+    return { email, rollNo, rollNoNorm };
+  }
+
+  await assertRollNoAvailable(rollNoNorm, email);
+
+  const now = new Date().toISOString();
+  const nextRec = {
+    id: email,
+    kind: 'student',
+    email,
+    rollNo,
+    rollNoNorm,
+    name: existing?.name || '',
+    status: 'confirmed',
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+
+  await setJSON(rollLockKey(rollNoNorm), { email, updatedAt: now });
+  await hset(KINDS.student, email, nextRec);
+
+  if (oldNorm && oldNorm !== rollNoNorm) {
+    const oldLock = await getJSON(rollLockKey(oldNorm));
+    if (oldLock && normalizeEmail(oldLock.email) === email) {
+      await del(rollLockKey(oldNorm));
+    }
+  }
+
+  return { email, rollNo, rollNoNorm };
+}
+
 export async function requestMemberOtp(req, identifier) {
   const ip = clientIp(req);
   const ipCount = await incrWithTtl(`member-otp-ip:${ip}`, 10 * 60);
   if (ipCount > 30) throw httpError(429, 'Too many login requests right now. Please wait a few minutes.');
 
-  const account = await findAccountsByIdentifier(identifier);
+  const account = await resolveStudentOrLegacyAccount(identifier);
   if (!account.primary) {
     throw httpError(
       404,
-      'No active membership, event registration, or merch order found for that Email, Roll No., or Pass ID.'
+      'No account, membership, or event registration found for that Email or Roll Number. Please sign up first.'
     );
   }
 
@@ -273,6 +520,7 @@ export async function requestMemberOtp(req, identifier) {
   await setJSON(
     key,
     {
+      purpose: 'signin',
       email,
       rollNo,
       name,
@@ -300,7 +548,7 @@ export async function requestMemberOtp(req, identifier) {
 }
 
 export async function verifyMemberOtp(req, identifier, code) {
-  const account = await findAccountsByIdentifier(identifier);
+  const account = await resolveStudentOrLegacyAccount(identifier);
   if (!account.primary || !account.email) {
     throw httpError(400, 'Login code has expired or is invalid. Please request a new code.');
   }

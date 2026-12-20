@@ -113,7 +113,7 @@ async function supaFetch(pathname, init = {}) {
 
 function recordRow(collection, id, value) {
   const kind = value?.kind || String(collection).replace(/^records:/, '');
-  const rollRaw = value?.customer?.rollNo || value?.leader?.rollNo || '';
+  const rollRaw = value?.customer?.rollNo || value?.leader?.rollNo || value?.rollNo || '';
   return {
     kind,
     id: String(id),

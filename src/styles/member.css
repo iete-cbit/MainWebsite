@@ -1243,6 +1243,89 @@
   color: #05053a;
 }
 
+/* Sign In / Sign Up Switch */
+.mp-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  margin: 1.25rem 1.75rem 0;
+  padding: 0.3rem;
+  background-color: #f1f4ff;
+  border-radius: 0.8rem;
+  border: 1px solid #dce2f5;
+}
+
+.mp-mode-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.58rem 0.75rem;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mp-mode-btn.is-active {
+  background-color: #ffffff;
+  color: #0304d2;
+  box-shadow: 0 4px 12px -6px rgba(3, 4, 210, 0.35);
+}
+
+/* Dashboard Account & Roll Number Bar */
+.mp-account-bar {
+  background-color: #ffffff;
+  border: 1px solid #dce2f5;
+  border-radius: 1rem;
+  padding: 1.05rem 1.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mp-account-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2.25rem;
+  align-items: center;
+}
+
+.mp-account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mp-account-val {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #05053a;
+  word-break: break-word;
+}
+
+.mp-roll-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mp-roll-input {
+  width: 12.5rem;
+  padding: 0.48rem 0.75rem;
+  font-size: 0.85rem;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.mp-account-msg {
+  width: 100%;
+  margin: 0;
+}
+
 /* Print Styles — prints crisp Membership & Event Passes */
 @media print {
   header,

@@ -582,36 +582,66 @@ function EventPassCard({ f }) {
   );
 }
 
-/* ------------------------------------------------------------------ Login Form */
+/* ------------------------------------------------------------------ Auth Card (Sign In / Sign Up) */
 
 function MemberLoginCard({ onLoggedIn }) {
-  const [step, setStep] = useState('identifier'); // 'identifier' | 'otp'
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
+  const [step, setStep] = useState('form'); // 'form' | 'otp'
   const [identifier, setIdentifier] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupRollNo, setSignupRollNo] = useState('');
+  const [signupName, setSignupName] = useState('');
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setStep('form');
+    setCode('');
+    setError('');
+    setNotice('');
+  };
+
   const requestCode = async (e) => {
     e?.preventDefault();
     setError('');
     setNotice('');
-    if (!identifier.trim()) {
-      setError('Enter your registered Email, CBIT Roll No., Fest Pass ID, or ISF Member ID.');
-      return;
-    }
     setBusy(true);
     try {
-      const res = await api('/api/member?action=request-otp', {
-        method: 'POST',
-        body: { identifier: identifier.trim() },
-      });
+      let res;
+      if (mode === 'signup') {
+        if (!signupEmail.trim() || !signupRollNo.trim()) {
+          setError('Please enter both your Email Address and Roll Number.');
+          setBusy(false);
+          return;
+        }
+        res = await api('/api/member?action=signup-request-otp', {
+          method: 'POST',
+          body: {
+            email: signupEmail.trim(),
+            rollNo: signupRollNo.trim(),
+            name: signupName.trim(),
+          },
+        });
+      } else {
+        if (!identifier.trim()) {
+          setError('Enter your registered Email, Roll Number, Fest Pass ID, or ISF Member ID.');
+          setBusy(false);
+          return;
+        }
+        res = await api('/api/member?action=request-otp', {
+          method: 'POST',
+          body: { identifier: identifier.trim() },
+        });
+      }
       setSentTo(res.sentTo || 'your email');
       setNotice(
         res.devMode
           ? 'Temporary mode: Login code printed in the server terminal / Render Logs (Brevo email is not configured yet).'
-          : `We sent a 6-digit login code to ${res.sentTo || 'your registered email'}.`
+          : `We sent a 6-digit verification code to ${res.sentTo || 'your email'}.`
       );
       setStep('otp');
     } catch (err) {
@@ -631,10 +661,17 @@ function MemberLoginCard({ onLoggedIn }) {
     }
     setBusy(true);
     try {
-      await api('/api/member?action=verify-otp', {
-        method: 'POST',
-        body: { identifier: identifier.trim(), code: code.trim() },
-      });
+      if (mode === 'signup') {
+        await api('/api/member?action=signup-verify-otp', {
+          method: 'POST',
+          body: { email: signupEmail.trim(), code: code.trim() },
+        });
+      } else {
+        await api('/api/member?action=verify-otp', {
+          method: 'POST',
+          body: { identifier: identifier.trim(), code: code.trim() },
+        });
+      }
       onLoggedIn();
     } catch (err) {
       setError(err.message);
@@ -652,51 +689,148 @@ function MemberLoginCard({ onLoggedIn }) {
           </div>
           <div>
             <span className="mp-auth-eyebrow">CBIT IETE · Student &amp; Member Portal</span>
-            <h1 className="mp-auth-title">Student &amp; Member Login</h1>
+            <h1 className="mp-auth-title">
+              {mode === 'signup' ? 'Create Student Account' : 'Student & Member Login'}
+            </h1>
           </div>
         </div>
 
-        {step === 'identifier' ? (
-          <form onSubmit={requestCode} className="mp-auth-body">
-            <p className="mp-auth-desc">
-              Sign in with the Email, CBIT Roll Number, Fest Pass ID, or ISF Member ID used when
-              you registered to access your event entry QR codes, allotted slots, WhatsApp groups,
-              merch orders, and membership pass.
-            </p>
-
-            {error && <div className="mp-alert mp-alert-error">{error}</div>}
-
-            <div>
-              <label htmlFor="member-identifier" className="mp-label">
-                Email, Roll Number, Fest Pass ID, or ISF ID
-              </label>
-              <input
-                id="member-identifier"
-                type="text"
-                required
-                placeholder="e.g. you@cbit.ac.in, 160124735042, or CBIT-FEST-..."
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                className="mp-input"
-              />
-            </div>
-
-            <button type="submit" disabled={busy} className="mp-btn mp-btn-primary">
-              {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? 'Sending login code...' : 'Send 6-digit login code'}
+        {/* Sign In / Sign Up Switch */}
+        {step === 'form' && (
+          <div className="mp-mode-switch" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              onClick={() => switchMode('signin')}
+              className={`mp-mode-btn${mode === 'signin' ? ' is-active' : ''}`}
+            >
+              Sign In
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              onClick={() => switchMode('signup')}
+              className={`mp-mode-btn${mode === 'signup' ? ' is-active' : ''}`}
+            >
+              Sign Up
+            </button>
+          </div>
+        )}
 
-            <div className="mp-auth-foot">
-              Need to register?{' '}
-              <Link to="/fest-registrations" className="mp-text-btn">
-                Fest Events
-              </Link>{' '}
-              ·{' '}
-              <Link to="/membership" className="mp-text-btn">
-                Take Membership
-              </Link>
-            </div>
-          </form>
+        {step === 'form' ? (
+          mode === 'signin' ? (
+            <form onSubmit={requestCode} className="mp-auth-body">
+              <p className="mp-auth-desc">
+                Sign in with your linked <strong>Email</strong> or <strong>Roll Number</strong> to
+                receive a 6-digit OTP and view your event QR codes, slots, certificates, orders,
+                and membership pass.
+              </p>
+
+              {error && <div className="mp-alert mp-alert-error">{error}</div>}
+
+              <div>
+                <label htmlFor="member-identifier" className="mp-label">
+                  Email or Roll Number
+                </label>
+                <input
+                  id="member-identifier"
+                  type="text"
+                  required
+                  placeholder="e.g. you@gmail.com or 160124735042"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="mp-input"
+                />
+              </div>
+
+              <button type="submit" disabled={busy} className="mp-btn mp-btn-primary">
+                {busy && <Loader2 size={16} className="animate-spin" />}
+                {busy ? 'Sending login code...' : 'Send 6-digit login code'}
+              </button>
+
+              <div className="mp-auth-foot">
+                New here?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className="mp-text-btn"
+                >
+                  Create an account with Email &amp; Roll No. →
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={requestCode} className="mp-auth-body">
+              <p className="mp-auth-desc">
+                Enter both your <strong>Email</strong> and unique <strong>Roll Number</strong>.
+                We&apos;ll send a 6-digit OTP to verify your email before creating your account.
+              </p>
+
+              {error && <div className="mp-alert mp-alert-error">{error}</div>}
+
+              <div>
+                <label htmlFor="signup-email" className="mp-label">
+                  Email Address *
+                </label>
+                <input
+                  id="signup-email"
+                  type="email"
+                  required
+                  placeholder="e.g. you@gmail.com"
+                  value={signupEmail}
+                  onChange={(e) => setSignupEmail(e.target.value)}
+                  className="mp-input"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="signup-roll" className="mp-label">
+                  CBIT Roll Number * (must be unique)
+                </label>
+                <input
+                  id="signup-roll"
+                  type="text"
+                  required
+                  placeholder="e.g. 160124735042"
+                  value={signupRollNo}
+                  onChange={(e) => setSignupRollNo(e.target.value.toUpperCase())}
+                  className="mp-input"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="signup-name" className="mp-label">
+                  Full Name (optional)
+                </label>
+                <input
+                  id="signup-name"
+                  type="text"
+                  placeholder="e.g. Sai Charan"
+                  value={signupName}
+                  onChange={(e) => setSignupName(e.target.value)}
+                  className="mp-input"
+                />
+              </div>
+
+              <button type="submit" disabled={busy} className="mp-btn mp-btn-primary">
+                {busy && <Loader2 size={16} className="animate-spin" />}
+                {busy ? 'Sending verification OTP...' : 'Send signup OTP'}
+              </button>
+
+              <div className="mp-auth-foot">
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('signin')}
+                  className="mp-text-btn"
+                >
+                  Sign in here →
+                </button>
+              </div>
+            </form>
+          )
         ) : (
           <form onSubmit={verifyCode} className="mp-auth-body">
             {notice && <div className="mp-alert mp-alert-ok">{notice}</div>}
@@ -721,7 +855,11 @@ function MemberLoginCard({ onLoggedIn }) {
 
             <button type="submit" disabled={busy} className="mp-btn mp-btn-primary">
               {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? 'Verifying...' : 'Verify & view my membership'}
+              {busy
+                ? 'Verifying...'
+                : mode === 'signup'
+                ? 'Verify & Create Account'
+                : 'Verify & Sign In'}
             </button>
 
             <div className="mp-link-row">
@@ -736,19 +874,116 @@ function MemberLoginCard({ onLoggedIn }) {
               <button
                 type="button"
                 onClick={() => {
-                  setStep('identifier');
+                  setStep('form');
                   setCode('');
                   setError('');
                   setNotice('');
                 }}
                 className="mp-text-btn mp-text-muted"
               >
-                ← Change account
+                ← Back
               </button>
             </div>
           </form>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Account & Roll Number Card */
+
+function AccountRollCard({ account, onUpdated }) {
+  const [editing, setEditing] = useState(false);
+  const [rollInput, setRollInput] = useState(account.rollNo || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    setRollInput(account.rollNo || '');
+  }, [account.rollNo]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!rollInput.trim()) {
+      setError('Please enter your new roll number.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api('/api/member?action=update-rollno', {
+        method: 'POST',
+        body: { rollNo: rollInput.trim() },
+      });
+      setSuccess(`Roll number updated to ${res.rollNo}.`);
+      setEditing(false);
+      await onUpdated();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mp-account-bar mp-no-print">
+      <div className="mp-account-info">
+        <div className="mp-account-field">
+          <span className="mp-detail-label">Verified Email</span>
+          <span className="mp-account-val">{account.email || '—'}</span>
+        </div>
+        <div className="mp-account-field">
+          <span className="mp-detail-label">Linked Roll Number</span>
+          <span className="mp-account-val mp-detail-mono">{account.rollNo || 'Not set'}</span>
+        </div>
+      </div>
+
+      {!editing ? (
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(true);
+            setError('');
+            setSuccess('');
+            setRollInput(account.rollNo || '');
+          }}
+          className="mp-btn mp-btn-outline mp-btn-sm"
+        >
+          Change Roll Number
+        </button>
+      ) : (
+        <form onSubmit={handleSave} className="mp-roll-form">
+          <input
+            type="text"
+            required
+            placeholder="New Roll No."
+            value={rollInput}
+            onChange={(e) => setRollInput(e.target.value.toUpperCase())}
+            className="mp-input mp-roll-input"
+          />
+          <button type="submit" disabled={busy} className="mp-btn mp-btn-primary mp-btn-sm">
+            {busy ? 'Checking...' : 'Save'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setEditing(false);
+              setError('');
+              setRollInput(account.rollNo || '');
+            }}
+            className="mp-btn mp-btn-outline mp-btn-sm"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
+      {error && <div className="mp-alert mp-alert-error mp-account-msg">{error}</div>}
+      {success && <div className="mp-alert mp-alert-ok mp-account-msg">{success}</div>}
     </div>
   );
 }
@@ -857,6 +1092,12 @@ export default function MemberPortalPage() {
       </section>
 
       <div className="mp-container mp-main">
+        {/* Account & Editable Roll Number Bar */}
+        <AccountRollCard
+          account={data.studentAccount || { email: p.email, rollNo: p.rollNo }}
+          onUpdated={loadMember}
+        />
+
         {/* Clean Section Filter Tabs */}
         <div className="mp-tabs mp-no-print">
           <button

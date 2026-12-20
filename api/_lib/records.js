@@ -7,6 +7,7 @@ export const KINDS = {
   merch: 'records:merch',
   membership: 'records:membership',
   fest: 'records:fest',
+  student: 'records:student',
   message: 'records:message',
   profile: 'records:profile',
 };

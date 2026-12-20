@@ -11,10 +11,16 @@ import { hgetall } from './_lib/store.js';
 import { KINDS } from './_lib/records.js';
 import {
   getMemberSession,
+  requireMember,
   createMemberCookie,
   clearMemberCookie,
   requestMemberOtp,
   verifyMemberOtp,
+  requestSignupOtp,
+  verifySignupOtp,
+  updateStudentRollNo,
+  getStudentByEmail,
+  normalizeRollNo,
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
@@ -51,6 +57,44 @@ function sanitizeMembership(rec, planObj) {
 export default route(async (req, res) => {
   const { action } = getQuery(req);
 
+  if (action === 'signup-request-otp' && req.method === 'POST') {
+    const body = await readBody(req);
+    const result = await requestSignupOtp(req, {
+      email: clean(body.email, 160),
+      rollNo: clean(body.rollNo, 30),
+      name: clean(body.name, 100),
+    });
+    return sendJson(res, 200, result);
+  }
+
+  if (action === 'signup-verify-otp' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = clean(body.email, 160);
+    const code = clean(body.code, 10);
+    if (!email || !/^\d{6}$/.test(code)) {
+      throw httpError(400, 'Enter the 6-digit verification code sent to your email.');
+    }
+    const account = await verifySignupOtp(req, { email, code });
+    return sendJson(
+      res,
+      200,
+      { ok: true, authed: true, ...account },
+      { 'Set-Cookie': createMemberCookie(req, account) }
+    );
+  }
+
+  if (action === 'update-rollno' && req.method === 'POST') {
+    const session = requireMember(req);
+    const body = await readBody(req);
+    const updated = await updateStudentRollNo(session, clean(body.rollNo, 30));
+    return sendJson(
+      res,
+      200,
+      { ok: true, ...updated },
+      { 'Set-Cookie': createMemberCookie(req, updated) }
+    );
+  }
+
   if (action === 'request-otp' && req.method === 'POST') {
     const body = await readBody(req);
     const identifier = clean(body.identifier, 120);
@@ -83,25 +127,27 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, allMembers, allFest, allMerch] = await Promise.all([
+    const [{ content }, studentAccount, allMembers, allFest, allMerch] = await Promise.all([
       getPublished(),
+      getStudentByEmail(session.email),
       hgetall(KINDS.membership),
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
     ]);
 
+    const currentRollNo = studentAccount?.rollNo || session.rollNo || '';
     const isPaidStatus = (s) => s === 'paid' || s === 'confirmed';
-    const matchesPerson = (rec, emailSet, rollSet) => {
+    const matchesPerson = (rec, emailSet, rollNormSet) => {
       const email = String(rec.customer?.email || rec.leader?.email || '').trim().toLowerCase();
-      const roll = String(rec.customer?.rollNo || rec.leader?.rollNo || '').trim().toUpperCase();
-      return emailSet.has(email) || (roll && rollSet.has(roll));
+      const rNorm = normalizeRollNo(rec.customer?.rollNo || rec.leader?.rollNo || '');
+      return emailSet.has(email) || (rNorm && rollNormSet.has(rNorm));
     };
 
     const seedEmails = new Set([session.email].filter(Boolean));
-    const seedRolls = new Set([session.rollNo].filter(Boolean));
+    const seedRollNorms = new Set([normalizeRollNo(currentRollNo)].filter(Boolean));
 
     const myAllMembers = allMembers
-      .filter((m) => matchesPerson(m, seedEmails, seedRolls))
+      .filter((m) => matchesPerson(m, seedEmails, seedRollNorms))
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const myMemberships = myAllMembers.filter((m) => isPaidStatus(m.status));
@@ -110,10 +156,10 @@ export default route(async (req, res) => {
     const memberships = myMemberships.map((m) => sanitizeMembership(m, planMap.get(m.planId)));
     const primary = memberships[0] || null;
 
-    const rollSet = new Set(
+    const rollNormSet = new Set(
       [
-        session.rollNo,
-        ...memberships.map((m) => m.customer.rollNo.toUpperCase()),
+        normalizeRollNo(currentRollNo),
+        ...memberships.map((m) => normalizeRollNo(m.customer.rollNo)),
       ].filter(Boolean)
     );
     const emailSet = new Set(
@@ -126,7 +172,7 @@ export default route(async (req, res) => {
     const festEventMap = new Map((content.festEvents || []).map((evt) => [evt.id, evt]));
 
     const myAllFest = allFest
-      .filter((f) => matchesPerson(f, emailSet, rollSet))
+      .filter((f) => matchesPerson(f, emailSet, rollNormSet))
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const festRegistrations = myAllFest
@@ -172,7 +218,7 @@ export default route(async (req, res) => {
       });
 
     const myAllMerch = allMerch
-      .filter((o) => matchesPerson(o, emailSet, rollSet))
+      .filter((o) => matchesPerson(o, emailSet, rollNormSet))
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const paidMerchRaw = myAllMerch.filter((o) => isPaidStatus(o.status));
@@ -185,22 +231,28 @@ export default route(async (req, res) => {
       createdAt: o.paidAt || o.createdAt,
     }));
 
-    if (!memberships.length && !festRegistrations.length && !merchOrders.length) {
+    if (!studentAccount && !memberships.length && !festRegistrations.length && !merchOrders.length) {
       return sendJson(res, 200, { authed: false });
     }
 
     const latestFest = festRegistrations[0];
     const latestMerch = paidMerchRaw[0];
 
-    const profile = primary?.customer || {
-      name: latestFest?.leader?.name || latestMerch?.customer?.name || '',
-      rollNo: latestFest?.leader?.rollNo || latestMerch?.customer?.rollNo || session.rollNo || '',
-      email: latestFest?.leader?.email || latestMerch?.customer?.email || session.email || '',
+    const baseProfile = primary?.customer || {
+      name: studentAccount?.name || latestFest?.leader?.name || latestMerch?.customer?.name || '',
+      rollNo: currentRollNo || latestFest?.leader?.rollNo || latestMerch?.customer?.rollNo || '',
+      email: session.email || latestFest?.leader?.email || latestMerch?.customer?.email || '',
       phone: latestFest?.leader?.phone || latestMerch?.customer?.phone || '',
       branch: '',
       year: '',
       wing: '',
       tshirtSize: '',
+    };
+    const profile = {
+      ...baseProfile,
+      email: session.email || baseProfile.email || '',
+      rollNo: currentRollNo || baseProfile.rollNo || '',
+      name: baseProfile.name || studentAccount?.name || '',
     };
 
     // Build unified Certificates list (Membership + Checked-in / Issued Event Certificates)
@@ -315,6 +367,13 @@ export default route(async (req, res) => {
     return sendJson(res, 200, {
       authed: true,
       isMember: memberships.length > 0,
+      hasAccount: Boolean(studentAccount),
+      studentAccount: {
+        email: session.email,
+        rollNo: currentRollNo,
+        name: profile.name,
+        hasAccount: Boolean(studentAccount),
+      },
       profile,
       activeMembership: primary,
       memberships,
