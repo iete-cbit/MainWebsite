@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Linkedin, Instagram } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
@@ -17,124 +17,197 @@ export default function HomePage() {
     campusGallery = [],
   } = siteData;
   const [active, setActive] = useState(0);
+  const [centerWidth, setCenterWidth] = useState(null);
+  const touchStartX = useRef(null);
 
-  const safeActive = active < heroSlides.length ? active : 0;
+  const count = heroSlides.length;
+  const safeActive = count > 0 && active < count ? active : 0;
 
+  // Measure the right edge of "CBIT IETE" in the header so the central carousel card's
+  // left border aligns cleanly with it on desktop viewports.
   useEffect(() => {
-    if (heroSlides.length <= 1) return;
+    const updateWidth = () => {
+      if (window.innerWidth < 1024) {
+        setCenterWidth(null);
+        return;
+      }
+      const brandText = document.querySelector('.navbar-brand-text');
+      if (!brandText) {
+        setCenterWidth(null);
+        return;
+      }
+      // Measure the exact text range right edge (not the wider subtitle parent)
+      const range = document.createRange();
+      range.selectNodeContents(brandText);
+      const brandRight = range.getBoundingClientRect().right;
+      const centerX = window.innerWidth / 2;
+      const halfSpan = centerX - brandRight;
+      if (halfSpan > 180) {
+        const perspectiveScale = 1400 / (1400 - 48); // matches translateZ(48px) in hero.css
+        setCenterWidth(Math.round((halfSpan * 2) / perspectiveScale));
+      } else {
+        setCenterWidth(null);
+      }
+    };
+
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+    document.fonts?.ready?.then(updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, []);
+
+  // Auto-scroll smoothly every 4.2 seconds (timer restarts on manual click/swipe)
+  useEffect(() => {
+    if (count <= 1) return;
     const timer = setInterval(() => {
-      setActive((prev) => (prev + 1) % heroSlides.length);
-    }, 6500);
+      setActive((prev) => (prev + 1) % count);
+    }, 4200);
     return () => clearInterval(timer);
-  }, [heroSlides.length]);
+  }, [count, safeActive]);
 
   const slide = heroSlides[safeActive] || heroSlides[0];
-  const handlePrev = () =>
-    setActive((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
-  const handleNext = () => setActive((prev) => (prev + 1) % heroSlides.length);
+  const handlePrev = () => setActive((prev) => (prev - 1 + count) % count);
+  const handleNext = () => setActive((prev) => (prev + 1) % count);
+
+  const getSlot = (idx) => {
+    if (count <= 1) return 'center';
+    if (idx === safeActive) return 'center';
+    const prevIdx = (safeActive - 1 + count) % count;
+    const nextIdx = (safeActive + 1) % count;
+    if (idx === prevIdx) return 'prev';
+    if (count > 2 && idx === nextIdx) return 'next';
+    return 'hidden';
+  };
+
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null || count <= 1) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    if (delta < -40) handleNext();
+    else if (delta > 40) handlePrev();
+    touchStartX.current = null;
+  };
 
   return (
     <div className="bg-white">
-      {/* 1. Spacious Hero Banner (Mahindra University Aesthetic) */}
-      <section className="relative bg-iete-950">
-        <div className="relative h-[520px] sm:h-[580px] lg:h-[620px] overflow-hidden">
-          {heroSlides.map((item, idx) => (
-            <div
-              key={item.id}
-              className={`absolute inset-0 transition-opacity duration-700 ${
-                idx === safeActive ? 'opacity-100 z-10' : 'opacity-0 z-0'
-              }`}
-            >
-              <img
-                src={item.image}
-                alt={item.caption}
-                className={`w-full h-full object-cover object-center ${
-                  idx === safeActive ? 'hero-zoom' : ''
-                }`}
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-iete-950/90 via-iete-950/65 to-iete-950/25" />
+      {/* 1. Symmetry-Style 3D Curved Auto-Scrolling Carousel */}
+      <section
+        className="sym-hero"
+        aria-label="Featured highlights"
+        style={centerWidth ? { '--sym-center-w': `${centerWidth}px` } : undefined}
+      >
+        <div className="sym-inner">
+          <div className="sym-top">
+            <p className="sym-eyebrow">CBIT · Dept. of ECE · IETE Student Forum</p>
+            <h2 className="sym-heading">Highlights at CBIT IETE</h2>
+          </div>
+
+          <div
+            className="sym-stage-wrap"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
+            <div className="sym-fade-left" aria-hidden="true" />
+            <div className="sym-fade-right" aria-hidden="true" />
+
+            <div className="sym-stage-band">
+              {heroSlides.map((item, idx) => {
+                const slot = getSlot(idx);
+                const isCenter = slot === 'center';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-slot={slot}
+                    onClick={() => {
+                      if (!isCenter) setActive(idx);
+                    }}
+                    aria-label={isCenter ? item.caption || item.title : `View slide ${idx + 1}`}
+                    className="sym-panel"
+                  >
+                    <div className="sym-panel-frame">
+                      <img src={item.image} alt={item.caption || item.title} />
+                      <span className="sym-panel-label">{item.caption || item.title}</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          ))}
+          </div>
 
-          <div className="relative z-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex flex-col justify-center">
-            <div className="max-w-2xl">
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-4">
-                CBIT · DEPT. OF ECE · IETE STUDENT FORUM
-              </p>
+          <div className="sym-footer">
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Previous slide"
+              className="sym-nav-btn"
+              style={{ visibility: count > 1 ? 'visible' : 'hidden' }}
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
-              <h1 className="font-display font-extrabold text-3xl sm:text-5xl leading-[1.1] tracking-tight text-white mb-5">
-                {slide.title}
-              </h1>
-
-              <p className="text-base sm:text-lg text-slate-200 leading-relaxed mb-8">
-                {slide.subtitle}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-5">
-                <Link
-                  to={slide.primaryCta.to}
-                  className="inline-flex items-center gap-2 bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm px-6 py-3.5 rounded-md transition-colors"
-                >
-                  {slide.primaryCta.label}
+            <div key={slide.id} className="sym-caption-box">
+              <h1 className="sym-title">{slide.title}</h1>
+              <p className="sym-subtitle">{slide.subtitle}</p>
+              <div className="sym-actions">
+                <Link to={slide.primaryCta.to} className="sym-btn-primary">
+                  <span>{slide.primaryCta.label}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-
-                <Link
-                  to={slide.secondaryCta.to}
-                  className="text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 transition-colors"
-                >
+                <Link to={slide.secondaryCta.to} className="sym-btn-link">
                   {slide.secondaryCta.label}
                 </Link>
               </div>
             </div>
 
-            {/* Minimal Slide Dots */}
-            <div className="absolute bottom-8 left-4 sm:left-6 lg:left-8 flex items-center gap-3">
-              {heroSlides.map((s, i) => (
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next slide"
+              className="sym-nav-btn"
+              style={{ visibility: count > 1 ? 'visible' : 'hidden' }}
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {count > 1 && (
+            <div className="sym-dots" role="tablist" aria-label="Choose slide">
+              {heroSlides.map((s, idx) => (
                 <button
-                  key={s.id}
-                  onClick={() => setActive(i)}
-                  aria-label={`Slide ${i + 1}`}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    i === safeActive ? 'w-8 bg-iete-600' : 'w-2.5 bg-white/40 hover:bg-white/70'
-                  }`}
-                />
+                  key={`dot-${s.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === safeActive}
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setActive(idx)}
+                  className={`sym-dot${idx === safeActive ? ' is-active' : ''}`}
+                >
+                  <span key={`${s.id}-${safeActive}`} className="sym-dot-fill" />
+                </button>
               ))}
             </div>
-
-            <div className="absolute bottom-7 right-4 sm:right-6 lg:right-8 flex items-center gap-2">
-              <button
-                onClick={handlePrev}
-                aria-label="Previous slide"
-                className="w-9 h-9 rounded-full bg-black/35 hover:bg-iete-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={handleNext}
-                aria-label="Next slide"
-                className="w-9 h-9 rounded-full bg-black/35 hover:bg-iete-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Calm Editorial Stats Strip */}
-        <div className="bg-white border-b border-slate-100">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-2 lg:grid-cols-4 gap-8">
-            {impactStats.map((stat) => (
-              <div key={stat.label}>
-                <div className="font-display font-extrabold text-3xl text-iete-950">
-                  {stat.value}
-                </div>
-                <div className="text-sm font-medium text-slate-600 mt-1">{stat.label}</div>
-              </div>
-            ))}
-          </div>
+          )}
         </div>
       </section>
+
+      {/* Calm Editorial Stats Strip */}
+      <div className="bg-white border-b border-slate-100">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-2 lg:grid-cols-4 gap-8">
+          {impactStats.map((stat) => (
+            <div key={stat.label}>
+              <div className="font-display font-extrabold text-3xl text-iete-950">
+                {stat.value}
+              </div>
+              <div className="text-sm font-medium text-slate-600 mt-1">{stat.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* 2. Calm About Us Section */}
       <section className="py-20 sm:py-28 bg-white">

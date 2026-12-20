@@ -31,10 +31,28 @@ import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js'
 const PATCHABLE = {
   merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text' },
   membership: { cardIssued: 'bool', adminNote: 'text' },
-  fest: { checkedIn: 'bool', adminNote: 'text' },
+  fest: {
+    checkedIn: 'bool',
+    adminNote: 'text',
+    slot: 'text',
+    whatsappLink: 'url',
+    specialNotes: 'text',
+  },
   message: { status: ['new', 'handled'], adminNote: 'text' },
   profile: { status: ['pending', 'rejected'], adminNote: 'text' },
 };
+
+function cleanUrl(value) {
+  const s = clean(value, 400);
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    // fall through
+  }
+  throw httpError(400, 'Enter a valid https:// or http:// link.');
+}
 
 function applyPatch(rec, patch = {}) {
   const rules = PATCHABLE[rec.kind] || {};
@@ -46,6 +64,7 @@ function applyPatch(rec, patch = {}) {
     const rule = rules[key];
     if (!rule) throw httpError(400, `Cannot change ${key}.`);
     if (rule === 'text') rec[key] = clean(value, 500);
+    else if (rule === 'url') rec[key] = cleanUrl(value);
     else if (rule === 'bool') rec[key] = Boolean(value);
     else if (Array.isArray(rule) && rule.includes(value)) rec[key] = value;
     else throw httpError(400, `Invalid value for ${key}.`);

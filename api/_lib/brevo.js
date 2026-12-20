@@ -134,6 +134,27 @@ export async function sendResetOtpEmail({ code, expiresMinutes = 10 }) {
   return sendBrevoEmail({ to, subject, htmlContent, textContent });
 }
 
+export async function sendMemberOtpEmail({ to, name, code, expiresMinutes = 10 }) {
+  const subject = 'CBIT IETE — Your Member Login Code';
+  const greeting = name ? `Hi ${name},` : 'Hello,';
+  const textContent = `${greeting}\n\nYour 6-digit CBIT IETE Member Portal login code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, you can safely ignore this email.`;
+  const htmlContent = emailShell(
+    'Member Portal Login Code',
+    `
+      <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 18px;">
+        ${escapeHtml(greeting)} use the 6-digit code below to sign in and view your CBIT IETE-ISF membership details, validity, and orders. It expires in <strong>${expiresMinutes} minutes</strong>.
+      </p>
+      <div style="font-size:28px;font-weight:800;letter-spacing:0.3em;text-align:center;background:#f3f5ff;border:1px solid #c5ccff;border-radius:12px;padding:16px;color:#0304d2;margin-bottom:18px;">
+        ${escapeHtml(code)}
+      </div>
+      <p style="font-size:12px;color:#64748b;margin:0;">
+        If you did not request this login code, you can safely ignore this email.
+      </p>
+    `
+  );
+  return sendBrevoEmail({ to, subject, htmlContent, textContent });
+}
+
 export async function sendPasswordChangedAlert({ via }) {
   if (!brevoConfigured()) return false;
   const to = recoveryEmail();

@@ -277,6 +277,9 @@ export function FestAdmin() {
     prizePool: '',
     tracksText: '',
     rulesText: '',
+    defaultSlot: '',
+    whatsappLink: '',
+    instructions: '',
     images: [],
   });
   const startNew = () => {
@@ -297,6 +300,9 @@ export function FestAdmin() {
       prizePool: '₹10,000',
       tracksText: 'Embedded & IoT, VLSI Design',
       rulesText: 'Carry valid college ID card.\nReport 15 mins before event start.',
+      defaultSlot: '',
+      whatsappLink: '',
+      instructions: '',
       images: [],
     });
   };
@@ -307,6 +313,9 @@ export function FestAdmin() {
       ...evt,
       tracksText: evt.tracks.join(', '),
       rulesText: evt.rules.join('\n'),
+      defaultSlot: evt.defaultSlot || '',
+      whatsappLink: evt.whatsappLink || '',
+      instructions: evt.instructions || '',
       images: evt.images || [],
     });
   };
@@ -327,6 +336,9 @@ export function FestAdmin() {
       isfFee: Number(form.isfFee) || 0,
       standardFee: Number(form.standardFee) || 0,
       prizePool: form.prizePool,
+      defaultSlot: (form.defaultSlot || '').trim(),
+      whatsappLink: (form.whatsappLink || '').trim(),
+      instructions: (form.instructions || '').trim(),
       images: form.images || [],
       tracks: form.tracksText
         .split(',')
@@ -497,6 +509,34 @@ export function FestAdmin() {
               onChange={(e) => setForm({ ...form, rulesText: e.target.value })}
               className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
             />
+            <div className="sm:col-span-2 pt-2 border-t border-slate-100">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                Student Portal Details (shown only to registered students after login)
+              </p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Default Slot / Batch (e.g. Slot A · 10:00 AM, Lab 204)"
+                  value={form.defaultSlot}
+                  onChange={(e) => setForm({ ...form, defaultSlot: e.target.value })}
+                  className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="url"
+                  placeholder="WhatsApp Group Link (https://chat.whatsapp.com/...)"
+                  value={form.whatsappLink}
+                  onChange={(e) => setForm({ ...form, whatsappLink: e.target.value })}
+                  className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Specialized instructions for registered students (e.g. bring laptop, reporting desk, software to install)"
+                  value={form.instructions}
+                  onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+                  className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
+                />
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <MultiImagePickerField
                 label="Fest Event Posters & Highlights"
@@ -536,6 +576,8 @@ export function FestAdmin() {
               <h4 className="font-display font-bold text-base text-iete-950">{fe.name}</h4>
               <p className="text-xs text-slate-500">
                 {fe.venue} · ISF: ₹{fe.isfFee} / Non-ISF: ₹{fe.standardFee} · Prize: {fe.prizePool}
+                {fe.whatsappLink && ' · WhatsApp linked'}
+                {fe.defaultSlot && ` · Slot: ${fe.defaultSlot}`}
               </p>
             </div>
             <div className="flex gap-2">

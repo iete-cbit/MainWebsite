@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   Ticket,
   Calendar,
@@ -11,6 +11,7 @@ import {
   Trash2,
   Download,
   CreditCard,
+  ArrowRight,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { startCheckout } from '../utils/razorpay';
@@ -167,6 +168,14 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
           <p className="text-slate-300 max-w-2xl text-base sm:text-lg leading-relaxed">
             Pick any fest event below to read its guidelines and register your team directly.
           </p>
+          <div className="mt-5">
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-iete-300 transition-colors"
+            >
+              Already registered? Sign in for your slot, WhatsApp group &amp; entry QR <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -249,16 +258,24 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
 
           {tickets.length > 0 && (
             <div className="bg-white rounded-2xl border border-slate-200 p-7 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-base text-iete-950">
                   Your Fest Passes ({tickets.length})
                 </h3>
-                <button
-                  onClick={exportCsv}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:underline cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" /> CSV
-                </button>
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-iete-600 hover:underline"
+                  >
+                    Open QR &amp; Slot Portal <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <button
+                    onClick={exportCsv}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-iete-600 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" /> CSV
+                  </button>
+                </div>
               </div>
               <div className="space-y-3">
                 {tickets.map((t) => (

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, CreditCard, ShieldCheck, Download, UserCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, CreditCard, ShieldCheck, Download, UserCheck, ArrowRight } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { startCheckout } from '../utils/razorpay';
 
@@ -82,6 +83,14 @@ export default function MembershipPage({ onOpenSimulator }) {
           <p className="text-slate-300 max-w-xl text-base sm:text-lg leading-relaxed">
             Pick a student tier below and complete instant enrollment via Razorpay.
           </p>
+          <div className="mt-6">
+            <Link
+              to="/member-login"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-iete-300 transition-colors"
+            >
+              Already a member? Sign in to view your pass <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -122,13 +131,21 @@ export default function MembershipPage({ onOpenSimulator }) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-iete-950 text-white text-sm font-semibold cursor-pointer"
-                >
-                  <Download className="w-4 h-4" /> Save Pass
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-iete-950 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" /> Save Pass
+                  </button>
+                  <Link
+                    to="/member-login"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:text-iete-950"
+                  >
+                    Open Member Portal <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
                 <button
                   onClick={() => {
                     localStorage.removeItem('cbit_iete_membership');

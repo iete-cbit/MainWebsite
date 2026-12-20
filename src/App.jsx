@@ -19,6 +19,7 @@ import MerchPage from './pages/MerchPage';
 import ChatStudentPage from './pages/ChatStudentPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -125,6 +126,23 @@ export default function App() {
               }
             />
             <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
+            {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
+              <Route
+                key={routePath}
+                path={routePath}
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="py-24 text-center text-sm text-slate-500">
+                        Loading Student Portal...
+                      </div>
+                    }
+                  >
+                    <MemberPortalPage />
+                  </Suspense>
+                }
+              />
+            ))}
             <Route
               path="/admin"
               element={

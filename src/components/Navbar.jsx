@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ShoppingBag,
   MessageCircle,
+  User,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 
@@ -46,6 +47,13 @@ export default function Navbar({ cartCount, onOpenCart }) {
           </span>
 
           <div className="hidden sm:flex items-center gap-5 shrink-0">
+            <Link
+              to="/login"
+              className="text-white hover:text-iete-300 transition-colors inline-flex items-center gap-1.5 font-semibold"
+            >
+              <User className="w-3.5 h-3.5" />
+              Student Login
+            </Link>
             <a
               href="https://www.cbit.ac.in/"
               target="_blank"
@@ -80,7 +88,7 @@ export default function Navbar({ cartCount, onOpenCart }) {
               className="w-10 h-10 object-contain"
             />
             <div className="leading-tight">
-              <div className="font-display font-extrabold text-base sm:text-lg tracking-tight text-iete-950">
+              <div className="navbar-brand-text font-display font-extrabold text-base sm:text-lg tracking-tight text-iete-950">
                 CBIT <span className="text-iete-600">IETE</span>
               </div>
               <p className="text-[11px] text-slate-500">Dept. of ECE · Student Forum</p>
@@ -229,6 +237,12 @@ export default function Navbar({ cartCount, onOpenCart }) {
             </Link>
             <Link to="/merch" className="block py-2 text-sm font-medium text-slate-800">
               Merch
+            </Link>
+            <Link
+              to="/login"
+              className="block py-2 text-sm font-semibold text-iete-600"
+            >
+              Student &amp; Member Login
             </Link>
             <Link
               to="/chat-with-a-student"
