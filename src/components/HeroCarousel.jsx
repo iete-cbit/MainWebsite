@@ -44,7 +44,7 @@ function Face({ slides, index, side, fresh }) {
  * Home page photo carousel: a box of four photos that makes a quarter turn per slide, with the text
  * about the photo beside it. It starts, and keeps moving, only while it is on screen.
  */
-export default function HeroCarousel({ slides, ref }) {
+export default function HeroCarousel({ slides }) {
   const count = slides.length;
   // `turn` counts quarter turns and never wraps, so the box always turns the short way round.
   // `dir` is 1 when moving forwards and -1 backwards.
@@ -117,10 +117,7 @@ export default function HeroCarousel({ slides, ref }) {
 
   return (
     <section
-      ref={(el) => {
-        heroRef.current = el;
-        if (ref) ref.current = el;
-      }}
+      ref={heroRef}
       className={`sym-hero${seen ? ' is-seen' : ''}${onScreen ? ' is-playing' : ''}`}
       aria-label="Featured highlights"
       style={{ '--slide-time': `${SLIDE_MS}ms` }}

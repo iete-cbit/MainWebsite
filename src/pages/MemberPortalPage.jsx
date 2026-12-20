@@ -991,7 +991,7 @@ function AccountRollCard({ account, onUpdated }) {
 
 /* ------------------------------------------------------------------ Unified Dashboard */
 
-export default function MemberPortalPage() {
+export default function MemberPortalPage({ cartCount, onOpenCart }) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -1073,6 +1073,10 @@ export default function MemberPortalPage() {
               </p>
             </div>
             <div className="mp-hero-actions">
+              <button type="button" onClick={onOpenCart} className="mp-btn mp-btn-light">
+                <ShoppingBag size={16} /> Merch Bag
+                {cartCount > 0 && <span className="mp-bag-count">{cartCount}</span>}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}

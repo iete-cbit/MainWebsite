@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Linkedin, Instagram } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
@@ -18,15 +18,14 @@ export default function HomePage() {
     aboutConfig,
     campusGallery = [],
   } = siteData;
-  const carouselRef = useRef(null);
 
   return (
     <div className="bg-white">
       {/* Welcome message fills the first screen; the carousel comes after scrolling */}
-      <WelcomeSection onScrollDown={() => carouselRef.current?.scrollIntoView()} />
+      <WelcomeSection fullScreen />
 
       {/* 1. Photo carousel */}
-      <HeroCarousel ref={carouselRef} slides={heroSlides} />
+      <HeroCarousel slides={heroSlides} />
 
       {/* Calm Editorial Stats Strip */}
       <div className="bg-white border-b border-slate-100">
@@ -63,12 +62,6 @@ export default function HomePage() {
                 className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
               >
                 About CBIT IETE <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/membership"
-                className="text-sm font-semibold text-iete-600 hover:underline"
-              >
-                Take Membership →
               </Link>
             </div>
           </div>
@@ -189,7 +182,81 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Dark Contrast Editorial Band: Chat with a Student / Alumni */}
+      {/* 5. Campus Moments Multi-Photo Gallery */}
+      {campusGallery.length > 0 && (
+        <section className="py-20 sm:py-24 bg-iete-50 border-y border-slate-100">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+                  Life at CBIT IETE
+                </p>
+                <h2 className="font-display font-extrabold text-3xl text-iete-950">
+                  Campus Labs &amp; Event Moments
+                </h2>
+              </div>
+              <Link
+                to="/events"
+                className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
+              >
+                Explore Events <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+            <PhotoGalleryStrip
+              images={campusGallery.map((g) => g.image)}
+              title="CBIT IETE Campus Moments"
+            />
+          </div>
+        </section>
+      )}
+
+      {/* 6. Minimal Merch Strip */}
+      <section className="py-20 sm:py-24 bg-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+                Official Apparel
+              </p>
+              <h2 className="font-display font-extrabold text-3xl text-iete-950">
+                Club Merch Store
+              </h2>
+            </div>
+            <Link
+              to="/merch"
+              className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
+            >
+              Shop All Merch <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-8">
+            {merchProducts.slice(0, 3).map((prod) => (
+              <Link
+                key={prod.id}
+                to="/merch"
+                className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all"
+              >
+                <div className="aspect-square bg-iete-50 overflow-hidden">
+                  <img
+                    src={prod.image}
+                    alt={prod.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-5">
+                  <h3 className="font-display font-bold text-base text-iete-950 line-clamp-1 mb-1">
+                    {prod.title}
+                  </h3>
+                  <div className="text-sm font-bold text-slate-800">₹{prod.price}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Dark Contrast Editorial Band: Chat with a Student / Alumni */}
       <section className="py-20 sm:py-28 bg-iete-950 text-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -266,80 +333,6 @@ export default function HomePage() {
                   </Link>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Campus Moments Multi-Photo Gallery */}
-      {campusGallery.length > 0 && (
-        <section className="py-20 sm:py-24 bg-white border-b border-slate-100">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                  Life at CBIT IETE
-                </p>
-                <h2 className="font-display font-extrabold text-3xl text-iete-950">
-                  Campus Labs &amp; Event Moments
-                </h2>
-              </div>
-              <Link
-                to="/events"
-                className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
-              >
-                Explore Events <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-            <PhotoGalleryStrip
-              images={campusGallery.map((g) => g.image)}
-              title="CBIT IETE Campus Moments"
-            />
-          </div>
-        </section>
-      )}
-
-      {/* 7. Minimal Merch Strip */}
-      <section className="py-20 sm:py-24 bg-iete-50">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                Official Apparel
-              </p>
-              <h2 className="font-display font-extrabold text-3xl text-iete-950">
-                Club Merch Store
-              </h2>
-            </div>
-            <Link
-              to="/merch"
-              className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
-            >
-              Shop All Merch <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-8">
-            {merchProducts.slice(0, 3).map((prod) => (
-              <Link
-                key={prod.id}
-                to="/merch"
-                className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all"
-              >
-                <div className="aspect-square bg-iete-50 overflow-hidden">
-                  <img
-                    src={prod.image}
-                    alt={prod.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-                <div className="p-5">
-                  <h3 className="font-display font-bold text-base text-iete-950 line-clamp-1 mb-1">
-                    {prod.title}
-                  </h3>
-                  <div className="text-sm font-bold text-slate-800">₹{prod.price}</div>
-                </div>
-              </Link>
             ))}
           </div>
         </div>

@@ -3,6 +3,7 @@ import { Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
+import ChatTab from './components/ChatTab';
 import RazorpayModal from './components/RazorpayModal';
 import DraftBanner from './components/DraftBanner';
 import IntroScreen from './components/IntroScreen';
@@ -102,7 +103,7 @@ export default function App() {
       <div className="min-h-screen flex flex-col bg-white text-iete-950">
         <ScrollToTop />
         {openedOnHome && <IntroScreen />}
-        {!isAdminRoute && <Navbar cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />}
+        {!isAdminRoute && <Navbar />}
 
         <main className="flex-1">
           <Routes>
@@ -124,6 +125,7 @@ export default function App() {
               path="/merch"
               element={
                 <MerchPage
+                  cartCount={cartCount}
                   onAddToCart={handleAddToCart}
                   onOpenCart={() => setCartOpen(true)}
                 />
@@ -142,7 +144,7 @@ export default function App() {
                       </div>
                     }
                   >
-                    <MemberPortalPage />
+                    <MemberPortalPage cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />
                   </Suspense>
                 }
               />
@@ -166,6 +168,8 @@ export default function App() {
         </main>
 
         {!isAdminRoute && <Footer />}
+
+        {!isAdminRoute && pathname !== '/chat-with-a-student' && <ChatTab />}
 
         {!isAdminRoute && (
           <CartDrawer

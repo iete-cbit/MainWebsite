@@ -4,7 +4,7 @@ import { useSiteData } from '../context/SiteDataContext';
 
 const CATEGORIES = ['All', 'Hoodies & Sweatshirts', 'T-Shirts & Polos', 'Accessories & Kits'];
 
-export default function MerchPage({ onAddToCart, onOpenCart }) {
+export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
   const { siteData } = useSiteData();
   const { merchProducts } = siteData;
 
@@ -101,10 +101,10 @@ export default function MerchPage({ onAddToCart, onOpenCart }) {
         </div>
       </div>
 
-      {addedToast && (
+      {cartCount > 0 && (
         <div className="fixed bottom-5 right-5 z-40 bg-iete-950 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-xs">
           <Check className="w-4 h-4 text-emerald-400" />
-          <span>Added to bag</span>
+          <span>{addedToast ? 'Added to bag' : `${cartCount} ${cartCount === 1 ? 'item' : 'items'} in your bag`}</span>
           <button onClick={onOpenCart} className="font-bold underline text-iete-300 cursor-pointer">
             View Bag
           </button>

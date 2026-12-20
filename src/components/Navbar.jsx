@@ -6,13 +6,11 @@ import {
   ArrowUpRight,
   MapPin,
   ChevronDown,
-  ShoppingBag,
-  MessageCircle,
   User,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 
-export default function Navbar({ cartCount, onOpenCart }) {
+export default function Navbar() {
   const { siteData } = useSiteData();
   const { projectWings, eventDivisions } = siteData;
   const [scrolled, setScrolled] = useState(false);
@@ -180,37 +178,10 @@ export default function Navbar({ cartCount, onOpenCart }) {
             <NavLink to="/merch" className={navLinkClass}>
               Merch
             </NavLink>
-
-            <NavLink
-              to="/chat-with-a-student"
-              className={({ isActive }) =>
-                `ml-2 px-3.5 py-2 rounded-lg text-[13px] xl:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                  isActive
-                    ? 'bg-iete-600 text-white'
-                    : 'bg-iete-600/10 text-iete-600 hover:bg-iete-600 hover:text-white'
-                }`
-              }
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              Chat with a Student
-            </NavLink>
           </div>
 
-          {/* Right Bag + Mobile Toggle */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenCart}
-              aria-label="Open merch bag"
-              className="relative p-2.5 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              {cartCount > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-iete-600 text-white text-[10px] font-bold flex items-center justify-center">
-                  {cartCount}
-                </span>
-              )}
-            </button>
-
+          {/* Mobile Toggle */}
+          <div className="xl:hidden flex items-center gap-2">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle navigation menu"
@@ -250,12 +221,6 @@ export default function Navbar({ cartCount, onOpenCart }) {
               className="block py-2 text-sm font-semibold text-iete-600"
             >
               Student &amp; Member Login
-            </Link>
-            <Link
-              to="/chat-with-a-student"
-              className="block py-2.5 rounded-lg text-sm font-semibold bg-iete-600 text-white text-center mt-2"
-            >
-              Chat with a Student
             </Link>
           </div>
         )}

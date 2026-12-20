@@ -2344,3 +2344,64 @@
   }
 }
 
+/* "Chat with a Student" tab at the right edge of every page; the text reads upwards */
+.chat-tab {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 30; /* below the header menus and every pop-up */
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 1.15rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-left: 0;
+  border-radius: 0 0.75rem 0.75rem 0;
+  background-color: var(--color-iete-600);
+  color: #ffffff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+  box-shadow: 0 0.25rem 1.25rem rgba(5, 5, 58, 0.3);
+  transition: background-color 0.2s ease, padding 0.2s ease;
+}
+
+.chat-tab svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  transform: rotate(90deg);
+}
+
+.chat-tab:hover,
+.chat-tab:focus-visible {
+  padding-left: 1rem;
+  background-color: var(--color-iete-800);
+}
+
+@media (max-width: 48rem) {
+  .chat-tab {
+    gap: 0.4rem;
+    padding: 0.85rem 0.4rem;
+    font-size: 0.78rem;
+  }
+
+  .chat-tab:hover,
+  .chat-tab:focus-visible {
+    padding-left: 0.4rem;
+  }
+
+  .chat-tab svg {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+}
+
+@media print {
+  .chat-tab {
+    display: none;
+  }
+}
