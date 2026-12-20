@@ -19,8 +19,373 @@ import {
   MessageCircle,
   Info,
   ExternalLink,
+  Award,
+  Receipt,
+  X,
+  FileDown,
 } from 'lucide-react';
 import { api } from '../utils/api';
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  let line = '';
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, curY);
+      line = words[i];
+      curY += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, curY);
+    curY += lineHeight;
+  }
+  return curY;
+}
+
+function drawCertificate(canvas, cert, logoImg) {
+  const W = 1600;
+  const H = 1130;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Base ivory paper
+  ctx.fillStyle = '#fcfdff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle corner royal-blue triangles
+  ctx.fillStyle = '#05053a';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(190, 0);
+  ctx.lineTo(0, 190);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(W, H);
+  ctx.lineTo(W - 190, H);
+  ctx.lineTo(W, H - 190);
+  ctx.closePath();
+  ctx.fill();
+
+  // Secondary royal-blue accent stripes
+  ctx.fillStyle = '#0304d2';
+  ctx.beginPath();
+  ctx.moveTo(190, 0);
+  ctx.lineTo(222, 0);
+  ctx.lineTo(0, 222);
+  ctx.lineTo(0, 190);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(W - 190, H);
+  ctx.lineTo(W - 222, H);
+  ctx.lineTo(W, H - 222);
+  ctx.lineTo(W, H - 190);
+  ctx.closePath();
+  ctx.fill();
+
+  // Outer royal-blue & inner gold frames
+  ctx.strokeStyle = '#0304d2';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(48, 48, W - 96, H - 96);
+
+  ctx.strokeStyle = '#c59b27';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(64, 64, W - 128, H - 128);
+
+  // Subtle background seal ring
+  ctx.save();
+  ctx.strokeStyle = 'rgba(3, 4, 210, 0.045)';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2 + 20, 290, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Crest logo
+  if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+    ctx.drawImage(logoImg, W / 2 - 58, 108, 116, 116);
+  }
+
+  ctx.textAlign = 'center';
+
+  // Institution & forum headers
+  ctx.fillStyle = '#05053a';
+  ctx.font = '800 30px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('CHAITANYA BHARATHI INSTITUTE OF TECHNOLOGY (A)', W / 2, 276);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 20px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('Department of Electronics & Communication Engineering  ·  IETE Student Forum (ISF)', W / 2, 314);
+
+  // Certificate Title
+  ctx.fillStyle = '#0304d2';
+  ctx.font = '800 56px Georgia, "Times New Roman", serif';
+  ctx.fillText(String(cert.title || 'CERTIFICATE').toUpperCase(), W / 2, 412);
+
+  // Gold divider
+  ctx.strokeStyle = '#c59b27';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 190, 442);
+  ctx.lineTo(W / 2 + 190, 442);
+  ctx.stroke();
+
+  // Presented to
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'italic 26px Georgia, serif';
+  ctx.fillText('This certificate is proudly presented to', W / 2, 502);
+
+  // Recipient Name
+  ctx.fillStyle = '#05053a';
+  ctx.font = '800 58px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(cert.recipientName || 'Student', W / 2, 580);
+
+  // Name underline
+  const nameWidth = Math.min(820, Math.max(360, ctx.measureText(cert.recipientName || 'Student').width + 80));
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - nameWidth / 2, 602);
+  ctx.lineTo(W / 2 + nameWidth / 2, 602);
+  ctx.stroke();
+
+  if (cert.rollNo) {
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 22px "JetBrains Mono", Consolas, monospace';
+    ctx.fillText(`Roll No: ${cert.rollNo}`, W / 2, 642);
+  }
+
+  // Body description
+  const bodyText =
+    cert.type === 'membership'
+      ? `for being a registered active member of the CBIT IETE Student Forum under the "${cert.subtitle}" plan${
+          cert.wing ? ` (${cert.wing})` : ''
+        }, valid from ${formatDate(cert.issuedAt)} to ${formatDate(cert.expiresAt)}.`
+      : `for active participation in "${cert.subtitle}"${
+          cert.teamName ? ` with team "${cert.teamName}"` : ''
+        }${cert.track ? ` (${cert.track})` : ''}, organized by the CBIT IETE Student Forum${
+          cert.eventDate ? ` on ${cert.eventDate}` : ''
+        }.`;
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '500 26px "Plus Jakarta Sans", Arial, sans-serif';
+  wrapCanvasText(ctx, bodyText, W / 2, cert.rollNo ? 706 : 684, 1120, 40);
+
+  // Bottom signature lines & metadata
+  const sigY = 928;
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(230, sigY);
+  ctx.lineTo(540, sigY);
+  ctx.moveTo(W - 540, sigY);
+  ctx.lineTo(W - 230, sigY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#05053a';
+  ctx.font = '700 20px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('Faculty Coordinator', 385, sigY + 34);
+  ctx.fillText('Chairperson · IETE-ISF', W - 385, sigY + 34);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '500 16px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('Dept. of ECE, CBIT Hyderabad', 385, sigY + 60);
+  ctx.fillText('CBIT IETE Student Forum', W - 385, sigY + 60);
+
+  // Center certificate verification metadata
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 17px "JetBrains Mono", Consolas, monospace';
+  ctx.fillText(`ID: ${cert.id}`, W / 2, 922);
+  ctx.fillStyle = '#64748b';
+  ctx.font = '500 16px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(`Issued: ${formatDate(cert.issuedAt)}`, W / 2, 954);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '500 14px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('Official Digital Record · cbit-iete-portal.onrender.com', W / 2, 1022);
+}
+
+function CertificateModal({ cert, onClose }) {
+  const [previewUrl, setPreviewUrl] = useState('');
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    const render = (img) => {
+      if (!active) return;
+      const canvas = document.createElement('canvas');
+      drawCertificate(canvas, cert, img);
+      setPreviewUrl(canvas.toDataURL('image/png'));
+    };
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => render(img);
+    img.onerror = () => render(null);
+    img.src = '/IETE_Logo.png';
+    return () => {
+      active = false;
+    };
+  }, [cert]);
+
+  const handleDownloadPng = () => {
+    if (!previewUrl) return;
+    const a = document.createElement('a');
+    a.href = previewUrl;
+    a.download = `${cert.id}.png`;
+    a.click();
+  };
+
+  return (
+    <div className="mp-modal-backdrop mp-no-print" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="mp-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="mp-modal-head">
+          <div>
+            <div className="mp-detail-label">{cert.badge} · {cert.id}</div>
+            <h3 className="mp-modal-title">{cert.title} — {cert.subtitle}</h3>
+          </div>
+          <button type="button" onClick={onClose} className="mp-icon-btn" aria-label="Close certificate preview">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="mp-modal-body">
+          {previewUrl ? (
+            <img src={previewUrl} alt={`${cert.title} for ${cert.recipientName}`} className="mp-cert-preview" />
+          ) : (
+            <div className="mp-cert-loading">Rendering certificate...</div>
+          )}
+        </div>
+        <div className="mp-modal-foot">
+          {cert.fileUrl && (
+            <a href={cert.fileUrl} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-outline">
+              <ExternalLink size={15} /> Open Official File
+            </a>
+          )}
+          <button type="button" onClick={handleDownloadPng} disabled={!previewUrl} className="mp-btn mp-btn-primary">
+            <Download size={15} /> Download PNG Certificate
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function paymentModeLabel(mode, amount) {
+  if (mode === 'free' || Number(amount || 0) === 0) return 'Free / ISF Waiver';
+  if (mode === 'offline') return 'Offline (ECE Desk)';
+  if (mode === 'simulator') return 'Test Mode';
+  return 'Razorpay Online';
+}
+
+function paymentStatusLabel(status) {
+  if (status === 'paid') return 'Paid';
+  if (status === 'confirmed') return 'Confirmed';
+  if (status === 'cancelled') return 'Cancelled';
+  return 'Pending';
+}
+
+function downloadPaymentReceipt(payment, profile) {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Receipt ${escapeHtml(payment.id)} - CBIT IETE</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #05053a; background: #f3f5ff; margin: 0; padding: 32px; }
+  .card { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #d5daf0; border-radius: 14px; overflow: hidden; }
+  .head { background: #05053a; color: #fff; padding: 24px 28px; display: flex; justify-content: space-between; align-items: center; }
+  .body { padding: 28px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
+  .lbl { font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: .06em; }
+  .val { font-size: 14px; font-weight: 700; margin-top: 3px; word-break: break-word; }
+  .total { border-top: 2px solid #e2e8f0; margin-top: 18px; padding-top: 14px; display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; }
+  .note { margin-top: 20px; font-size: 12px; color: #64748b; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div>
+        <div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#9ba6ff;">CBIT IETE Student Forum</div>
+        <div style="font-size:20px;font-weight:800;margin-top:4px;">Payment Receipt</div>
+      </div>
+      <div style="font-size:12px;font-weight:700;background:#10b981;color:#022c22;padding:5px 12px;border-radius:99px;">${escapeHtml(paymentStatusLabel(payment.status).toUpperCase())}</div>
+    </div>
+    <div class="body">
+      <div class="grid">
+        <div><div class="lbl">Reference ID</div><div class="val">${escapeHtml(payment.id)}</div></div>
+        <div><div class="lbl">Date</div><div class="val">${escapeHtml(formatDate(payment.createdAt))}</div></div>
+        <div><div class="lbl">Student Name</div><div class="val">${escapeHtml(profile.name || '—')}</div></div>
+        <div><div class="lbl">Roll No.</div><div class="val">${escapeHtml(profile.rollNo || '—')}</div></div>
+        <div><div class="lbl">Category</div><div class="val">${escapeHtml(payment.categoryLabel)}</div></div>
+        <div><div class="lbl">Payment Mode</div><div class="val">${escapeHtml(paymentModeLabel(payment.paymentMode, payment.amount))}</div></div>
+        <div><div class="lbl">Item / Event</div><div class="val">${escapeHtml(payment.title)}</div></div>
+        <div><div class="lbl">Gateway Payment ID</div><div class="val">${escapeHtml(payment.paymentId || '—')}</div></div>
+      </div>
+      <div class="total">
+        <span>Amount</span>
+        <span>${escapeHtml(payment.amount === 0 ? 'Free (₹0)' : formatInr(payment.amount))}</span>
+      </div>
+      <div class="note">Chaitanya Bharathi Institute of Technology · Dept. of ECE · Hyderabad<br/>Generated from the official CBIT IETE Student &amp; Member Portal.</div>
+    </div>
+  </div>
+</body>
+</html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${payment.id}-receipt.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportPaymentsCsv(payments) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const header = ['Date', 'Reference ID', 'Category', 'Description', 'Payment Mode', 'Status', 'Gateway Payment ID', 'Amount (INR)'];
+  const rows = payments.map((p) => [
+    formatDate(p.createdAt),
+    p.id,
+    p.categoryLabel,
+    p.title,
+    paymentModeLabel(p.paymentMode, p.amount),
+    paymentStatusLabel(p.status),
+    p.paymentId || '',
+    p.amount,
+  ]);
+  const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'cbit-iete-payment-history.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -394,6 +759,7 @@ export default function MemberPortalPage() {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const [previewCert, setPreviewCert] = useState(null);
 
   const loadMember = useCallback(async () => {
     setLoadError('');
@@ -444,10 +810,16 @@ export default function MemberPortalPage() {
   const olderMemberships = (data.memberships || []).slice(1);
   const festList = data.festRegistrations || [];
   const ordersList = data.merchOrders || [];
+  const certsList = data.certificates || [];
+  const pendingCerts = data.pendingCertificates || [];
+  const paymentsList = data.payments || [];
+  const paymentSummary = data.paymentSummary || { totalPaid: 0, paidCount: 0, pendingCount: 0 };
 
   const showMembership = isMember && (activeTab === 'all' || activeTab === 'membership');
   const showEvents = activeTab === 'all' || activeTab === 'events';
+  const showCertificates = activeTab === 'all' || activeTab === 'certificates';
   const showOrders = activeTab === 'all' || activeTab === 'orders';
+  const showPayments = activeTab === 'all' || activeTab === 'payments';
 
   return (
     <div className="mp-page">
@@ -512,10 +884,24 @@ export default function MemberPortalPage() {
           )}
           <button
             type="button"
+            onClick={() => setActiveTab('certificates')}
+            className={`mp-tab${activeTab === 'certificates' ? ' is-active' : ''}`}
+          >
+            Certificates <span className="mp-tab-count">{certsList.length}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('orders')}
             className={`mp-tab${activeTab === 'orders' ? ' is-active' : ''}`}
           >
             Merch Orders <span className="mp-tab-count">{ordersList.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('payments')}
+            className={`mp-tab${activeTab === 'payments' ? ' is-active' : ''}`}
+          >
+            Payment History <span className="mp-tab-count">{paymentsList.length}</span>
           </button>
         </div>
 
@@ -761,6 +1147,65 @@ export default function MemberPortalPage() {
           </section>
         )}
 
+        {/* Certificates Section */}
+        {showCertificates && (
+          <section className="mp-card mp-no-print">
+            <h2 className="mp-card-title">
+              <Award size={19} color="#0304d2" /> My Certificates ({certsList.length})
+            </h2>
+            {certsList.length === 0 ? (
+              <div className="mp-empty">
+                No certificates issued yet. Event participation certificates appear here automatically
+                once you check in at an event or an organizer issues them.
+              </div>
+            ) : (
+              <div className="mp-cert-grid">
+                {certsList.map((cert) => (
+                  <div key={cert.id} className="mp-cert-card">
+                    <div className="mp-cert-top">
+                      <span className="mp-cert-badge">{cert.badge}</span>
+                      <Award size={20} color="#c59b27" />
+                    </div>
+                    <div>
+                      <div className="mp-cert-title">{cert.title}</div>
+                      <div className="mp-cert-sub">{cert.subtitle}</div>
+                      <div className="mp-cert-meta">
+                        {cert.id} · Issued {formatDate(cert.issuedAt)}
+                      </div>
+                    </div>
+                    <div className="mp-cert-actions">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCert(cert)}
+                        className="mp-btn mp-btn-primary mp-btn-sm"
+                      >
+                        <Download size={14} /> View &amp; Download
+                      </button>
+                      {cert.fileUrl && (
+                        <a
+                          href={cert.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mp-btn mp-btn-outline mp-btn-sm"
+                        >
+                          <ExternalLink size={14} /> Official File
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {pendingCerts.length > 0 && (
+              <div className="mp-cert-pending">
+                <strong>Pending after attendance/completion:</strong>{' '}
+                {pendingCerts.map((c) => c.eventName).join(', ')}. Certificates appear automatically
+                once your entry is checked in or issued by the organizers.
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Linked Merch Orders */}
         {showOrders && (
           <section className="mp-card mp-no-print">
@@ -797,6 +1242,120 @@ export default function MemberPortalPage() {
           </section>
         )}
 
+        {/* Payment History Section */}
+        {showPayments && (
+          <section className="mp-card mp-no-print">
+            <div className="mp-section-head">
+              <h2 className="mp-card-title" style={{ margin: 0 }}>
+                <Receipt size={19} color="#0304d2" /> Payment History ({paymentsList.length})
+              </h2>
+              {paymentsList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => exportPaymentsCsv(paymentsList)}
+                  className="mp-qr-download"
+                >
+                  <FileDown size={14} /> Export CSV
+                </button>
+              )}
+            </div>
+
+            {paymentsList.length > 0 && (
+              <div className="mp-pay-summary">
+                <div className="mp-pay-stat">
+                  <div className="mp-pay-stat-label">Total Paid</div>
+                  <div className="mp-pay-stat-val">{formatInr(paymentSummary.totalPaid)}</div>
+                </div>
+                <div className="mp-pay-stat">
+                  <div className="mp-pay-stat-label">Successful</div>
+                  <div className="mp-pay-stat-val">{paymentSummary.paidCount}</div>
+                </div>
+                <div className="mp-pay-stat">
+                  <div className="mp-pay-stat-label">Pending</div>
+                  <div className="mp-pay-stat-val">{paymentSummary.pendingCount}</div>
+                </div>
+              </div>
+            )}
+
+            {paymentSummary.pendingCount > 0 && (
+              <div className="mp-alert mp-alert-error" style={{ marginBottom: '1rem' }}>
+                If money was deducted for a pending payment, please visit the IETE desk at the ECE
+                Block with your Reference ID so coordinators can verify it.
+              </div>
+            )}
+
+            {paymentsList.length === 0 ? (
+              <div className="mp-empty">No payment records found yet.</div>
+            ) : (
+              <div className="mp-pay-wrap">
+                <table className="mp-pay-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Item / Event</th>
+                      <th>Reference &amp; Mode</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Amount</th>
+                      <th style={{ textAlign: 'right' }}>Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paymentsList.map((pay) => {
+                      const isDone = pay.status === 'paid' || pay.status === 'confirmed';
+                      return (
+                        <tr key={`${pay.category}-${pay.id}`}>
+                          <td className="mp-pay-nowrap">{formatDate(pay.createdAt)}</td>
+                          <td>
+                            <div className="mp-pay-cat">{pay.categoryLabel}</div>
+                            <div className="mp-pay-title">{pay.title}</div>
+                            {pay.subtitle && <div className="mp-pay-sub">{pay.subtitle}</div>}
+                          </td>
+                          <td>
+                            <div className="mp-detail-mono">{pay.id}</div>
+                            <div className="mp-pay-sub">
+                              {paymentModeLabel(pay.paymentMode, pay.amount)}
+                              {pay.paymentId ? ` · ${pay.paymentId}` : ''}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`mp-status-pill ${
+                                isDone
+                                  ? 'mp-status-active'
+                                  : pay.status === 'cancelled'
+                                  ? 'mp-status-expired'
+                                  : 'mp-status-expiring'
+                              }`}
+                            >
+                              {paymentStatusLabel(pay.status)}
+                            </span>
+                          </td>
+                          <td className="mp-pay-amount mp-pay-nowrap">
+                            {pay.amount === 0 ? 'Free' : formatInr(pay.amount)}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            {isDone ? (
+                              <button
+                                type="button"
+                                onClick={() => downloadPaymentReceipt(pay, p)}
+                                className="mp-qr-download"
+                              >
+                                <Download size={13} /> Receipt
+                              </button>
+                            ) : (
+                              <span className="mp-pay-sub">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Subtle Membership CTA for Normal Event Users */}
         {!isMember && (
           <div className="mp-join-banner mp-no-print">
@@ -813,6 +1372,10 @@ export default function MemberPortalPage() {
           </div>
         )}
       </div>
+
+      {previewCert && (
+        <CertificateModal cert={previewCert} onClose={() => setPreviewCert(null)} />
+      )}
     </div>
   );
 }

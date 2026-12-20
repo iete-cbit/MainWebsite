@@ -361,6 +361,31 @@ export function MembersAdmin({ showToast }) {
   const [busyId, act] = useAction(showToast);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', rollNo: '', email: '', phone: '', branch: 'ECE', year: '', planId: '', amount: '', note: '' });
+  const [editingCertId, setEditingCertId] = useState('');
+  const [certDraft, setCertDraft] = useState({ certificateTitle: '', certificateUrl: '' });
+
+  const openCertEditor = (r) => {
+    if (editingCertId === r.id) {
+      setEditingCertId('');
+      return;
+    }
+    setEditingCertId(r.id);
+    setCertDraft({
+      certificateTitle: r.certificateTitle || '',
+      certificateUrl: r.certificateUrl || '',
+    });
+  };
+
+  const saveMemberCert = (id) => {
+    act(
+      id,
+      async () => {
+        await run('update', { id, patch: certDraft });
+        setEditingCertId('');
+      },
+      'Member certificate details saved.'
+    );
+  };
 
   const visible = records.filter(
     (r) =>
@@ -459,41 +484,94 @@ export function MembersAdmin({ showToast }) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {visible.map((r) => (
-                <tr key={r.id} className="align-top">
-                  <td className="p-3">
-                    <div className="font-mono-tech font-bold text-iete-700">{r.id}</div>
-                    <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
-                  </td>
-                  <td className="p-3">
-                    <div className="font-semibold text-iete-950">{r.customer?.name}</div>
-                    <div className="text-slate-500">{r.customer?.rollNo} · {[r.customer?.branch, r.customer?.year].filter(Boolean).join(' ')}</div>
-                    <div className="text-slate-500 break-all">{r.customer?.email} {r.customer?.phone && `· ${r.customer.phone}`}</div>
-                    {(r.customer?.wing || r.customer?.tshirtSize) && (
-                      <div className="text-[11px] text-slate-400">{r.customer?.wing} {r.customer?.tshirtSize && `· Tee ${r.customer.tshirtSize}`}</div>
-                    )}
-                    {r.adminNote && <div className="text-[11px] text-iete-700 mt-1">Note: {r.adminNote}</div>}
-                  </td>
-                  <td className="p-3">
-                    <div className="text-slate-700">{r.planName}</div>
-                    <div className="font-bold text-iete-950">{rupees(r.amount)}</div>
-                  </td>
-                  <td className="p-3"><StatusBadge record={r} /></td>
-                  <td className="p-3">
-                    {isPaid(r) && (
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(r.cardIssued)}
-                          disabled={busyId === r.id}
-                          onChange={(e) => act(r.id, () => run('update', { id: r.id, patch: { cardIssued: e.target.checked } }))}
-                          className="accent-iete-600"
-                        />
-                        Issued
-                      </label>
-                    )}
-                  </td>
-                  <td className="p-3"><PendingActions {...{ rec: r, run, remove, busyId, act }} /></td>
-                </tr>
+                <React.Fragment key={r.id}>
+                  <tr className="align-top">
+                    <td className="p-3">
+                      <div className="font-mono-tech font-bold text-iete-700">{r.id}</div>
+                      <div className="text-[11px] text-slate-500">{fmtDate(r.createdAt)}</div>
+                    </td>
+                    <td className="p-3">
+                      <div className="font-semibold text-iete-950">{r.customer?.name}</div>
+                      <div className="text-slate-500">{r.customer?.rollNo} · {[r.customer?.branch, r.customer?.year].filter(Boolean).join(' ')}</div>
+                      <div className="text-slate-500 break-all">{r.customer?.email} {r.customer?.phone && `· ${r.customer.phone}`}</div>
+                      {(r.customer?.wing || r.customer?.tshirtSize) && (
+                        <div className="text-[11px] text-slate-400">{r.customer?.wing} {r.customer?.tshirtSize && `· Tee ${r.customer.tshirtSize}`}</div>
+                      )}
+                      {r.certificateUrl && <div className="text-[11px] text-emerald-700 mt-0.5">Custom certificate PDF linked</div>}
+                      {r.adminNote && <div className="text-[11px] text-iete-700 mt-1">Note: {r.adminNote}</div>}
+                    </td>
+                    <td className="p-3">
+                      <div className="text-slate-700">{r.planName}</div>
+                      <div className="font-bold text-iete-950">{rupees(r.amount)}</div>
+                    </td>
+                    <td className="p-3"><StatusBadge record={r} /></td>
+                    <td className="p-3">
+                      {isPaid(r) && (
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(r.cardIssued)}
+                            disabled={busyId === r.id}
+                            onChange={(e) => act(r.id, () => run('update', { id: r.id, patch: { cardIssued: e.target.checked } }))}
+                            className="accent-iete-600"
+                          />
+                          Issued
+                        </label>
+                      )}
+                    </td>
+                    <td className="p-3 space-y-1.5">
+                      {isPaid(r) && (
+                        <button
+                          type="button"
+                          onClick={() => openCertEditor(r)}
+                          className="px-2 py-1 rounded-md border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-iete-300 cursor-pointer whitespace-nowrap"
+                        >
+                          {editingCertId === r.id ? 'Close cert' : 'Certificate'}
+                        </button>
+                      )}
+                      <PendingActions {...{ rec: r, run, remove, busyId, act }} />
+                    </td>
+                  </tr>
+                  {editingCertId === r.id && (
+                    <tr className="bg-iete-50/50">
+                      <td colSpan={6} className="p-4">
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            placeholder="Custom title (default: Certificate of Membership)"
+                            value={certDraft.certificateTitle}
+                            onChange={(e) => setCertDraft({ ...certDraft, certificateTitle: e.target.value })}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                          />
+                          <input
+                            type="url"
+                            placeholder="Official certificate PDF / Drive link (optional)"
+                            value={certDraft.certificateUrl}
+                            onChange={(e) => setCertDraft({ ...certDraft, certificateUrl: e.target.value })}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                          />
+                        </div>
+                        <div className="flex gap-2 mt-3">
+                          <button
+                            type="button"
+                            disabled={busyId === r.id}
+                            onClick={() => saveMemberCert(r.id)}
+                            className="px-3.5 py-1.5 rounded-lg bg-iete-600 hover:bg-iete-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Save certificate
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingCertId('')}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -513,7 +591,14 @@ export function RegistrationsAdmin({ showToast }) {
   const [eventId, setEventId] = useState('all');
   const [busyId, act] = useAction(showToast);
   const [editingPassId, setEditingPassId] = useState('');
-  const [passDraft, setPassDraft] = useState({ slot: '', whatsappLink: '', specialNotes: '' });
+  const [passDraft, setPassDraft] = useState({
+    slot: '',
+    whatsappLink: '',
+    specialNotes: '',
+    certificateIssued: false,
+    certificateTitle: '',
+    certificateUrl: '',
+  });
 
   const openPassEditor = (r) => {
     if (editingPassId === r.id) {
@@ -525,6 +610,9 @@ export function RegistrationsAdmin({ showToast }) {
       slot: r.slot || '',
       whatsappLink: r.whatsappLink || '',
       specialNotes: r.specialNotes || '',
+      certificateIssued: Boolean(r.certificateIssued),
+      certificateTitle: r.certificateTitle || '',
+      certificateUrl: r.certificateUrl || '',
     });
   };
 
@@ -605,6 +693,11 @@ export function RegistrationsAdmin({ showToast }) {
                 {r.slot && <div className="text-iete-700 font-semibold mt-1">Slot: {r.slot}</div>}
                 {r.whatsappLink && <div className="text-emerald-700 font-medium">Custom WhatsApp link set</div>}
                 {r.specialNotes && <div className="text-slate-600 mt-0.5">Portal note: {r.specialNotes}</div>}
+                {(r.certificateIssued || r.certificateUrl || r.checkedIn) && (
+                  <div className="text-emerald-700 font-medium mt-0.5">
+                    Certificate ready{r.certificateTitle ? `: ${r.certificateTitle}` : ''}
+                  </div>
+                )}
               </div>
               <div className="md:col-span-3 space-y-1.5">
                 <div className="font-display font-extrabold text-lg text-iete-950">{r.amount === 0 ? 'Free' : rupees(r.amount)}</div>
@@ -674,6 +767,40 @@ export function RegistrationsAdmin({ showToast }) {
                       onChange={(e) => setPassDraft({ ...passDraft, specialNotes: e.target.value })}
                       className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
                     />
+                  </div>
+                  <div className="sm:col-span-2 pt-2 border-t border-slate-100 grid sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2 flex items-center gap-2">
+                      <input
+                        id={`cert-issue-${r.id}`}
+                        type="checkbox"
+                        checked={Boolean(passDraft.certificateIssued)}
+                        onChange={(e) => setPassDraft({ ...passDraft, certificateIssued: e.target.checked })}
+                        className="accent-iete-600"
+                      />
+                      <label htmlFor={`cert-issue-${r.id}`} className="text-xs font-semibold text-slate-700 cursor-pointer">
+                        Issue event certificate now (also auto-issued when marked Checked In)
+                      </label>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Certificate Title (optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Certificate of Merit · 1st Place"
+                        value={passDraft.certificateTitle}
+                        onChange={(e) => setPassDraft({ ...passDraft, certificateTitle: e.target.value })}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Official Certificate PDF / Drive Link (optional)</label>
+                      <input
+                        type="url"
+                        placeholder="https://drive.google.com/..."
+                        value={passDraft.certificateUrl}
+                        onChange={(e) => setPassDraft({ ...passDraft, certificateUrl: e.target.value })}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                      />
+                    </div>
                   </div>
                   <div className="sm:col-span-2 flex gap-2">
                     <button

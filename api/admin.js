@@ -30,13 +30,22 @@ import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js'
 
 const PATCHABLE = {
   merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text' },
-  membership: { cardIssued: 'bool', adminNote: 'text' },
+  membership: {
+    cardIssued: 'bool',
+    adminNote: 'text',
+    certificateIssued: 'bool',
+    certificateTitle: 'text',
+    certificateUrl: 'url',
+  },
   fest: {
     checkedIn: 'bool',
     adminNote: 'text',
     slot: 'text',
     whatsappLink: 'url',
     specialNotes: 'text',
+    certificateIssued: 'bool',
+    certificateTitle: 'text',
+    certificateUrl: 'url',
   },
   message: { status: ['new', 'handled'], adminNote: 'text' },
   profile: { status: ['pending', 'rejected'], adminNote: 'text' },

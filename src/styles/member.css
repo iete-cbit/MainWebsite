@@ -961,6 +961,288 @@
   max-width: 36rem;
 }
 
+/* Certificates Grid & Preview Modal */
+.mp-cert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.mp-cert-card {
+  border: 1px solid #d5daf0;
+  border-top: 4px solid #0304d2;
+  background: linear-gradient(180deg, #fafbff 0%, #ffffff 100%);
+  border-radius: 1rem;
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.mp-cert-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mp-cert-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #0304d2;
+  background-color: #eef1ff;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+}
+
+.mp-cert-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #05053a;
+  margin-bottom: 0.15rem;
+}
+
+.mp-cert-sub {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.mp-cert-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  color: #64748b;
+  margin-top: 0.35rem;
+}
+
+.mp-cert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mp-btn-sm {
+  padding: 0.5rem 0.85rem;
+  font-size: 0.78rem;
+  border-radius: 0.6rem;
+}
+
+.mp-cert-pending {
+  margin-top: 1rem;
+  border: 1px dashed #cbd5e1;
+  background-color: #f8fafc;
+  color: #475569;
+  font-size: 0.82rem;
+  border-radius: 0.75rem;
+  padding: 0.8rem 1rem;
+  line-height: 1.45;
+}
+
+.mp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(5, 5, 58, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.mp-modal {
+  width: 100%;
+  max-width: 56rem;
+  background-color: #ffffff;
+  border-radius: 1.2rem;
+  overflow: hidden;
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+
+.mp-modal-head {
+  padding: 1rem 1.35rem;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mp-modal-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #05053a;
+  margin: 0.12rem 0 0;
+}
+
+.mp-icon-btn {
+  appearance: none;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #334155;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mp-icon-btn:hover {
+  border-color: #0304d2;
+  color: #0304d2;
+}
+
+.mp-modal-body {
+  padding: 1.25rem;
+  background-color: #f3f5ff;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mp-cert-preview {
+  width: 100%;
+  height: auto;
+  border-radius: 0.6rem;
+  border: 1px solid #d5daf0;
+  box-shadow: 0 18px 36px -22px rgba(5, 5, 58, 0.45);
+  display: block;
+}
+
+.mp-cert-loading {
+  padding: 4rem 1rem;
+  font-size: 0.9rem;
+  color: #475569;
+}
+
+.mp-modal-foot {
+  padding: 0.95rem 1.35rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+/* Payment History */
+.mp-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.1rem;
+}
+
+.mp-pay-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.mp-pay-stat {
+  border: 1px solid #e2e8f0;
+  background-color: #f8faff;
+  border-radius: 0.85rem;
+  padding: 0.85rem 1rem;
+}
+
+.mp-pay-stat-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.mp-pay-stat-val {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #05053a;
+  margin-top: 0.2rem;
+}
+
+.mp-pay-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.mp-pay-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.mp-pay-table th {
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #64748b;
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #f8faff;
+  white-space: nowrap;
+}
+
+.mp-pay-table td {
+  padding: 0.9rem 0.75rem;
+  border-bottom: 1px solid #eef2f7;
+  vertical-align: top;
+  color: #1e293b;
+}
+
+.mp-pay-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mp-pay-nowrap {
+  white-space: nowrap;
+}
+
+.mp-pay-cat {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #0304d2;
+}
+
+.mp-pay-title {
+  font-weight: 700;
+  color: #05053a;
+  margin-top: 0.1rem;
+}
+
+.mp-pay-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+  word-break: break-word;
+}
+
+.mp-pay-amount {
+  text-align: right;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 800;
+  color: #05053a;
+}
+
 /* Print Styles — prints crisp Membership & Event Passes */
 @media print {
   header,
