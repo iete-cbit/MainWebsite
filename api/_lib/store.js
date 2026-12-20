@@ -26,7 +26,7 @@ const supabaseUrl = () => {
     return raw.replace(/\/+$/, '');
   }
 };
-const supabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabaseKey = () => String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const supabaseBucket = () => process.env.SUPABASE_STORAGE_BUCKET || 'iete-media';
 
 const redisUrl = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
@@ -83,9 +83,29 @@ async function supaFetch(pathname, init = {}) {
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {
-    const msg =
+    let msg =
       (data && typeof data === 'object' && (data.message || data.error || data.hint)) ||
       `Supabase error (${res.status})`;
+    if (typeof msg === 'string' && msg.includes('permission denied for table')) {
+      const key = supabaseKey();
+      if (key.startsWith('sb_publishable_')) {
+        msg =
+          'SUPABASE_SERVICE_ROLE_KEY in Render is still a Publishable key (sb_publishable_...). Replace it with your Secret key (sb_secret_...) and Save.';
+      } else if (key.startsWith('eyJ')) {
+        try {
+          const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
+          if (payload?.role === 'anon') {
+            msg =
+              'SUPABASE_SERVICE_ROLE_KEY in Render is set to the public anon key. Replace it with your Secret key (sb_secret_...) and Save.';
+          }
+        } catch {
+          // ignore malformed JWT payload
+        }
+      } else if (key.startsWith('sb_secret_')) {
+        msg =
+          `${msg} — your key IS an sb_secret_ key, so run the GRANT ALL ... TO service_role SQL snippet in Supabase SQL Editor.`;
+      }
+    }
     throw new Error(msg);
   }
   return data;

@@ -81,6 +81,13 @@ revoke all on table public.iete_records from anon, authenticated;
 revoke all on table public.iete_counters from anon, authenticated;
 revoke execute on function public.iete_incr_counter(text, integer) from anon, authenticated;
 
+-- Explicit grants for service_role (required on newer Supabase projects)
+grant usage on schema public to service_role;
+grant all on table public.iete_kv to service_role;
+grant all on table public.iete_records to service_role;
+grant all on table public.iete_counters to service_role;
+grant execute on function public.iete_incr_counter(text, integer) to service_role;
+
 -- 5. Public Storage Bucket for uploaded event, fest, wing, and merch photos (CDN served)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
