@@ -1,255 +1,173 @@
 /* ==========================================================================
-   CBIT IETE Student Forum — Symmetry-Style 3D Curved Auto-Scrolling Carousel
+   CBIT IETE Student Forum: home page photo carousel
+   A box of four 16:9 photos that turns on the left, small text about the photo on the right.
    Pure traditional CSS (no Tailwind)
    ========================================================================== */
 
 .sym-hero {
+  --glide: cubic-bezier(0.5, 0.05, 0.12, 1);
+  --glide-time: 1100ms;
+  /* Width of the front photo; everything else about the box follows from it */
+  --card-w: clamp(24rem, 42vw, 44rem);
+  --radius: calc(var(--card-w) * 0.68); /* centre of the box to each photo */
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 60% 55% at 50% 48%, rgba(3, 4, 210, 0.24), transparent 72%),
-    linear-gradient(180deg, #060621 0%, #090a2a 55%, #05051b 100%);
+  background: linear-gradient(180deg, #060621 0%, #090a2a 55%, #05051b 100%);
   color: #ffffff;
-  padding: 2.75rem 0 3.25rem;
-}
-
-/* Subtle architectural top & bottom curve masks echoing the Symmetry shot */
-.sym-hero::before,
-.sym-hero::after {
-  content: '';
-  position: absolute;
-  left: -10%;
-  right: -10%;
-  height: 90px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.sym-hero::before {
-  top: -58px;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.045), transparent 70%);
-}
-
-.sym-hero::after {
-  bottom: -62px;
-  background: radial-gradient(ellipse at center, rgba(3, 4, 210, 0.14), transparent 70%);
+  padding: 3.5rem 0;
 }
 
 .sym-inner {
-  position: relative;
-  z-index: 5;
-  max-width: 100%;
+  display: grid;
+  grid-template-columns: calc(var(--card-w) * 1.3) minmax(0, 27rem);
+  align-items: center;
+  gap: clamp(2.75rem, 5vw, 5rem); /* room for the corners of the box while it turns */
+  max-width: 92rem;
   margin: 0 auto;
-  padding: 0;
+  padding: 0 2rem;
 }
 
-/* ---------------- Top Centered Heading ---------------- */
+/* ---------------- The turning box of photos ---------------- */
 
-.sym-top {
-  text-align: center;
-  margin-bottom: 1.75rem;
-  padding: 0 1.25rem;
+.sym-show {
+  min-width: 0;
 }
 
-.sym-eyebrow {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: #9ba6ff;
-  margin: 0 0 0.45rem;
-}
-
-.sym-heading {
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: clamp(1.35rem, 2.3vw, 2rem);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: rgba(255, 255, 255, 0.9);
-  margin: 0;
-}
-
-/* ---------------- Curved 3-Panel 3D Stage ---------------- */
-
-.sym-stage-wrap {
+.sym-stage {
   position: relative;
-  margin: 0 auto;
-  padding: 0.75rem 0 1.25rem;
-  perspective: 1400px;
-  perspective-origin: center center;
-  touch-action: pan-y;
-}
-
-/* Curved recessed band behind the panels */
-.sym-stage-band {
-  position: relative;
-  --sym-center-w-resolved: var(--sym-center-w, clamp(280px, 68vw, 960px));
-  --sym-center-h-resolved: clamp(220px, calc(var(--sym-center-w-resolved) * 0.52), 490px);
-  height: calc(var(--sym-center-h-resolved) + 46px);
   display: flex;
   align-items: center;
   justify-content: center;
-  transform-style: preserve-3d;
+  height: calc(var(--card-w) * 0.66);
+  perspective: calc(var(--card-w) * 3.6);
+  touch-action: pan-y;
 }
 
-.sym-panel {
+/* Round blue light behind the box */
+.sym-stage::before {
+  content: '';
   position: absolute;
-  width: var(--sym-center-w-resolved);
-  height: var(--sym-center-h-resolved);
-  border-radius: 1.5rem;
-  padding: 0.65rem;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 28px 65px -20px rgba(0, 0, 0, 0.75);
-  cursor: pointer;
-  overflow: hidden;
-  transition:
-    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.75s ease,
-    filter 0.75s ease,
-    border-color 0.6s ease,
-    box-shadow 0.75s ease;
-  will-change: transform, opacity, filter;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--card-w) * 1.5);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 55, 230, 0.6), rgba(3, 4, 210, 0.22) 45%, transparent 70%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
-.sym-panel-frame {
+/* Only this one layer turns, so the graphics chip can do all the work */
+.sym-ring {
   position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 1.05rem;
-  overflow: hidden;
-  background-color: #0b0c2e;
+  width: var(--card-w);
+  aspect-ratio: 16 / 9;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--radius) * -1)) rotateY(calc(var(--turn) * -90deg + var(--drag, 0deg)));
+  transition: transform var(--glide-time) var(--glide);
+  will-change: transform;
 }
 
-.sym-panel img {
+.is-dragging .sym-ring {
+  transition: none;
+}
+
+.sym-face {
+  position: absolute;
+  inset: 0;
+  border-radius: clamp(0.75rem, 1.6vw, 1.35rem);
+  background: #0b0c2e;
+}
+
+.sym-face:nth-child(1) {
+  transform: rotateY(0deg) translateZ(var(--radius));
+}
+
+.sym-face:nth-child(2) {
+  transform: rotateY(90deg) translateZ(var(--radius));
+}
+
+.sym-face:nth-child(3) {
+  transform: rotateY(180deg) translateZ(var(--radius));
+}
+
+.sym-face:nth-child(4) {
+  transform: rotateY(270deg) translateZ(var(--radius));
+}
+
+.sym-face img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   object-fit: cover;
-  object-position: center;
-  display: block;
-  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
 }
 
-/* Center active card: sharp, luminous, elevated */
-.sym-panel[data-slot='center'] {
-  z-index: 30;
-  opacity: 1;
-  transform: translate3d(0, 0, 48px) rotateY(0deg) scale(1);
-  border-color: rgba(155, 166, 255, 0.48);
-  box-shadow:
-    0 34px 75px -16px rgba(0, 0, 0, 0.82),
-    0 0 0 1px rgba(47, 55, 230, 0.32),
-    0 0 70px -18px rgba(47, 55, 230, 0.62);
-  filter: brightness(1.02) saturate(1.04);
-  cursor: default;
+/* A replaced photo fades in over the old one, except on the side that was out of sight */
+.sym-face img + img {
+  animation: sym-fade-in 450ms ease;
 }
 
-.sym-panel[data-slot='center']:hover img {
-  transform: scale(1.03);
+.sym-face.is-fresh img + img {
+  animation: none;
 }
 
-/* Left flanking card: symmetrically angled inward and softly muted */
-.sym-panel[data-slot='prev'] {
-  z-index: 20;
-  opacity: 0.44;
-  transform: translate3d(calc(var(--sym-center-w-resolved) * -0.68), 4px, -110px) rotateY(22deg) scale(0.76);
-  filter: brightness(0.52) saturate(0.45);
-}
-
-.sym-panel[data-slot='prev']:hover {
-  opacity: 0.72;
-  filter: brightness(0.78) saturate(0.78);
-}
-
-/* Right flanking card: symmetrically angled inward and softly muted */
-.sym-panel[data-slot='next'] {
-  z-index: 20;
-  opacity: 0.44;
-  transform: translate3d(calc(var(--sym-center-w-resolved) * 0.68), 4px, -110px) rotateY(-22deg) scale(0.76);
-  filter: brightness(0.52) saturate(0.45);
-}
-
-.sym-panel[data-slot='next']:hover {
-  opacity: 0.72;
-  filter: brightness(0.78) saturate(0.78);
-}
-
-/* Any extra slides (4+) sit quietly behind center */
-.sym-panel[data-slot='hidden'] {
-  z-index: 5;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(0, 0, -220px) scale(0.68);
-}
-
-/* Subtle caption pill tucked inside active card bottom edge */
-.sym-panel-label {
+/* Photos get darker as they turn away */
+.sym-face::after {
+  content: '';
   position: absolute;
-  left: 0.85rem;
-  right: 0.85rem;
-  bottom: 0.85rem;
-  padding: 0.45rem 0.8rem;
-  border-radius: 999px;
-  background: rgba(5, 5, 36, 0.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6875rem;
-  color: rgba(255, 255, 255, 0.92);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  inset: 0;
+  border-radius: inherit;
+  background: #05051b;
+  opacity: 0.3;
+  transition: opacity var(--glide-time) ease;
+}
+
+.sym-face[data-side='front']::after {
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.45s ease 0.12s, transform 0.45s ease 0.12s;
 }
 
-.sym-panel[data-slot='center'] .sym-panel-label {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Edge fades so left/right cards dissolve smoothly into the stage sides */
-.sym-fade-left,
-.sym-fade-right {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: clamp(2rem, 8vw, 7rem);
+.sym-face[data-side='back'] {
   pointer-events: none;
-  z-index: 35;
 }
 
-.sym-fade-left {
-  left: 0;
-  background: linear-gradient(90deg, #060622 0%, rgba(6, 6, 34, 0) 100%);
+.sym-face[data-side='back']::after {
+  opacity: 0.65;
 }
 
-.sym-fade-right {
-  right: 0;
-  background: linear-gradient(270deg, #060622 0%, rgba(6, 6, 34, 0) 100%);
+.sym-face[data-side='left'],
+.sym-face[data-side='right'] {
+  cursor: pointer;
 }
 
-/* ---------------- Bottom Caption Row + Flanking Circular Arrows ---------------- */
+.sym-face[data-side='left']:hover::after,
+.sym-face[data-side='right']:hover::after {
+  opacity: 0;
+  transition-duration: 250ms;
+}
 
-.sym-footer {
-  display: grid;
-  grid-template-columns: auto minmax(0, 36rem) auto;
+@keyframes sym-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------------- Arrows and progress dots under the photo ---------------- */
+
+.sym-controls {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.5rem 2.75rem;
-  max-width: 56rem;
-  margin: 1.25rem auto 0;
-  padding: 0 1.25rem;
+  gap: 1.25rem;
+  margin-top: 1rem;
 }
 
 .sym-nav-btn {
-  width: 2.9rem;
-  height: 2.9rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   background-color: rgba(255, 255, 255, 0.03);
@@ -258,64 +176,150 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
 }
 
 .sym-nav-btn:hover {
   border-color: #6470f5;
   background-color: rgba(47, 55, 230, 0.28);
   color: #ffffff;
-  transform: scale(1.06);
-  box-shadow: 0 0 22px rgba(47, 55, 230, 0.45);
+}
+
+.sym-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sym-dot {
+  position: relative;
+  width: 1.75rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background-color: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.sym-dot:hover {
+  background-color: rgba(255, 255, 255, 0.4);
+}
+
+.sym-dot-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #2f37e6, #9ba6ff);
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.is-playing .sym-dot.is-active .sym-dot-fill {
+  animation: sym-progress var(--slide-time) linear forwards;
+}
+
+@keyframes sym-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------------- Small text about the photo ---------------- */
+
+.sym-heading {
+  margin: 0 0 1rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9ba6ff;
+}
+
+.sym-captions {
+  display: grid;
 }
 
 .sym-caption-box {
-  text-align: center;
-  animation: symFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 220ms ease, visibility 0s 220ms;
 }
 
-@keyframes symFadeUp {
+.sym-caption-box.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
+/* Title, text and buttons arrive one after another, from the side the photos come from */
+.is-seen .sym-caption-box.is-active > * {
+  animation: sym-caption-in 750ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-seen .sym-caption-box.is-active > :nth-child(2) {
+  animation-delay: 340ms;
+}
+
+.is-seen .sym-caption-box.is-active > :nth-child(3) {
+  animation-delay: 420ms;
+}
+
+.is-seen .sym-caption-box.is-active > :nth-child(4) {
+  animation-delay: 500ms;
+}
+
+@keyframes sym-caption-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateX(calc(var(--dir) * 1.5rem));
   }
 }
 
 .sym-title {
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: clamp(1.45rem, 2.8vw, 2.15rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.18;
-  color: #ffffff;
   margin: 0 0 0.65rem;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(1.2rem, 1.6vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: #ffffff;
+  text-wrap: balance;
 }
 
 .sym-subtitle {
-  font-size: 0.92rem;
-  line-height: 1.62;
-  color: rgba(226, 232, 240, 0.78);
-  max-width: 34rem;
-  margin: 0 auto 1.35rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.sym-photo-note {
+  margin: 0.85rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid #2f37e6;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.66);
 }
 
 .sym-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0.9rem 1.4rem;
+  margin-top: 1.4rem;
 }
 
 .sym-btn-primary {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.72rem 1.35rem;
+  padding: 0.7rem 1.25rem;
   border-radius: 999px;
   background-color: #0304d2;
   color: #ffffff;
@@ -323,12 +327,11 @@
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 8px 24px -6px rgba(3, 4, 210, 0.75);
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 
 .sym-btn-primary:hover {
   background-color: #2f37e6;
-  transform: translateY(-1px);
 }
 
 .sym-btn-link {
@@ -346,102 +349,65 @@
   border-bottom-color: #ffffff;
 }
 
-/* Minimal centered dots + auto-scroll progress indicator */
-.sym-dots {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
+/* ---------------- First appearance: the box turns into place when scrolled to ---------------- */
+
+.sym-show,
+.sym-text {
+  transition: opacity 800ms ease;
 }
 
-.sym-dot {
-  position: relative;
-  width: 0.55rem;
-  height: 0.28rem;
-  border-radius: 999px;
-  border: 0;
-  padding: 0;
-  background-color: rgba(255, 255, 255, 0.22);
-  overflow: hidden;
-  cursor: pointer;
-  transition: width 0.3s ease, background-color 0.2s ease;
+.sym-hero:not(.is-seen) .sym-show,
+.sym-hero:not(.is-seen) .sym-text {
+  opacity: 0;
 }
 
-.sym-dot.is-active {
-  width: 2.2rem;
-  background-color: rgba(255, 255, 255, 0.18);
+.sym-hero:not(.is-seen) .sym-ring {
+  transform: translateZ(calc(var(--radius) * -1.5)) rotateY(80deg);
 }
 
-.sym-dot-fill {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #2f37e6, #9ba6ff);
-  border-radius: inherit;
-  transform-origin: left center;
-  transform: scaleX(0);
-}
+/* ---------------- Phones and small tablets: text goes below the photo ---------------- */
 
-.sym-dot.is-active .sym-dot-fill {
-  animation: symAutoProgress 4.2s linear forwards;
-}
-
-@keyframes symAutoProgress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-/* ---------------- Mobile Layout ---------------- */
-
-@media (max-width: 48rem) {
+@media (max-width: 56rem) {
   .sym-hero {
-    padding: 2rem 0 2.5rem;
+    --card-w: min(76vw, 34rem);
+    --radius: calc(var(--card-w) * 0.61);
+    padding: 2rem 0 2.75rem;
   }
 
-  .sym-panel {
-    width: min(82vw, 340px);
-    height: min(58vw, 240px);
+  .sym-inner {
+    grid-template-columns: minmax(0, 34rem);
+    justify-content: center;
+    gap: 1.75rem;
+    padding: 0 1.25rem;
   }
 
-  .sym-panel[data-slot='prev'] {
-    transform: translate3d(-72%, 6px, -85px) rotateY(20deg) scale(0.8);
-    opacity: 0.34;
-  }
-
-  .sym-panel[data-slot='next'] {
-    transform: translate3d(72%, 6px, -85px) rotateY(-20deg) scale(0.8);
-    opacity: 0.34;
-  }
-
-  .sym-footer {
-    grid-template-columns: auto 1fr auto;
-    gap: 1rem;
-  }
-
-  .sym-nav-btn {
-    width: 2.35rem;
-    height: 2.35rem;
-  }
-
-  .sym-subtitle {
-    font-size: 0.85rem;
+  .sym-stage {
+    perspective: calc(var(--card-w) * 5);
   }
 }
 
+/*
+ * Visitors who turned animations off on their device: the box stands still and the new photos fade in
+ * over the old ones.
+ */
 @media (prefers-reduced-motion: reduce) {
-  .sym-panel,
-  .sym-panel img,
-  .sym-caption-box {
-    animation: none !important;
-    transition: none !important;
+  .sym-ring,
+  .sym-hero:not(.is-seen) .sym-ring {
+    transform: translateZ(calc(var(--radius) * -1)) rotateY(calc(var(--turn) * -90deg));
+    transition: none;
   }
 
-  .sym-dot.is-active .sym-dot-fill {
-    animation: none !important;
+  .sym-face img + img,
+  .sym-face.is-fresh img + img {
+    animation: sym-fade-in 700ms ease;
+  }
+
+  .is-seen .sym-caption-box.is-active > * {
+    animation-name: sym-fade-in;
+  }
+
+  .is-playing .sym-dot.is-active .sym-dot-fill {
+    animation: none;
     transform: scaleX(1);
   }
 }

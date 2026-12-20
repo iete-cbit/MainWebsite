@@ -87,6 +87,7 @@ export function SiteDataProvider({ children }) {
   });
   const [draftSavedLocally, setDraftSavedLocally] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [contentLoaded, setContentLoaded] = useState(false); // true once the server has answered
   const [payments, setPayments] = useState(null); // 'live' | 'simulator' | 'disabled', null until loaded
 
   const reloadPublished = useCallback(async () => {
@@ -101,6 +102,8 @@ export function SiteDataProvider({ children }) {
     } catch (err) {
       setLoadError(err.message);
       return null;
+    } finally {
+      setContentLoaded(true);
     }
   }, []);
 
@@ -176,6 +179,7 @@ export function SiteDataProvider({ children }) {
         hasDraft: Boolean(draft),
         draftSavedLocally,
         loadError,
+        contentLoaded,
         payments,
         updateSection,
         replaceAllData,

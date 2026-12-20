@@ -25,7 +25,8 @@ import {
   Loader2,
   Database,
   Wallet,
-  Info,
+  Menu,
+  ChevronDown,
   KeyRound,
   Eye,
   EyeOff,
@@ -47,6 +48,7 @@ import {
   InboxAdmin,
   isPaid,
 } from '../components/admin/AdminRecords';
+import { Button, Field, FileButton, FormActions, PageHeader } from '../components/admin/AdminUI';
 
 function PasswordInput(props) {
   const [visible, setVisible] = useState(false);
@@ -341,7 +343,8 @@ function LoginScreen({ onLoggedIn }) {
 
 /* ------------------------------------------------------------------ Status notices */
 
-function SystemNotices({ session }) {
+/** The Dashboard lists every notice; other screens only show problems that stop things working. */
+function SystemNotices({ session, errorsOnly }) {
   const notes = [];
   if (session.storage === 'none') {
     notes.push({
@@ -385,7 +388,8 @@ function SystemNotices({ session }) {
       text: 'Payments are in test mode (no Razorpay keys). Checkouts use a fake payment screen and are marked “Test payment”.',
     });
   }
-  if (!notes.length) return null;
+  const visible = errorsOnly ? notes.filter((n) => n.tone === 'error') : notes;
+  if (!visible.length) return null;
   const tones = {
     error: 'bg-red-50 border-red-200 text-red-800',
     warn: 'bg-amber-50 border-amber-200 text-amber-900',
@@ -393,7 +397,7 @@ function SystemNotices({ session }) {
   };
   return (
     <div className="space-y-2">
-      {notes.map((n, i) => {
+      {visible.map((n, i) => {
         const Icon = n.icon;
         return (
           <div key={i} className={`flex gap-2.5 p-3 rounded-xl border text-xs leading-relaxed ${tones[n.tone]}`}>
@@ -437,7 +441,7 @@ function useOverviewStats() {
   return stats;
 }
 
-function Overview({ setActiveTab, showToast, onPublish, publishing }) {
+function Overview({ setActiveTab, showToast }) {
   const { siteData, published, hasDraft, replaceAllData } = useSiteData();
   const stats = useOverviewStats();
 
@@ -479,17 +483,17 @@ function Overview({ setActiveTab, showToast, onPublish, publishing }) {
   ];
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="font-display font-bold text-2xl text-iete-950">Dashboard</h2>
-        <p className="text-xs text-slate-500 mt-1">
-          {stats
+    <>
+      <PageHeader
+        title="Dashboard"
+        text={
+          stats
             ? `₹${stats.revenue.toLocaleString('en-IN')} collected online so far (test payments excluded)${
                 stats.pending ? ` · ${stats.pending} checkout${stats.pending === 1 ? '' : 's'} still awaiting payment` : ''
               }.`
-            : 'Loading activity...'}
-        </p>
-      </div>
+            : 'Loading activity...'
+        }
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         {activity.map((kpi) => {
@@ -512,29 +516,18 @@ function Overview({ setActiveTab, showToast, onPublish, publishing }) {
         })}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display font-bold text-lg text-iete-950">Website content</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              {hasDraft
-                ? 'You have unpublished edits. Only you can see them until you publish.'
-                : `Everything is live${
-                    published.updatedAt
-                      ? ` · last published ${new Date(published.updatedAt).toLocaleString('en-IN')}`
-                      : ' · showing the built-in starter content'
-                  }.`}
-            </p>
-          </div>
-          {hasDraft && (
-            <button
-              onClick={onPublish}
-              disabled={publishing}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white text-xs font-bold cursor-pointer"
-            >
-              <CloudUpload className="w-4 h-4" /> Publish to website
-            </button>
-          )}
+      <section className="adm-card">
+        <div>
+          <h3 className="font-display font-bold text-base text-iete-950">Website content</h3>
+          <p className="adm-head-text">
+            {hasDraft
+              ? 'You have unpublished edits. Only you can see them until you press Publish at the top.'
+              : `Everything is live${
+                  published.updatedAt
+                    ? ` · last published ${new Date(published.updatedAt).toLocaleString('en-IN')}`
+                    : ' · showing the built-in starter content'
+                }.`}
+          </p>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {content.map((c) => (
@@ -549,41 +542,43 @@ function Overview({ setActiveTab, showToast, onPublish, publishing }) {
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <h3 className="font-display font-bold text-lg text-iete-950">Backup &amp; restore</h3>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          Download a backup of all website content now and then. Loading a backup puts it in your
-          draft so you can check it before publishing. <code className="bg-slate-100 px-1 rounded">siteData.js</code>{' '}
-          is for developers who want to update the starter content in the code.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <button
-            onClick={() => {
-              downloadTextFile('cbit-iete-content-backup.json', JSON.stringify(siteData, null, 2), 'application/json');
-              showToast('Backup downloaded.');
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white text-xs font-bold cursor-pointer"
-          >
-            <Download className="w-4 h-4" /> Download backup (JSON)
-          </button>
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold cursor-pointer hover:border-iete-300">
-            <Upload className="w-4 h-4" /> Load backup
-            <input type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
-          </label>
-          <button
+      <section className="adm-card">
+        <div>
+          <h3 className="font-display font-bold text-base text-iete-950">Backup &amp; restore</h3>
+          <p className="adm-head-text">
+            Download a backup of all website content now and then. Loading a backup puts it in your
+            draft so you can check it before publishing. <code>siteData.js</code> is for developers who
+            want to update the starter content in the code.
+          </p>
+        </div>
+        <FormActions>
+          <Button
+            icon={Download}
             onClick={() => {
               downloadTextFile('siteData.js', generateSiteDataModule(siteData), 'application/javascript;charset=utf-8');
               showToast('Downloaded siteData.js.');
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold cursor-pointer hover:border-iete-300"
           >
-            <Download className="w-4 h-4" /> Export siteData.js
-          </button>
-        </div>
-      </div>
-    </div>
+            Export siteData.js
+          </Button>
+          <FileButton icon={Upload} accept="application/json" onChange={handleImportJson}>
+            Load backup
+          </FileButton>
+          <Button
+            variant="primary"
+            icon={Download}
+            onClick={() => {
+              downloadTextFile('cbit-iete-content-backup.json', JSON.stringify(siteData, null, 2), 'application/json');
+              showToast('Backup downloaded.');
+            }}
+          >
+            Download backup
+          </Button>
+        </FormActions>
+      </section>
+    </>
   );
 }
 
@@ -630,63 +625,53 @@ function SecurityAdmin({ session, setSession, showToast }) {
   };
 
   return (
-    <div className="space-y-6 max-w-xl">
-      <div>
-        <h2 className="font-display font-bold text-2xl text-iete-950">Change password</h2>
-      </div>
-
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+    <>
+      <PageHeader
+        title="Change password"
+        text="Use at least 8 characters. Other devices signed in to the admin panel will be logged out."
+      />
+      <form onSubmit={handleSubmit} className="adm-card max-w-xl">
         {error && (
           <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
             {error}
           </div>
         )}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Current password</label>
+        <Field label="Current password">
           <PasswordInput
             required
             autoComplete="current-password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+            className="adm-input"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            New password (min 8 characters)
-          </label>
+        </Field>
+        <Field label="New password">
           <PasswordInput
             required
             minLength={8}
             autoComplete="new-password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+            className="adm-input"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Confirm new password
-          </label>
+        </Field>
+        <Field label="Confirm new password">
           <PasswordInput
             required
             minLength={8}
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
+            className="adm-input"
           />
-        </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="px-5 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-        >
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-          {busy ? 'Updating password...' : 'Update password'}
-        </button>
+        </Field>
+        <FormActions>
+          <Button type="submit" variant="primary" disabled={busy} icon={busy ? Loader2 : undefined} spin={busy}>
+            {busy ? 'Updating password...' : 'Update password'}
+          </Button>
+        </FormActions>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -727,8 +712,10 @@ export default function AdminPage() {
   const { hasDraft, draftSavedLocally, publishDraft, discardDraft, reloadPublished } = useSiteData();
   const [session, setSession] = useState(null);
   const [activeTab, setActiveTabState] = useState('overview');
+  const [menuOpen, setMenuOpen] = useState(false); // phones and tablets only
   const setActiveTab = (id) => {
     setActiveTabState(id);
+    setMenuOpen(false);
     if (window.innerWidth < 1024) {
       document.getElementById('admin-workspace')?.scrollIntoView({ behavior: 'smooth' });
     }
@@ -788,68 +775,59 @@ export default function AdminPage() {
     return <LoginScreen onLoggedIn={loadSession} />;
   }
 
+  const current = NAV.flatMap((g) => g.items).find((t) => t.id === activeTab);
+
   return (
-    <div className="bg-iete-50 min-h-screen">
-      {/* Top bar */}
-      <div className="bg-iete-600 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] font-mono-tech uppercase tracking-widest text-iete-100 font-semibold">
-              CBIT IETE · Coordinator console
-            </span>
-            <h1 className="font-display font-extrabold text-2xl">Website Admin Panel</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold"
-            >
-              View site <ExternalLink className="w-3.5 h-3.5" />
+    <div className="adm-page">
+      <header className="adm-top">
+        <div className="adm-bar">
+          <h1>CBIT IETE Admin</h1>
+          <div className="adm-bar-actions">
+            <Link to="/" className="adm-btn adm-btn--glass">
+              <ExternalLink aria-hidden="true" /> View site
             </Link>
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Log out
-            </button>
+            <Button variant="glass" icon={LogOut} onClick={handleLogout}>
+              Log out
+            </Button>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Publish bar */}
-      <div className={`border-b ${hasDraft ? 'bg-iete-950 text-white border-iete-950' : 'bg-white border-iete-100'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className={`adm-status ${hasDraft ? 'is-draft' : ''}`}>
+        <div className="adm-bar">
           {hasDraft ? (
             <>
-              <div className="flex items-center gap-2 text-xs">
-                <AlertTriangle className="w-4 h-4 text-iete-300 shrink-0" />
+              <div className="adm-status-text">
+                <AlertTriangle className="text-iete-300" aria-hidden="true" />
                 <span>
                   <strong>Unpublished changes.</strong> Only you can see them (open any page to preview).
                   {!draftSavedLocally && ' Large photos: publish before closing this tab.'}
                 </span>
               </div>
-              <div className="flex gap-2">
-                <button
+              <div className="adm-bar-actions">
+                <Button
+                  variant="glass"
+                  icon={Undo2}
+                  disabled={Boolean(publishing)}
                   onClick={() => window.confirm('Throw away all unpublished changes?') && discardDraft()}
-                  disabled={Boolean(publishing)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer"
                 >
-                  <Undo2 className="w-3.5 h-3.5" /> Discard
-                </button>
-                <button
+                  Discard
+                </Button>
+                <Button
+                  variant="white"
+                  icon={publishing ? Loader2 : CloudUpload}
+                  spin={Boolean(publishing)}
+                  disabled={Boolean(publishing)}
                   onClick={handlePublish}
-                  disabled={Boolean(publishing)}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white text-iete-700 hover:bg-iete-50 text-xs font-bold cursor-pointer"
                 >
-                  {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CloudUpload className="w-3.5 h-3.5" />}
                   {publishing || 'Publish to website'}
-                </button>
+                </Button>
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> All content changes are live.
-              <span className="hidden sm:inline text-slate-400">Edits you make below stay private until you publish.</span>
+            <div className="adm-status-text">
+              <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
+              <span>All content changes are live. New edits stay private until you publish.</span>
             </div>
           )}
         </div>
@@ -871,49 +849,49 @@ export default function AdminPage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid lg:grid-cols-12 gap-8 items-start">
-        <aside className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-3 space-y-4 lg:sticky lg:top-6">
-          {NAV.map((group) => (
-            <div key={group.group}>
-              <div className="px-3 pb-1.5 text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 font-semibold">
-                {group.group}
-              </div>
-              <div className="space-y-0.5">
+      <div className="adm-shell">
+        <nav className={`adm-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Admin menu">
+          <button
+            type="button"
+            className="adm-nav-toggle"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <Menu aria-hidden="true" />
+            <span>{current?.label}</span>
+            <ChevronDown aria-hidden="true" />
+          </button>
+          <div className="adm-nav-groups">
+            {NAV.map((group) => (
+              <div key={group.group}>
+                <div className="adm-nav-title">{group.group}</div>
                 {group.items.map((t) => {
                   const Icon = t.icon;
                   const active = activeTab === t.id;
                   return (
                     <button
                       key={t.id}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
                       onClick={() => setActiveTab(t.id)}
-                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-colors cursor-pointer ${
-                        active ? 'bg-iete-600 text-white' : 'text-slate-700 hover:bg-iete-50'
-                      }`}
+                      className={`adm-nav-item ${active ? 'is-active' : ''}`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{t.label}</span>
+                      <Icon aria-hidden="true" />
+                      {t.label}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          ))}
-          <div className="mx-3 pt-3 border-t border-slate-100 flex gap-2 text-[11px] text-slate-500 leading-relaxed">
-            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            Content edits are saved as a draft. Activity changes (orders, members) save instantly.
+            ))}
+            <p className="adm-nav-note">
+              Activity changes save instantly. Website content is saved as a draft until you publish.
+            </p>
           </div>
-        </aside>
+        </nav>
 
-        <div id="admin-workspace" className="lg:col-span-9 space-y-6 scroll-mt-6">
-          <SystemNotices session={session} />
-          {activeTab === 'overview' && (
-            <Overview
-              setActiveTab={setActiveTab}
-              showToast={showToast}
-              onPublish={handlePublish}
-              publishing={Boolean(publishing)}
-            />
-          )}
+        <div id="admin-workspace" className="adm-main">
+          <SystemNotices session={session} errorsOnly={activeTab !== 'overview'} />
+          {activeTab === 'overview' && <Overview setActiveTab={setActiveTab} showToast={showToast} />}
           {activeTab === 'orders' && <OrdersAdmin showToast={showToast} />}
           {activeTab === 'members' && <MembersAdmin showToast={showToast} />}
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}

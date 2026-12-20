@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { GraduationCap, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import WelcomeSection from '../components/WelcomeSection';
 
 export default function AboutPage() {
   const { siteData } = useSiteData();
@@ -9,19 +10,7 @@ export default function AboutPage() {
 
   return (
     <div className="bg-white">
-      <section className="bg-iete-950 text-white py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-sm font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-            INNOVATE.CONNECT.ENGINEER.
-          </p>
-          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight max-w-3xl mb-4">
-            {aboutConfig.chapterTitle}
-          </h1>
-          <p className="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-            {aboutConfig.chapterSubtitle}
-          </p>
-        </div>
-      </section>
+      <WelcomeSection />
 
       <section className="py-20 sm:py-24">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-start">

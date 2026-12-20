@@ -5,6 +5,7 @@ import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import RazorpayModal from './components/RazorpayModal';
 import DraftBanner from './components/DraftBanner';
+import IntroScreen from './components/IntroScreen';
 import { SiteDataProvider } from './context/SiteDataContext';
 
 import HomePage from './pages/HomePage';
@@ -32,6 +33,8 @@ function ScrollToTop() {
 export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
+  // Logo screen: only when the website is opened (or refreshed) on the home page
+  const [openedOnHome] = useState(pathname === '/');
   const [cartOpen, setCartOpen] = useState(false);
   const [razorpaySession, setRazorpaySession] = useState(null);
   const [cart, setCart] = useState(() => {
@@ -98,6 +101,7 @@ export default function App() {
     <SiteDataProvider>
       <div className="min-h-screen flex flex-col bg-white text-iete-950">
         <ScrollToTop />
+        {openedOnHome && <IntroScreen />}
         {!isAdminRoute && <Navbar cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />}
 
         <main className="flex-1">

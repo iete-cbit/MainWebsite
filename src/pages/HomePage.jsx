@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Linkedin, Instagram } from 'lucide-react';
+import { ArrowRight, Linkedin, Instagram } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
+import WelcomeSection from '../components/WelcomeSection';
+import HeroCarousel from '../components/HeroCarousel';
 
 export default function HomePage() {
   const { siteData } = useSiteData();
@@ -16,184 +18,15 @@ export default function HomePage() {
     aboutConfig,
     campusGallery = [],
   } = siteData;
-  const [active, setActive] = useState(0);
-  const [centerWidth, setCenterWidth] = useState(null);
-  const touchStartX = useRef(null);
-
-  const count = heroSlides.length;
-  const safeActive = count > 0 && active < count ? active : 0;
-
-  // Measure the right edge of "CBIT IETE" in the header so the central carousel card's
-  // left border aligns cleanly with it on desktop viewports.
-  useEffect(() => {
-    const updateWidth = () => {
-      if (window.innerWidth < 1024) {
-        setCenterWidth(null);
-        return;
-      }
-      const brandText = document.querySelector('.navbar-brand-text');
-      if (!brandText) {
-        setCenterWidth(null);
-        return;
-      }
-      // Measure the exact text range right edge (not the wider subtitle parent)
-      const range = document.createRange();
-      range.selectNodeContents(brandText);
-      const brandRight = range.getBoundingClientRect().right;
-      const centerX = window.innerWidth / 2;
-      const halfSpan = centerX - brandRight;
-      if (halfSpan > 180) {
-        const perspectiveScale = 1400 / (1400 - 48); // matches translateZ(48px) in hero.css
-        setCenterWidth(Math.round((halfSpan * 2) / perspectiveScale));
-      } else {
-        setCenterWidth(null);
-      }
-    };
-
-    updateWidth();
-    window.addEventListener('resize', updateWidth);
-    document.fonts?.ready?.then(updateWidth);
-    return () => window.removeEventListener('resize', updateWidth);
-  }, []);
-
-  // Auto-scroll smoothly every 4.2 seconds (timer restarts on manual click/swipe)
-  useEffect(() => {
-    if (count <= 1) return;
-    const timer = setInterval(() => {
-      setActive((prev) => (prev + 1) % count);
-    }, 4200);
-    return () => clearInterval(timer);
-  }, [count, safeActive]);
-
-  const slide = heroSlides[safeActive] || heroSlides[0];
-  const handlePrev = () => setActive((prev) => (prev - 1 + count) % count);
-  const handleNext = () => setActive((prev) => (prev + 1) % count);
-
-  const getSlot = (idx) => {
-    if (count <= 1) return 'center';
-    if (idx === safeActive) return 'center';
-    const prevIdx = (safeActive - 1 + count) % count;
-    const nextIdx = (safeActive + 1) % count;
-    if (idx === prevIdx) return 'prev';
-    if (count > 2 && idx === nextIdx) return 'next';
-    return 'hidden';
-  };
-
-  const handleTouchStart = (e) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (e) => {
-    if (touchStartX.current === null || count <= 1) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const delta = endX - touchStartX.current;
-    if (delta < -40) handleNext();
-    else if (delta > 40) handlePrev();
-    touchStartX.current = null;
-  };
+  const carouselRef = useRef(null);
 
   return (
     <div className="bg-white">
-      {/* 1. Symmetry-Style 3D Curved Auto-Scrolling Carousel */}
-      <section
-        className="sym-hero"
-        aria-label="Featured highlights"
-        style={centerWidth ? { '--sym-center-w': `${centerWidth}px` } : undefined}
-      >
-        <div className="sym-inner">
-          <div className="sym-top">
-            <p className="sym-eyebrow">CBIT · Dept. of ECE · IETE Student Forum</p>
-            <h2 className="sym-heading">Highlights at CBIT IETE</h2>
-          </div>
+      {/* Welcome message fills the first screen; the carousel comes after scrolling */}
+      <WelcomeSection onScrollDown={() => carouselRef.current?.scrollIntoView()} />
 
-          <div
-            className="sym-stage-wrap"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
-            <div className="sym-fade-left" aria-hidden="true" />
-            <div className="sym-fade-right" aria-hidden="true" />
-
-            <div className="sym-stage-band">
-              {heroSlides.map((item, idx) => {
-                const slot = getSlot(idx);
-                const isCenter = slot === 'center';
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-slot={slot}
-                    onClick={() => {
-                      if (!isCenter) setActive(idx);
-                    }}
-                    aria-label={isCenter ? item.caption || item.title : `View slide ${idx + 1}`}
-                    className="sym-panel"
-                  >
-                    <div className="sym-panel-frame">
-                      <img src={item.image} alt={item.caption || item.title} />
-                      <span className="sym-panel-label">{item.caption || item.title}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="sym-footer">
-            <button
-              type="button"
-              onClick={handlePrev}
-              aria-label="Previous slide"
-              className="sym-nav-btn"
-              style={{ visibility: count > 1 ? 'visible' : 'hidden' }}
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            <div key={slide.id} className="sym-caption-box">
-              <h1 className="sym-title">{slide.title}</h1>
-              <p className="sym-subtitle">{slide.subtitle}</p>
-              <div className="sym-actions">
-                <Link to={slide.primaryCta.to} className="sym-btn-primary">
-                  <span>{slide.primaryCta.label}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-                <Link to={slide.secondaryCta.to} className="sym-btn-link">
-                  {slide.secondaryCta.label}
-                </Link>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleNext}
-              aria-label="Next slide"
-              className="sym-nav-btn"
-              style={{ visibility: count > 1 ? 'visible' : 'hidden' }}
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </div>
-
-          {count > 1 && (
-            <div className="sym-dots" role="tablist" aria-label="Choose slide">
-              {heroSlides.map((s, idx) => (
-                <button
-                  key={`dot-${s.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === safeActive}
-                  aria-label={`Slide ${idx + 1}`}
-                  onClick={() => setActive(idx)}
-                  className={`sym-dot${idx === safeActive ? ' is-active' : ''}`}
-                >
-                  <span key={`${s.id}-${safeActive}`} className="sym-dot-fill" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+      {/* 1. Photo carousel */}
+      <HeroCarousel ref={carouselRef} slides={heroSlides} />
 
       {/* Calm Editorial Stats Strip */}
       <div className="bg-white border-b border-slate-100">

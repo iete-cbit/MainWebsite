@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, X, Check } from 'lucide-react';
+import { Plus, Pencil, Check } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
+import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
 export function WingsAdmin() {
   const { siteData, updateSection } = useSiteData();
@@ -159,315 +160,108 @@ export function WingsAdmin() {
     );
   };
 
+  const setW = (key) => ({ value: wingForm[key], onChange: (v) => setWingForm({ ...wingForm, [key]: v }) });
+  const setP = (key) => ({ value: projForm[key], onChange: (v) => setProjForm({ ...projForm, [key]: v }) });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display font-bold text-2xl text-iete-950">
-            Project Wings &amp; Projects Manager
-          </h2>
-          <p className="text-xs text-slate-500">
-            Add new wings (dedicated URLs are created automatically) or update wing projects.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => openEditWing(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> New Wing
-          </button>
-          {wing && (
-            <button
-              onClick={openNewProject}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-iete-600 hover:bg-iete-700 text-white text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add Project to {wing.shortName}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Wing Pills */}
-      <div className="flex flex-wrap gap-2">
-        {siteData.projectWings.map((w) => (
-          <button
-            key={w.slug}
-            onClick={() => {
-              setSelectedSlug(w.slug);
-              setEditingWing(false);
-              setEditingProject(null);
-            }}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-              w.slug === wing?.slug
-                ? 'bg-iete-600 text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {w.shortName} ({w.projects.length})
-          </button>
-        ))}
-      </div>
-
-      {wing && !editingWing && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-mono-tech text-iete-600 font-bold">
-              {wing.code} · Route: /projects/{wing.slug}
-            </div>
-            <div className="font-display font-bold text-base">{wing.name}</div>
-            <div className="text-xs text-slate-500">
-              {wing.lab} · {wing.meetingTime}
-            </div>
-          </div>
-          <button
-            onClick={() => openEditWing(false)}
-            className="px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:text-iete-600 cursor-pointer self-start sm:self-center"
-          >
-            <Pencil className="w-3.5 h-3.5" /> Edit Wing Details
-          </button>
-        </div>
-      )}
+    <>
+      <PageHeader title="Project wings" text="Each wing has its own page. Pick a wing to edit its details and projects.">
+        <Button icon={Plus} onClick={() => openEditWing(true)}>New wing</Button>
+        {wing && <Button variant="primary" icon={Plus} onClick={openNewProject}>Add project</Button>}
+      </PageHeader>
+      <Tabs
+        label="Wing"
+        value={wing?.slug}
+        onChange={(slug) => {
+          setSelectedSlug(slug);
+          setEditingWing(false);
+          setEditingProject(null);
+        }}
+        items={siteData.projectWings.map((w) => ({ id: w.slug, label: w.shortName, count: w.projects.length }))}
+      />
 
       {editingWing && (
-        <form
+        <EditorForm
+          key={newWingMode ? 'new' : wing.slug}
+          title={newWingMode ? 'New wing' : `Edit ${wing.name}`}
+          saveLabel="Save wing"
           onSubmit={saveWing}
-          className="bg-white rounded-2xl border-2 border-iete-600 p-6 space-y-4 shadow-md"
+          onCancel={() => setEditingWing(false)}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="font-display font-bold text-base">
-              {newWingMode ? 'Create New Project Wing' : `Edit ${wing.name}`}
-            </h3>
-            <button type="button" onClick={() => setEditingWing(false)} className="cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Wing Full Name *"
-              value={wingForm.name}
-              onChange={(e) => setWingForm({ ...wingForm, name: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Short Name (e.g. Quantum Wing)"
-              value={wingForm.shortName}
-              onChange={(e) => setWingForm({ ...wingForm, shortName: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            {newWingMode && (
-              <input
-                type="text"
-                placeholder="URL Slug (auto if blank, e.g. quantum-tech)"
-                value={wingForm.slug}
-                onChange={(e) => setWingForm({ ...wingForm, slug: e.target.value })}
-                className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            )}
-            <input
-              type="text"
-              placeholder="Wing Lead"
-              value={wingForm.lead}
-              onChange={(e) => setWingForm({ ...wingForm, lead: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Lab Location"
-              value={wingForm.lab}
-              onChange={(e) => setWingForm({ ...wingForm, lab: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Weekly Session Time"
-              value={wingForm.meetingTime}
-              onChange={(e) => setWingForm({ ...wingForm, meetingTime: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Tagline"
-              value={wingForm.tagline}
-              onChange={(e) => setWingForm({ ...wingForm, tagline: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <input
-              type="text"
-              placeholder="Tools (comma separated)"
-              value={wingForm.toolsText}
-              onChange={(e) => setWingForm({ ...wingForm, toolsText: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <div className="sm:col-span-2">
-              <MultiImagePickerField
-                label="Wing Banner & Lab Photos (First photo is Cover)"
-                images={
-                  wingForm.images?.length
-                    ? wingForm.images
-                    : wingForm.image
-                    ? [wingForm.image]
-                    : []
-                }
-                onChange={(imgs) =>
-                  setWingForm({ ...wingForm, images: imgs, image: imgs[0] || wingForm.image })
-                }
-              />
-            </div>
-            <textarea
-              rows={2}
-              placeholder="Wing overview"
-              value={wingForm.overview}
-              onChange={(e) => setWingForm({ ...wingForm, overview: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <textarea
-              rows={2}
-              placeholder="Available equipment (one per line)"
-              value={wingForm.equipmentText}
-              onChange={(e) => setWingForm({ ...wingForm, equipmentText: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
+          <Field label="Full name" required {...setW('name')} />
+          <Field label="Short name" required placeholder="e.g. Quantum Wing" {...setW('shortName')} />
+          {newWingMode && <Field label="Page address (optional)" placeholder="e.g. quantum-tech" {...setW('slug')} />}
+          <Field label="Wing lead" {...setW('lead')} />
+          <Field label="Lab" {...setW('lab')} />
+          <Field label="Weekly session" wide={!newWingMode} placeholder="e.g. Fridays · 3:30 PM" {...setW('meetingTime')} />
+          <Field label="Tagline" wide required {...setW('tagline')} />
+          <Field label="Overview" wide rows={3} {...setW('overview')} />
+          <Field label="Tools (separate with commas)" wide {...setW('toolsText')} />
+          <Field label="Equipment (one per line)" wide rows={3} {...setW('equipmentText')} />
+          <div className="adm-wide">
+            <MultiImagePickerField
+              label="Banner and lab photos (the first is the cover)"
+              images={wingForm.images?.length ? wingForm.images : wingForm.image ? [wingForm.image] : []}
+              onChange={(imgs) => setWingForm({ ...wingForm, images: imgs, image: imgs[0] || wingForm.image })}
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditingWing(false)}
-              className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-lg bg-iete-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Save Wing
-            </button>
-          </div>
-        </form>
+        </EditorForm>
       )}
 
       {editingProject && (
-        <form
+        <EditorForm
+          key={editingProject}
+          title={editingProject === 'new' ? `New project in ${wing.shortName}` : 'Edit project'}
+          saveLabel="Save project"
           onSubmit={saveProject}
-          className="bg-white rounded-2xl border-2 border-iete-600 p-6 space-y-4 shadow-md"
+          onCancel={() => setEditingProject(null)}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="font-display font-bold text-base">
-              {editingProject === 'new' ? `Add Project to ${wing.shortName}` : 'Edit Project'}
-            </h3>
-            <button type="button" onClick={() => setEditingProject(null)} className="cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
+          <Field label="Project title" wide required {...setP('title')} />
+          <Field label="Status" placeholder="e.g. Synthesized on FPGA" {...setP('status')} />
+          <Field label="Year" placeholder="e.g. 2026" {...setP('year')} />
+          <Field label="Team size" placeholder="e.g. 4 Students" {...setP('teamSize')} />
+          <Field label="Tech used (separate with commas)" {...setP('stackText')} />
+          <Field label="Summary" wide required rows={3} {...setP('summary')} />
+          <div className="adm-wide">
+            <MultiImagePickerField
+              label="Project photos"
+              images={projForm.images || []}
+              onChange={(imgs) => setProjForm({ ...projForm, images: imgs })}
+            />
           </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Project Title *"
-              value={projForm.title}
-              onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <input
-              type="text"
-              placeholder="Status (e.g. Synthesized on FPGA)"
-              value={projForm.status}
-              onChange={(e) => setProjForm({ ...projForm, status: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Cohort Year (e.g. 2026)"
-              value={projForm.year}
-              onChange={(e) => setProjForm({ ...projForm, year: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Team Size (e.g. 4 Students)"
-              value={projForm.teamSize}
-              onChange={(e) => setProjForm({ ...projForm, teamSize: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Tech Stack (comma separated)"
-              value={projForm.stackText}
-              onChange={(e) => setProjForm({ ...projForm, stackText: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <textarea
-              rows={3}
-              required
-              placeholder="Project summary..."
-              value={projForm.summary}
-              onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <div className="sm:col-span-2">
-              <MultiImagePickerField
-                label="Project Prototype & Lab Photos"
-                images={projForm.images || []}
-                onChange={(imgs) => setProjForm({ ...projForm, images: imgs })}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditingProject(null)}
-              className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-lg bg-iete-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Save Project
-            </button>
-          </div>
-        </form>
+        </EditorForm>
       )}
 
-      {/* Projects in Selected Wing */}
-      <div className="grid gap-3">
-        {wing?.projects.map((p) => (
-          <div
-            key={p.id}
-            className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div>
-              <span className="text-[10px] font-mono-tech text-emerald-700 font-bold">
-                {p.status} · {p.year} · {p.teamSize}
-              </span>
-              <h4 className="font-display font-bold text-base text-iete-950">{p.title}</h4>
-              <p className="text-xs text-slate-500 line-clamp-1">{p.summary}</p>
+      {wing && (
+        <div className="adm-list">
+          <div className="adm-item is-lead">
+            <div className="adm-item-body">
+              <div>
+                <h3>{wing.name}</h3>
+                <div>{wing.lab} · {wing.meetingTime}</div>
+                <div>Page: /projects/{wing.slug}</div>
+              </div>
             </div>
-            <div className="flex gap-2 shrink-0">
-              <button
-                onClick={() => openEditProject(p)}
-                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-iete-600 cursor-pointer"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => deleteProject(p.id)}
-                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            <Actions>
+              <Button size="sm" icon={Pencil} onClick={() => openEditWing(false)}>Edit wing details</Button>
+            </Actions>
           </div>
-        ))}
-      </div>
-    </div>
+          {wing.projects.length === 0 && <p className="adm-empty">No projects in this wing yet.</p>}
+          {wing.projects.map((p) => (
+            <div key={p.id} className="adm-item">
+              <div className="adm-item-body">
+                <div>
+                  <h3>{p.title}</h3>
+                  <div>{[p.status, p.year, p.teamSize].filter(Boolean).join(' · ')}</div>
+                  <div className="line-clamp-1">{p.summary}</div>
+                </div>
+              </div>
+              <EditDelete name={p.title} onEdit={() => openEditProject(p)} onDelete={() => deleteProject(p.id)} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -557,182 +351,58 @@ export function DirectoryAdmin() {
     updateSection('directory', (prev) => prev.filter((p) => p.id !== id));
   };
 
+  const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display font-bold text-2xl text-iete-950">
-            Chat with a Student &amp; Alumni Directory
-          </h2>
-          <p className="text-xs text-slate-500">
-            Manage core committee and alumni profiles, LinkedIn, Instagram, and contact details.
-          </p>
-        </div>
-        <button
-          onClick={startNew}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white text-xs font-bold cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4" /> Add Student / Alumni
-        </button>
-      </div>
+    <>
+      <PageHeader title="Student chat directory" text="Committee members and alumni listed on the Chat with a Student page.">
+        <Button variant="primary" icon={Plus} onClick={startNew}>Add person</Button>
+      </PageHeader>
 
       {editing && (
-        <form
+        <EditorForm
+          key={editing}
+          title={editing === 'new' ? 'New person' : 'Edit person'}
+          saveLabel="Save person"
           onSubmit={handleSave}
-          className="bg-white rounded-2xl border-2 border-iete-600 p-6 space-y-4 shadow-md"
+          onCancel={() => setEditing(null)}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="font-display font-bold text-base">
-              {editing === 'new' ? 'Add Core / Alumni Profile' : 'Edit Profile'}
-            </h3>
-            <button type="button" onClick={() => setEditing(null)} className="cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Full Name *"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <select
-              value={form.roleType}
-              onChange={(e) => setForm({ ...form, roleType: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-            >
-              <option>Core Committee</option>
-              <option>Alumni</option>
-            </select>
-            <input
-              type="text"
-              required
-              placeholder="Role / Designation *"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Batch (e.g. Alumni · ECE '24)"
-              value={form.batch}
-              onChange={(e) => setForm({ ...form, batch: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Organization / Lab"
-              value={form.org}
-              onChange={(e) => setForm({ ...form, org: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <select
-              value={form.wing}
-              onChange={(e) => setForm({ ...form, wing: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-            >
-              <option>VLSI &amp; Silicon</option>
-              <option>Embedded &amp; IoT</option>
-              <option>RF &amp; Telecom</option>
-              <option>Higher Studies / MS / GATE</option>
-            </select>
-            <input
-              type="url"
-              placeholder="LinkedIn URL"
-              value={form.linkedin}
-              onChange={(e) => setForm({ ...form, linkedin: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="url"
-              placeholder="Instagram URL"
-              value={form.instagram}
-              onChange={(e) => setForm({ ...form, instagram: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="email"
-              placeholder="Email Address"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Availability (e.g. Open to DM)"
-              value={form.availability}
-              onChange={(e) => setForm({ ...form, availability: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Ask me about topics (comma separated)"
-              value={form.topicsText}
-              onChange={(e) => setForm({ ...form, topicsText: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <textarea
-              rows={2}
-              required
-              placeholder="Short mentor bio..."
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-lg bg-iete-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Save Profile
-            </button>
-          </div>
-        </form>
+          <Field label="Full name" required {...set('name')} />
+          <Field label="Group" options={['Core Committee', 'Alumni']} {...set('roleType')} />
+          <Field label="Role or job title" required {...set('title')} />
+          <Field label="Batch" required placeholder="e.g. Alumni · ECE '24" {...set('batch')} />
+          <Field label="Organization or lab" {...set('org')} />
+          <Field
+            label="Area"
+            options={['VLSI & Silicon', 'Embedded & IoT', 'RF & Telecom', 'Higher Studies / MS / GATE']}
+            {...set('wing')}
+          />
+          <Field label="LinkedIn" type="url" {...set('linkedin')} />
+          <Field label="Instagram" type="url" {...set('instagram')} />
+          <Field label="Email" type="email" {...set('email')} />
+          <Field label="Availability" placeholder="e.g. Open to DM" {...set('availability')} />
+          <Field label="Ask me about (separate with commas)" wide {...set('topicsText')} />
+          <Field label="Short bio" wide required rows={3} {...set('bio')} />
+        </EditorForm>
       )}
 
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="adm-list">
+        {siteData.directory.length === 0 && <p className="adm-empty">Nobody is listed yet.</p>}
         {siteData.directory.map((person) => (
-          <div
-            key={person.id}
-            className="bg-white rounded-xl border border-slate-200 p-4 flex items-start justify-between gap-3"
-          >
-            <div>
-              <span className="text-[10px] font-mono-tech uppercase text-iete-600 font-bold">
-                {person.roleType} · {person.batch}
-              </span>
-              <h4 className="font-display font-bold text-base text-iete-950">{person.name}</h4>
-              <p className="text-xs text-slate-600">{person.title}</p>
-              <p className="text-[11px] text-slate-400 mt-1">{person.email}</p>
+          <div key={person.id} className="adm-item">
+            <div className="adm-item-body">
+              <div>
+                <h3>{person.name}</h3>
+                <div>{person.title}</div>
+                <div>{[person.batch, person.email].filter(Boolean).join(' · ')}</div>
+              </div>
+              <Badge tone={person.roleType === 'Alumni' ? undefined : 'info'}>{person.roleType}</Badge>
             </div>
-            <div className="flex gap-1.5 shrink-0">
-              <button
-                onClick={() => startEdit(person)}
-                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-iete-600 cursor-pointer"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => deletePerson(person.id)}
-                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person.id)} />
           </div>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -774,106 +444,49 @@ export function MembershipAdmin() {
     setEditing(null);
   };
 
+  const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display font-bold text-2xl text-iete-950">
-          Membership Tiers &amp; Enrollments
-        </h2>
-        <p className="text-xs text-slate-500">
-          Update ISF membership pricing and perks. New prices apply to checkouts once you publish.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="Membership plans"
+        text="Prices and perks on the membership page. New prices apply once you publish. Members are under ISF members."
+      />
 
       {editing && (
-        <form
+        <EditorForm
+          key={editing}
+          title="Edit plan"
+          saveLabel="Save plan"
           onSubmit={handleSave}
-          className="bg-white rounded-2xl border-2 border-iete-600 p-6 space-y-3 shadow-md"
+          onCancel={() => setEditing(null)}
         >
-          <h3 className="font-display font-bold text-base">Edit Membership Tier</h3>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="number"
-              required
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              value={form.duration}
-              onChange={(e) => setForm({ ...form, duration: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="text"
-              value={form.badge}
-              onChange={(e) => setForm({ ...form, badge: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <textarea
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-            <textarea
-              rows={3}
-              value={form.perksText}
-              onChange={(e) => setForm({ ...form, perksText: e.target.value })}
-              className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-lg bg-iete-600 text-white text-xs font-bold cursor-pointer"
-            >
-              Save Tier
-            </button>
-          </div>
-        </form>
+          <Field label="Plan name" required {...set('name')} />
+          <Field label="Price (₹)" type="number" required {...set('price')} />
+          <Field label="Duration" {...set('duration')} />
+          <Field label="Badge" {...set('badge')} />
+          <Field label="Description" wide rows={2} {...set('description')} />
+          <Field label="Perks (one per line)" wide rows={4} {...set('perksText')} />
+        </EditorForm>
       )}
 
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="adm-list">
         {siteData.membershipPlans.map((plan) => (
-          <div key={plan.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
-            <div className="flex justify-between items-start">
-              <span className="text-[10px] font-mono-tech text-iete-600 font-bold">
-                {plan.badge}
-              </span>
-              <span className="font-display font-extrabold text-lg">₹{plan.price}</span>
+          <div key={plan.id} className="adm-item">
+            <div className="adm-item-body">
+              <div>
+                <h3>{plan.name}</h3>
+                <div>{[plan.duration, plan.badge].filter(Boolean).join(' · ')}</div>
+              </div>
+              <div className="adm-item-price">₹{plan.price}</div>
             </div>
-            <h4 className="font-display font-bold text-sm">{plan.name}</h4>
-            <p className="text-xs text-slate-500">{plan.duration}</p>
-            <button
-              onClick={() => startEdit(plan)}
-              className="w-full mt-2 py-2 rounded-lg border border-slate-200 text-xs font-semibold hover:text-iete-600 cursor-pointer"
-            >
-              Edit Price &amp; Perks
-            </button>
+            <Actions>
+              <Button size="sm" icon={Pencil} onClick={() => startEdit(plan)}>Edit price &amp; perks</Button>
+            </Actions>
           </div>
         ))}
       </div>
-
-      <p className="text-xs text-slate-500">
-        People who bought a membership are listed under <strong>ISF members</strong> (left menu).
-      </p>
-    </div>
+    </>
   );
 }
 
@@ -905,158 +518,73 @@ export function SiteSettingsAdmin() {
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
-  return (
-    <form onSubmit={saveSettings} className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display font-bold text-2xl text-iete-950">
-            Hero Banner, Stats &amp; About Us Editor
-          </h2>
-          <p className="text-xs text-slate-500">
-            Customize homepage headlines, hero photos, chapter stats, and contact info.
-          </p>
-        </div>
-        <button
-          type="submit"
-          className="px-5 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
-        >
-          <Check className="w-4 h-4" />
-          {savedNotice ? 'Saved to draft ✓' : 'Save All Site Settings'}
-        </button>
-      </div>
+  const change = (list, setList, idx, key) => ({
+    value: list[idx][key],
+    onChange: (v) => setList(list.map((item, i) => (i === idx ? { ...item, [key]: v } : item))),
+  });
+  const setA = (key) => ({ value: about[key], onChange: (v) => setAbout({ ...about, [key]: v }) });
 
-      {/* Hero Slides */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-        <h3 className="font-display font-bold text-lg">Homepage Hero Slides</h3>
+  return (
+    <form onSubmit={saveSettings} className="adm-main">
+      <PageHeader title="Hero & About" text="Opening quote, homepage slides, numbers and photos, plus the About page and contact details." />
+
+      <section className="adm-card">
+        <div className="adm-card-head"><h3>Opening screen and welcome</h3></div>
+        <div className="adm-fields">
+          <Field
+            label="Tagline or quote under the logo (shown for about 1.5 seconds, so keep it short)"
+            wide
+            rows={2}
+            maxLength={160}
+            {...setA('introQuote')}
+          />
+          <Field label="Welcome title (Home and About pages)" wide {...setA('chapterTitle')} />
+        </div>
+      </section>
+
+      <section className="adm-card">
+        <div className="adm-card-head"><h3>Homepage slides</h3></div>
         {slides.map((sl, idx) => (
-          <div key={sl.id} className="p-4 rounded-xl bg-iete-50 border border-slate-200 space-y-3">
-            <div className="text-xs font-mono-tech font-bold text-iete-600">
-              SLIDE {idx + 1}
-            </div>
-            <input
-              type="text"
-              value={sl.title}
-              onChange={(e) => {
-                const next = [...slides];
-                next[idx] = { ...sl, title: e.target.value };
-                setSlides(next);
-              }}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg font-semibold"
-            />
-            <textarea
-              rows={2}
-              value={sl.subtitle}
-              onChange={(e) => {
-                const next = [...slides];
-                next[idx] = { ...sl, subtitle: e.target.value };
-                setSlides(next);
-              }}
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-            />
-            <ImagePickerField
-              label="Slide Banner Image"
-              value={sl.image}
-              onChange={(url) => {
-                const next = [...slides];
-                next[idx] = { ...sl, image: url };
-                setSlides(next);
-              }}
-            />
+          <div key={sl.id} className="adm-panel">
+            <h3>Slide {idx + 1}</h3>
+            <Field label="Headline" {...change(slides, setSlides, idx, 'title')} />
+            <Field label="Text under the headline" rows={2} {...change(slides, setSlides, idx, 'subtitle')} />
+            <ImagePickerField label="Photo" {...change(slides, setSlides, idx, 'image')} />
+            <Field label="Small line about the photo" {...change(slides, setSlides, idx, 'caption')} />
           </div>
         ))}
-      </div>
+      </section>
 
-      {/* Impact Stats */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <h3 className="font-display font-bold text-lg">Homepage Impact Stats Ribbon</h3>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {stats.map((st, idx) => (
-            <div key={idx} className="p-3 rounded-xl bg-iete-50 border border-slate-200 space-y-2">
-              <input
-                type="text"
-                value={st.value}
-                onChange={(e) => {
-                  const next = [...stats];
-                  next[idx] = { ...st, value: e.target.value };
-                  setStats(next);
-                }}
-                className="w-full px-2.5 py-1.5 text-sm font-bold bg-white border border-slate-200 rounded"
-              />
-              <input
-                type="text"
-                value={st.label}
-                onChange={(e) => {
-                  const next = [...stats];
-                  next[idx] = { ...st, label: e.target.value };
-                  setStats(next);
-                }}
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded"
-              />
-              <input
-                type="text"
-                value={st.sub}
-                onChange={(e) => {
-                  const next = [...stats];
-                  next[idx] = { ...st, sub: e.target.value };
-                  setStats(next);
-                }}
-                className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-slate-200 rounded"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
+      <section className="adm-card">
+        <div className="adm-card-head"><h3>Homepage numbers</h3></div>
+        {stats.map((st, idx) => (
+          <div key={idx} className="adm-fields adm-fields--3">
+            <Field label={`Number ${idx + 1}`} {...change(stats, setStats, idx, 'value')} />
+            <Field label="Label" {...change(stats, setStats, idx, 'label')} />
+            <Field label="Small text" {...change(stats, setStats, idx, 'sub')} />
+          </div>
+        ))}
+      </section>
 
-      {/* About & Contact Info */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-        <h3 className="font-display font-bold text-lg">About Us &amp; Contact Information</h3>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <input
-            type="text"
-            value={about.chapterTitle}
-            onChange={(e) => setAbout({ ...about, chapterTitle: e.target.value })}
-            placeholder="Chapter Title"
-            className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-          />
-          <input
-            type="email"
-            value={about.email}
-            onChange={(e) => setAbout({ ...about, email: e.target.value })}
-            placeholder="Club Email"
-            className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-          />
-          <input
-            type="text"
-            value={about.mottoSanskrit}
-            onChange={(e) => setAbout({ ...about, mottoSanskrit: e.target.value })}
-            placeholder="Motto"
-            className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg"
-          />
-          <textarea
-            rows={2}
-            value={about.address}
-            onChange={(e) => setAbout({ ...about, address: e.target.value })}
-            placeholder="Campus Address"
-            className="px-3.5 py-2 text-sm border border-slate-200 rounded-lg sm:col-span-2"
-          />
+      <section className="adm-card">
+        <div className="adm-card-head"><h3>About page and contact details</h3></div>
+        <div className="adm-fields">
+          <Field label="Club email" type="email" {...setA('email')} />
+          <Field label="Motto" {...setA('mottoSanskrit')} />
+          <Field label="Campus address" wide rows={2} {...setA('address')} />
         </div>
-      </div>
+      </section>
 
-      {/* Main Website Campus Gallery */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <div>
-          <h3 className="font-display font-bold text-lg">
-            Main Website Photo Gallery (Campus Moments)
-          </h3>
-          <p className="text-xs text-slate-500">
-            Upload multiple event, lab, and seminar photos to display on the homepage gallery strip.
-          </p>
-        </div>
-        <MultiImagePickerField
-          label="Homepage Campus Photos"
-          images={galleryUrls}
-          onChange={setGalleryUrls}
-        />
+      <section className="adm-card">
+        <div className="adm-card-head"><h3>Homepage photo gallery</h3></div>
+        <MultiImagePickerField label="Campus photos" images={galleryUrls} onChange={setGalleryUrls} />
+      </section>
+
+      <div className="adm-savebar">
+        <span role="status">
+          {savedNotice ? 'Saved to your draft. Press Publish at the top to make it live.' : 'Saving keeps your changes as a draft until you publish.'}
+        </span>
+        <Button type="submit" variant="primary" icon={Check}>Save changes</Button>
       </div>
     </form>
   );

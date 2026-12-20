@@ -4,8 +4,12 @@
  *
  * - styles/base.css   : Brand color variables, CSS reset, typography & animations
  * - styles/layout.css : Layout, spacing, colors, cards, forms & responsive rules
+ * - styles/home.css   : Opening logo screen & full-height welcome section
+ * - styles/admin.css  : Admin panel layout, buttons, lists & forms
  */
 @import "./styles/base.css";
 @import "./styles/layout.css";
 @import "./styles/hero.css";
+@import "./styles/home.css";
 @import "./styles/member.css";
+@import "./styles/admin.css";
