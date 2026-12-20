@@ -23,9 +23,10 @@ import {
   clearSessionCookie,
 } from './_lib/auth.js';
 import { storageMode, mediaMode, hgetall, hdel, getJSON, setJSON } from './_lib/store.js';
-import { collectionFor, getRecord, saveRecord, markPaid } from './_lib/records.js';
-import { sendRecordConfirmationEmails } from './_lib/brevo.js';
+import { collectionFor, getRecord, saveRecord, markPaid, KINDS } from './_lib/records.js';
+import { sendRecordConfirmationEmails, sendMembershipDecisionEmail } from './_lib/brevo.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
+import { gdriveConfigured, isProdEnv, downloadKycFile, deleteKycFile } from './_lib/gdrive.js';
 import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
 
 const PATCHABLE = {
@@ -91,6 +92,83 @@ function initialsOf(name) {
   );
 }
 
+function normRoll(value) {
+  return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function parseFlexibleDate(value) {
+  const s = String(value || '').trim();
+  if (!s) return null;
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(s);
+  if (dmy) {
+    const [, dd, mm, yyyy] = dmy;
+    const d = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T12:00:00.000Z`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  // YYYY-MM-DD
+  const ymd = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/.exec(s);
+  if (ymd) {
+    const [, yyyy, mm, dd] = ymd;
+    const d = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T12:00:00.000Z`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function computeDefaultExpiry(startIso, planId, planName, yearStr) {
+  const d = new Date(startIso || Date.now());
+  const planText = `${planId || ''} ${planName || ''}`.toLowerCase();
+  let years = 1;
+  if (
+    planText.includes('tenure') ||
+    planText.includes('graduation') ||
+    planText.includes('3–4') ||
+    planText.includes('3-4') ||
+    planText.includes('4 year')
+  ) {
+    const y = String(yearStr || '').toLowerCase();
+    if (y.includes('1')) years = 4;
+    else if (y.includes('2')) years = 3;
+    else if (y.includes('3')) years = 2;
+    else if (y.includes('4')) years = 1;
+    else years = 4;
+  }
+  d.setFullYear(d.getFullYear() + years);
+  return d.toISOString();
+}
+
+function buildActiveMemberRecord(appRec, { acceptedAt, expiresAt, ieteMemberId, source }) {
+  // Minimize sensitive PII stored in the active_member copy (keep full KYC in membership application record).
+  const { aadharNumber: _omitAadhar, ...safeCustomer } = appRec.customer || {};
+  return {
+    id: appRec.id,
+    kind: 'active_member',
+    applicationId: appRec.id,
+    ieteMemberId: clean(ieteMemberId ?? appRec.ieteMemberId ?? '', 60),
+    status: appRec.status === 'confirmed' ? 'confirmed' : 'paid',
+    hqStatus: 'accepted',
+    source: source || appRec.source || 'hq_accepted',
+    paymentId: appRec.paymentId || '',
+    paymentMode: appRec.paymentMode || 'offline',
+    planId: appRec.planId || '',
+    planName: appRec.planName || 'IETE-ISF Membership',
+    amount: Number(appRec.amount || 0),
+    customer: safeCustomer,
+    cardIssued: Boolean(appRec.cardIssued),
+    certificateIssued: Boolean(appRec.certificateIssued),
+    certificateTitle: appRec.certificateTitle || '',
+    certificateUrl: appRec.certificateUrl || '',
+    appliedAt: appRec.appliedAt || appRec.paidAt || appRec.createdAt,
+    acceptedAt,
+    activatedAt: acceptedAt,
+    expiresAt,
+    createdAt: acceptedAt,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export default route(async (req, res) => {
   const { action, kind, limit } = getQuery(req);
 
@@ -101,6 +179,7 @@ export default route(async (req, res) => {
       authed,
       storage: storageMode(),
       media: mediaMode(),
+      drive: gdriveConfigured() ? 'gdrive' : isProdEnv() ? 'none' : 'file',
       payments: paymentMode(),
       webhook: webhookConfigured(),
       passwordSource: passwordInfo?.source || null,
@@ -149,8 +228,43 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { records: list });
   }
 
+  if (action === 'kyc-file' && req.method === 'GET') {
+    const { id, slot } = getQuery(req);
+    if (!['passport', 'aadhaarFront', 'aadhaarBack'].includes(slot)) {
+      throw httpError(400, 'Invalid KYC photo slot.');
+    }
+    const rec = await getRecord('membership', id);
+    const meta = rec.kyc?.[slot];
+    if (!meta?.fileId) throw httpError(404, 'No photo uploaded for this slot.');
+    const { bytes, mimeType } = await downloadKycFile(meta);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `inline; filename="${meta.fileName || `${slot}.jpg`}"`);
+    res.end(bytes);
+    return;
+  }
+
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
   const body = await readBody(req);
+
+  if (action === 'delete-aadhaar') {
+    const rec = await getRecord('membership', body.id);
+    let deletedCount = 0;
+    for (const slot of ['aadhaarFront', 'aadhaarBack']) {
+      if (rec.kyc?.[slot]?.fileId) {
+        const ok = await deleteKycFile(rec.kyc[slot]);
+        if (ok) deletedCount++;
+        delete rec.kyc[slot];
+      }
+    }
+    if (rec.customer?.aadharNumber) {
+      rec.customer.aadharNumber = '';
+    }
+    rec.aadhaarPurgedAt = new Date().toISOString();
+    const saved = await saveRecord(rec);
+    return sendJson(res, 200, { ok: true, deletedCount, record: saved });
+  }
 
   if (action === 'change-password') {
     const { currentPassword, newPassword } = body;
@@ -167,7 +281,180 @@ export default route(async (req, res) => {
   if (action === 'update') {
     const rec = await getRecord(body.kind, body.id);
     applyPatch(rec, body.patch);
-    return sendJson(res, 200, { record: await saveRecord(rec) });
+    const saved = await saveRecord(rec);
+    // Keep active_member copy in sync when cardIssued/certificate fields are updated
+    if (saved.kind === 'membership' && saved.hqStatus === 'accepted') {
+      const activeCopy = buildActiveMemberRecord(saved, {
+        acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
+        expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
+        ieteMemberId: saved.ieteMemberId,
+        source: saved.source || 'hq_accepted',
+      });
+      await saveRecord(activeCopy);
+    }
+    return sendJson(res, 200, { record: saved });
+  }
+
+  if (action === 'accept-member') {
+    const rec = await getRecord('membership', body.id);
+    if (rec.status !== 'paid' && rec.status !== 'confirmed') {
+      throw httpError(400, 'Only paid or confirmed membership applications can be accepted.');
+    }
+    const acceptedAt = parseFlexibleDate(body.acceptedAt) || new Date().toISOString();
+    const expiresAt =
+      parseFlexibleDate(body.expiresAt) ||
+      computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year);
+    const ieteMemberId = clean(body.ieteMemberId ?? rec.ieteMemberId ?? '', 60);
+
+    rec.hqStatus = 'accepted';
+    rec.acceptedAt = acceptedAt;
+    rec.expiresAt = expiresAt;
+    rec.ieteMemberId = ieteMemberId;
+    rec.rejectedAt = '';
+    rec.rejectionReason = '';
+    if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
+    const savedApp = await saveRecord(rec);
+
+    const activeRec = buildActiveMemberRecord(savedApp, {
+      acceptedAt,
+      expiresAt,
+      ieteMemberId,
+      source: savedApp.source || 'hq_accepted',
+    });
+    const savedActive = await saveRecord(activeRec);
+
+    await sendMembershipDecisionEmail(savedApp, {
+      decision: 'accepted',
+      acceptedAt,
+      expiresAt,
+      ieteMemberId,
+    });
+
+    return sendJson(res, 200, { record: savedApp, activeRecord: savedActive });
+  }
+
+  if (action === 'reject-member') {
+    const rec = await getRecord('membership', body.id);
+    const now = new Date().toISOString();
+    const reason = clean(body.reason, 300);
+
+    rec.hqStatus = 'rejected';
+    rec.rejectedAt = now;
+    rec.rejectionReason = reason;
+    if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
+    const savedApp = await saveRecord(rec);
+
+    // If previously accepted by mistake, remove from Active Members dataset
+    await hdel(KINDS.activeMember, rec.id).catch(() => {});
+
+    await sendMembershipDecisionEmail(savedApp, {
+      decision: 'rejected',
+      reason,
+    });
+
+    return sendJson(res, 200, { record: savedApp });
+  }
+
+  if (action === 'import-active-members') {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!rows.length) throw httpError(400, 'No rows provided to import.');
+    if (rows.length > 300) throw httpError(400, 'Please import in batches of up to 300 rows at a time.');
+
+    const [{ content }, existingApps, existingActive] = await Promise.all([
+      getPublished(),
+      hgetall(KINDS.membership),
+      hgetall(KINDS.activeMember),
+    ]);
+
+    const plans = content.membershipPlans || [];
+    const byRoll = new Map();
+    for (const r of [...existingApps, ...existingActive]) {
+      const key = normRoll(r.customer?.rollNo);
+      if (key && !byRoll.has(key)) byRoll.set(key, r);
+    }
+
+    let imported = 0;
+    let updated = 0;
+    let skipped = 0;
+    const errors = [];
+    const now = new Date().toISOString();
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      const name = clean(row.name, 80);
+      const rollNo = clean(row.rollNo, 30).toUpperCase();
+      const rollNorm = normRoll(rollNo);
+      if (!name || !rollNorm) {
+        skipped++;
+        errors.push(`Row ${i + 1}: missing name or roll number`);
+        continue;
+      }
+
+      const planMatch = plans.find(
+        (p) =>
+          p.id.toLowerCase() === String(row.planId || row.planName || '').trim().toLowerCase() ||
+          p.name.toLowerCase() === String(row.planName || '').trim().toLowerCase()
+      );
+      const planId = planMatch?.id || clean(row.planId, 80);
+      const planName = planMatch?.name || clean(row.planName, 120) || 'IETE-ISF Active Membership';
+      const acceptedAt = parseFlexibleDate(row.acceptedAt) || now;
+      const expiresAt =
+        parseFlexibleDate(row.expiresAt) ||
+        computeDefaultExpiry(acceptedAt, planId, planName, row.year);
+      const ieteMemberId = clean(row.ieteMemberId, 60);
+
+      const existing = byRoll.get(rollNorm);
+      const id = existing?.applicationId || existing?.id || makeId('CBIT-ISF');
+
+      const customer = {
+        name,
+        rollNo,
+        email: clean(row.email || existing?.customer?.email || '', 120).toLowerCase(),
+        phone: clean(row.phone || existing?.customer?.phone || '', 20),
+        branch: clean(row.branch || existing?.customer?.branch || 'ECE', 30),
+        year: clean(row.year || existing?.customer?.year || '', 20),
+        wing: clean(row.wing || existing?.customer?.wing || '', 80),
+        tshirtSize: clean(row.tshirtSize || existing?.customer?.tshirtSize || '', 10),
+      };
+
+      const appRec = {
+        ...(existing?.kind === 'membership' ? existing : {}),
+        id,
+        kind: 'membership',
+        status: 'confirmed',
+        hqStatus: 'accepted',
+        source: 'bulk_import',
+        ieteMemberId: ieteMemberId || existing?.ieteMemberId || '',
+        paymentId: existing?.paymentId || 'IMPORTED',
+        paymentMode: existing?.paymentMode || 'imported',
+        customer,
+        planId: planId || existing?.planId || '',
+        planName,
+        amount: row.amount !== undefined && row.amount !== '' ? Number(row.amount) || 0 : Number(existing?.amount || 0),
+        cardIssued: row.cardIssued !== undefined ? Boolean(row.cardIssued) : Boolean(existing?.cardIssued ?? true),
+        appliedAt: existing?.appliedAt || acceptedAt,
+        acceptedAt,
+        expiresAt,
+        paidAt: existing?.paidAt || acceptedAt,
+        createdAt: existing?.createdAt || acceptedAt,
+        updatedAt: now,
+      };
+
+      const savedApp = await saveRecord(appRec);
+      const activeRec = buildActiveMemberRecord(savedApp, {
+        acceptedAt,
+        expiresAt,
+        ieteMemberId: savedApp.ieteMemberId,
+        source: 'bulk_import',
+      });
+      await saveRecord(activeRec);
+      byRoll.set(rollNorm, savedApp);
+
+      if (existing) updated++;
+      else imported++;
+    }
+
+    return sendJson(res, 200, { ok: true, imported, updated, skipped, errors: errors.slice(0, 20) });
   }
 
   if (action === 'recheck') {
@@ -205,10 +492,22 @@ export default route(async (req, res) => {
     };
     if (!customer.name || !customer.rollNo) throw httpError(400, 'Name and Roll No. are required.');
     const now = new Date().toISOString();
+    const isAccepted = body.hqStatus === 'accepted';
+    const acceptedAt = isAccepted ? parseFlexibleDate(body.acceptedAt) || now : '';
+    const expiresAt = isAccepted
+      ? parseFlexibleDate(body.expiresAt) ||
+        computeDefaultExpiry(acceptedAt, plan?.id || '', plan?.name || '', customer.year)
+      : '';
     const rec = {
       id: makeId('CBIT-ISF'),
       kind: 'membership',
       status: 'confirmed',
+      hqStatus: isAccepted ? 'accepted' : 'applied',
+      appliedAt: now,
+      acceptedAt,
+      expiresAt,
+      ieteMemberId: clean(body.ieteMemberId, 60),
+      source: 'offline',
       paymentId: 'OFFLINE',
       paymentMode: 'offline',
       customer,
@@ -220,7 +519,24 @@ export default route(async (req, res) => {
       paidAt: now,
     };
     const saved = await saveRecord(rec);
-    await sendRecordConfirmationEmails(saved);
+    if (isAccepted) {
+      await saveRecord(
+        buildActiveMemberRecord(saved, {
+          acceptedAt,
+          expiresAt,
+          ieteMemberId: saved.ieteMemberId,
+          source: 'offline',
+        })
+      );
+      await sendMembershipDecisionEmail(saved, {
+        decision: 'accepted',
+        acceptedAt,
+        expiresAt,
+        ieteMemberId: saved.ieteMemberId,
+      });
+    } else {
+      await sendRecordConfirmationEmails(saved);
+    }
     return sendJson(res, 200, { record: saved });
   }
 

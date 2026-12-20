@@ -1,0 +1,81 @@
+/**
+ * POST /api/kyc-upload
+ *
+ * Uploads a single compressed membership KYC photo (passport, aadhaarFront, or aadhaarBack)
+ * privately into the club's Google Drive (`cbitietestudentforum@gmail.com`).
+ *
+ * Returns an HMAC-signed `token` that `/api/create-order` verifies when submitting
+ * the membership application — so nobody can spoof arbitrary Google Drive file IDs.
+ *
+ * NO public GET endpoint exists here; photos are viewable only inside `/admin`.
+ */
+import { route, sendJson, readBody, httpError, clean, clientIp } from './_lib/http.js';
+import { incrWithTtl } from './_lib/store.js';
+import { uploadKycFile, signKycToken } from './_lib/gdrive.js';
+
+const ALLOWED_SLOTS = new Set(['passport', 'aadhaarFront', 'aadhaarBack']);
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_BYTES = 3 * 1024 * 1024; // 3 MB max per photo (compressed client-side to ~150-250 KB)
+
+function matchesMagicBytes(buf, mimeType) {
+  if (buf.length < 12) return false;
+  if (mimeType === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (mimeType === 'image/png') {
+    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  }
+  if (mimeType === 'image/webp') {
+    return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  }
+  return false;
+}
+
+export default route(async (req, res) => {
+  if (req.method !== 'POST') throw httpError(405, 'Method not allowed.');
+
+  const ip = clientIp(req);
+  const count = await incrWithTtl(`kyc-upload-ip:${ip}`, 10 * 60);
+  if (count > 25) {
+    throw httpError(429, 'Too many photo uploads right now. Please wait a few minutes.');
+  }
+
+  const body = await readBody(req);
+  const slot = clean(body.slot, 30);
+  if (!ALLOWED_SLOTS.has(slot)) {
+    throw httpError(400, 'Invalid photo slot.');
+  }
+
+  const rollNo = clean(body.rollNo, 30);
+  const studentName = clean(body.studentName, 80);
+  if (!rollNo || !studentName) {
+    throw httpError(400, 'Please enter your SSC Name and Roll Number before uploading photos.');
+  }
+
+  const dataUrl = String(body.dataUrl || '');
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) {
+    throw httpError(400, 'Only JPEG, PNG, or WebP images are supported.');
+  }
+  const mimeType = match[1];
+  if (!ALLOWED_TYPES.has(mimeType)) {
+    throw httpError(400, 'Unsupported image type.');
+  }
+
+  const bytes = Buffer.from(match[2], 'base64');
+  if (!bytes.length || bytes.length > MAX_BYTES) {
+    throw httpError(400, 'Image must be smaller than 3 MB.');
+  }
+  if (!matchesMagicBytes(bytes, mimeType)) {
+    throw httpError(400, 'The uploaded file is not a valid image.');
+  }
+
+  const uploaded = await uploadKycFile({ slot, rollNo, studentName, mimeType, bytes });
+  const token = signKycToken({ slot, ...uploaded });
+
+  return sendJson(res, 200, {
+    ok: true,
+    slot,
+    storage: uploaded.storage,
+    fileName: uploaded.fileName,
+    token,
+  });
+});

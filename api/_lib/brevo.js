@@ -369,3 +369,45 @@ export async function sendInboxNotification(record) {
 
   return false;
 }
+
+/** Sends a friendly status email when an admin marks a membership application Accepted or Rejected by IETE HQ. */
+export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, expiresAt, ieteMemberId, reason } = {}) {
+  const to = String(rec?.customer?.email || '').trim();
+  if (!brevoConfigured() || !to) return false;
+
+  const fmtDate = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+      ? '—'
+      : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  if (decision === 'accepted') {
+    return sendSafe({
+      to,
+      subject: `🎉 Your CBIT IETE-ISF Membership is Active (${ieteMemberId || rec.id})`,
+      textContent: `Hi ${rec.customer?.name || 'Student'},\n\nGreat news! Your IETE-ISF membership has been accepted by the IETE Head Office and is now active.\n\nApplication ID: ${rec.id}${ieteMemberId ? `\nIETE HQ Member ID: ${ieteMemberId}` : ''}\nPlan: ${rec.planName || 'IETE-ISF Membership'}\nActivated On: ${fmtDate(acceptedAt)}\nValid Until: ${fmtDate(expiresAt)}\n\nSign in at your Student & Member Portal (/login) to view your digital pass and Membership Certificate.`,
+      htmlContent: emailShell(
+        'Your Membership is Now Active',
+        `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>, great news! Your IETE-ISF membership has been accepted by the IETE Head Office and is now active.</p>${detailRows([
+          ['Application ID', rec.id],
+          ['IETE HQ Member ID', ieteMemberId],
+          ['Plan', rec.planName || 'IETE-ISF Membership'],
+          ['Activated On', fmtDate(acceptedAt)],
+          ['Valid Until', fmtDate(expiresAt)],
+        ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <strong>Student &amp; Member Portal (/login)</strong> to download your digital pass and official Membership Certificate.</p>`
+      ),
+    });
+  }
+
+  return sendSafe({
+    to,
+    subject: `Update on your CBIT IETE-ISF Membership Application (${rec.id})`,
+    textContent: `Hi ${rec.customer?.name || 'Student'},\n\nYour IETE-ISF membership application (${rec.id}) was not accepted by the IETE Head Office.${reason ? `\nReason: ${reason}` : ''}\n\nPlease visit the CBIT IETE desk at the ECE Block if you have questions or need to resubmit.`,
+    htmlContent: emailShell(
+      'Membership Application Update',
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>, your IETE-ISF membership application (<strong>${escapeHtml(rec.id)}</strong>) was marked as rejected following Head Office review.</p>${reason ? detailRows([['Reason', reason]]) : ''}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Please visit the CBIT IETE desk at the ECE Block or reply to this email for help.</p>`
+    ),
+  });
+}

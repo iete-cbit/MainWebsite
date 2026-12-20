@@ -1184,7 +1184,13 @@ export default function MemberPortalPage() {
                   <div className="mp-pass-dept">Dept. of ECE · Hyderabad</div>
                 </div>
               </div>
-              <StatusPill status={m.validityStatus} />
+              {m.hqStatus === 'accepted' ? (
+                <StatusPill status={m.validityStatus} />
+              ) : m.hqStatus === 'rejected' ? (
+                <span className="mp-status-pill mp-status-expired">HQ Rejected</span>
+              ) : (
+                <span className="mp-status-pill mp-status-expiring">Awaiting IETE HQ</span>
+              )}
             </div>
 
             <div className="mp-pass-mid">
@@ -1194,67 +1200,114 @@ export default function MemberPortalPage() {
 
             <div className="mp-pass-bottom">
               <div>
-                <div className="mp-pass-field-label">ISF Member ID</div>
-                <div className="mp-pass-field-val">{m.id}</div>
+                <div className="mp-pass-field-label">{m.ieteMemberId ? 'IETE HQ ID' : 'ISF ID'}</div>
+                <div className="mp-pass-field-val">{m.ieteMemberId || m.id}</div>
               </div>
               <div>
                 <div className="mp-pass-field-label">Roll No.</div>
                 <div className="mp-pass-field-val">{p.rollNo || '—'}</div>
               </div>
               <div>
-                <div className="mp-pass-field-label">Taken On</div>
-                <div className="mp-pass-field-val">{formatDate(m.takenAt)}</div>
+                <div className="mp-pass-field-label">
+                  {m.hqStatus === 'accepted' ? 'Activated On' : 'Applied On'}
+                </div>
+                <div className="mp-pass-field-val">
+                  {formatDate(m.hqStatus === 'accepted' ? m.acceptedAt || m.takenAt : m.appliedAt || m.takenAt)}
+                </div>
               </div>
               <div>
-                <div className="mp-pass-field-label">Valid Until</div>
-                <div className="mp-pass-field-val">{formatDate(m.expiresAt)}</div>
+                <div className="mp-pass-field-label">
+                  {m.hqStatus === 'accepted' ? 'Valid Until' : 'HQ Status'}
+                </div>
+                <div className="mp-pass-field-val">
+                  {m.hqStatus === 'accepted'
+                    ? formatDate(m.expiresAt)
+                    : m.hqStatus === 'rejected'
+                    ? 'Rejected'
+                    : 'Pending (~1 mo)'}
+                </div>
               </div>
             </div>
           </div>
 
           <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div>
-              <h2 className="mp-card-title">
-                <Calendar size={18} color="#0304d2" /> Membership Validity
-              </h2>
-              <div className="mp-validity-number">
-                {m.isExpired ? 'Expired' : `${m.daysRemaining} days`}
-              </div>
-              <div className="mp-validity-label">
-                {m.isExpired
-                  ? `Your plan ended on ${formatDate(m.expiresAt)}.`
-                  : `remaining on your ${m.durationLabel} plan`}
-              </div>
-
-              <div className="mp-progress-track">
-                <div
-                  className={`mp-progress-fill${
-                    m.isExpired ? ' is-expired' : m.expiringSoon ? ' is-expiring' : ''
-                  }`}
-                  style={{ width: `${m.isExpired ? 100 : Math.max(4, m.elapsedPct)}%` }}
-                />
-              </div>
-
-              <div className="mp-date-pair">
+            {m.hqStatus === 'accepted' ? (
+              <>
                 <div>
-                  <div className="mp-date-label">Joined / Taken</div>
-                  <div className="mp-date-val">{formatDate(m.takenAt)}</div>
+                  <h2 className="mp-card-title">
+                    <Calendar size={18} color="#0304d2" /> Membership Validity
+                  </h2>
+                  <div className="mp-validity-number">
+                    {m.isExpired ? 'Expired' : `${m.daysRemaining} days`}
+                  </div>
+                  <div className="mp-validity-label">
+                    {m.isExpired
+                      ? `Your plan ended on ${formatDate(m.expiresAt)}.`
+                      : `remaining on your ${m.durationLabel} plan`}
+                  </div>
+
+                  <div className="mp-progress-track">
+                    <div
+                      className={`mp-progress-fill${
+                        m.isExpired ? ' is-expired' : m.expiringSoon ? ' is-expiring' : ''
+                      }`}
+                      style={{ width: `${m.isExpired ? 100 : Math.max(4, m.elapsedPct)}%` }}
+                    />
+                  </div>
+
+                  <div className="mp-date-pair">
+                    <div>
+                      <div className="mp-date-label">Activated On</div>
+                      <div className="mp-date-val">{formatDate(m.acceptedAt || m.takenAt)}</div>
+                    </div>
+                    <div>
+                      <div className="mp-date-label">Expires On</div>
+                      <div className="mp-date-val">{formatDate(m.expiresAt)}</div>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <div className="mp-date-label">Expires On</div>
-                  <div className="mp-date-val">{formatDate(m.expiresAt)}</div>
+
+                {(m.isExpired || m.expiringSoon) && (
+                  <Link
+                    to="/membership"
+                    className="mp-btn mp-btn-primary mp-no-print"
+                    style={{ marginTop: '1.25rem' }}
+                  >
+                    <RefreshCw size={15} /> Renew Membership <ArrowRight size={15} />
+                  </Link>
+                )}
+              </>
+            ) : m.hqStatus === 'rejected' ? (
+              <div>
+                <h2 className="mp-card-title">
+                  <Calendar size={18} color="#dc2626" /> Application Not Approved
+                </h2>
+                <div className="mp-alert mp-alert-error" style={{ marginTop: '0.5rem' }}>
+                  Your membership application ({m.id}) was marked as rejected after IETE Head Office
+                  review.
+                  {m.rejectionReason ? ` Reason: ${m.rejectionReason}` : ''}
+                </div>
+                <p className="mp-validity-label" style={{ marginTop: '0.85rem' }}>
+                  Please visit the CBIT IETE desk at the ECE Block if you have any questions or
+                  need to resubmit your form.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <h2 className="mp-card-title">
+                  <Clock size={18} color="#d97706" /> Awaiting IETE Head Office
+                </h2>
+                <div className="mp-validity-number" style={{ fontSize: '1.55rem', color: '#b45309' }}>
+                  Applied · Pending Approval
+                </div>
+                <div className="mp-validity-label" style={{ marginTop: '0.5rem', lineHeight: 1.55 }}>
+                  Your payment is verified and your application was recorded on{' '}
+                  <strong>{formatDate(m.appliedAt || m.takenAt)}</strong>. IETE Head Office usually
+                  takes about <strong>1 month</strong> to send back the official hard-copy approval.
+                  Once accepted by the coordinators, your Active Member pass, validity countdown, and
+                  Membership Certificate will unlock here automatically.
                 </div>
               </div>
-            </div>
-
-            {(m.isExpired || m.expiringSoon) && (
-              <Link
-                to="/membership"
-                className="mp-btn mp-btn-primary mp-no-print"
-                style={{ marginTop: '1.25rem' }}
-              >
-                <RefreshCw size={15} /> Renew Membership <ArrowRight size={15} />
-              </Link>
             )}
           </div>
         </div>

@@ -14,6 +14,7 @@ import { incrWithTtl, isVerifiedMember } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
+import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
 import { priceMerch, priceMembership, priceFest, PricingError } from '../src/utils/pricing.js';
 
 function requireFields(obj, fields) {
@@ -52,27 +53,85 @@ async function buildMerch(body, content) {
 
 async function buildMembership(body, content) {
   const c = body.customer || {};
+  const sscName = clean(c.sscName || c.name, 100);
+  const email = clean(c.email, 120).toLowerCase();
+  const officialEmail = clean(c.officialEmail, 120).toLowerCase();
+  const rollNo = clean(c.rollNo, 30).toUpperCase();
+  const fatherName = clean(c.fatherName, 100);
+  const dob = clean(c.dob, 20);
+  const address = clean(c.address, 400);
+  const phone = clean(c.phone, 20);
+  const year = clean(c.year, 20);
+  const branch = clean(c.branch, 30);
+  const section = clean(c.section, 20).toUpperCase();
+  const aadharName = clean(c.aadharName, 100);
+  const aadharDigits = String(c.aadharNumber || '').replace(/\D/g, '');
+  const wing = clean(c.wing, 80);
+  const tshirtSize = clean(c.tshirtSize, 10);
+
   const customer = {
-    name: clean(c.name, 80),
-    rollNo: clean(c.rollNo, 30),
-    branch: clean(c.branch, 30),
-    year: clean(c.year, 20),
-    email: clean(c.email, 120),
-    phone: clean(c.phone, 20),
-    wing: clean(c.wing, 80),
-    tshirtSize: clean(c.tshirtSize, 10),
+    name: sscName,
+    sscName,
+    email,
+    officialEmail,
+    rollNo,
+    fatherName,
+    dob,
+    address,
+    phone,
+    year,
+    branch,
+    section,
+    aadharName,
+    aadharNumber: formatAadhar(aadharDigits),
+    aadharMasked: maskAadhar(aadharDigits),
+    wing,
+    tshirtSize,
   };
+
   requireFields(customer, [
-    ['name', 'your full name'],
+    ['email', 'your personal email'],
+    ['sscName', 'your name as per SSC'],
+    ['officialEmail', 'your official college email'],
     ['rollNo', 'your Roll No'],
-    ['email', 'your email'],
-    ['phone', 'your phone number'],
+    ['fatherName', "your father's name as per SSC"],
+    ['dob', 'your Date of Birth'],
+    ['address', 'your residential address'],
+    ['phone', 'your contact number'],
+    ['year', 'your year of study'],
+    ['branch', 'your branch'],
+    ['section', 'your section'],
+    ['aadharName', 'your name as per Aadhaar card'],
   ]);
+
+  if (!isEmail(email)) throw httpError(400, 'Please enter a valid personal email address.');
+  if (!isEmail(officialEmail)) throw httpError(400, 'Please enter a valid official email address.');
+  if (aadharDigits.length !== 12) {
+    throw httpError(400, 'Please enter a valid 12-digit Aadhaar number.');
+  }
+
+  const tokens = body.kycTokens || {};
+  const passport = verifyKycToken(tokens.passport, 'passport');
+  const aadhaarFront = verifyKycToken(tokens.aadhaarFront, 'aadhaarFront');
+  const aadhaarBack = verifyKycToken(tokens.aadhaarBack, 'aadhaarBack');
+  if (!passport || !aadhaarFront || !aadhaarBack) {
+    throw httpError(
+      400,
+      'Please upload your passport photo, Aadhaar front photo, and Aadhaar back photo before checkout.'
+    );
+  }
+
   const { plan, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
   return {
     id: makeId('CBIT-ISF'),
     kind: 'membership',
+    hqStatus: 'applied',
     customer,
+    kyc: {
+      passport,
+      aadhaarFront,
+      aadhaarBack,
+    },
     planId: plan.id,
     planName: plan.name,
     amount: total,

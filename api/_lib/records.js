@@ -6,6 +6,8 @@ import { sendRecordConfirmationEmails } from './brevo.js';
 export const KINDS = {
   merch: 'records:merch',
   membership: 'records:membership',
+  activeMember: 'records:active_member',
+  active_member: 'records:active_member',
   fest: 'records:fest',
   student: 'records:student',
   message: 'records:message',
@@ -36,6 +38,10 @@ export async function markPaid(rec, { paymentId, mode }) {
   rec.paymentMode = mode;
   rec.paidAt = new Date().toISOString();
   if (rec.kind === 'merch') rec.fulfilment = 'to_collect';
+  if (rec.kind === 'membership') {
+    if (!rec.hqStatus) rec.hqStatus = 'applied';
+    if (!rec.appliedAt) rec.appliedAt = rec.paidAt;
+  }
   const saved = await saveRecord(rec);
   await sendRecordConfirmationEmails(saved);
   return saved;

@@ -25,27 +25,42 @@ import {
   safeExternalUrl,
 } from './_lib/memberAuth.js';
 
-function sanitizeMembership(rec, planObj) {
+function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
   const validity = computeMembershipValidity(rec, planObj);
+  const hqStatus = fromActiveDataset ? 'accepted' : rec.hqStatus || 'applied';
   return {
     id: rec.id,
+    ieteMemberId: String(rec.ieteMemberId || '').trim(),
     planId: rec.planId || '',
     planName: rec.planName || planObj?.name || 'IETE-ISF Membership',
     amount: rec.amount || 0,
     paymentId: rec.paymentId || '',
     paymentMode: rec.paymentMode || 'live',
     status: rec.status,
+    hqStatus,
+    appliedAt: rec.appliedAt || rec.paidAt || rec.createdAt || '',
+    acceptedAt: rec.acceptedAt || rec.activatedAt || '',
+    rejectedAt: rec.rejectedAt || '',
+    rejectionReason: String(rec.rejectionReason || '').trim(),
     cardIssued: Boolean(rec.cardIssued),
     certificateIssued: Boolean(rec.certificateIssued),
     certificateTitle: String(rec.certificateTitle || '').trim(),
     certificateUrl: safeExternalUrl(rec.certificateUrl || ''),
     customer: {
-      name: rec.customer?.name || '',
+      name: rec.customer?.sscName || rec.customer?.name || '',
+      sscName: rec.customer?.sscName || rec.customer?.name || '',
+      officialEmail: rec.customer?.officialEmail || '',
       rollNo: rec.customer?.rollNo || '',
+      fatherName: rec.customer?.fatherName || '',
+      dob: rec.customer?.dob || '',
+      address: rec.customer?.address || '',
       branch: rec.customer?.branch || '',
+      section: rec.customer?.section || '',
       year: rec.customer?.year || '',
       email: rec.customer?.email || '',
       phone: rec.customer?.phone || '',
+      aadharName: rec.customer?.aadharName || '',
+      aadharMasked: rec.customer?.aadharMasked || '',
       wing: rec.customer?.wing || '',
       tshirtSize: rec.customer?.tshirtSize || '',
     },
@@ -127,9 +142,10 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, studentAccount, allMembers, allFest, allMerch] = await Promise.all([
+    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch] = await Promise.all([
       getPublished(),
       getStudentByEmail(session.email),
+      hgetall(KINDS.activeMember),
       hgetall(KINDS.membership),
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
@@ -150,11 +166,23 @@ export default route(async (req, res) => {
       .filter((m) => matchesPerson(m, seedEmails, seedRollNorms))
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
-    const myMemberships = myAllMembers.filter((m) => isPaidStatus(m.status));
+    const myActiveFromDataset = allActiveMembers
+      .filter((m) => isPaidStatus(m.status) && matchesPerson(m, seedEmails, seedRollNorms))
+      .sort((a, b) => String(b.acceptedAt || b.createdAt || '').localeCompare(String(a.acceptedAt || a.createdAt || '')));
 
+    const activeIds = new Set(myActiveFromDataset.map((m) => m.applicationId || m.id));
     const planMap = new Map((content.membershipPlans || []).map((p) => [p.id, p]));
-    const memberships = myMemberships.map((m) => sanitizeMembership(m, planMap.get(m.planId)));
-    const primary = memberships[0] || null;
+
+    const myMemberships = [
+      ...myActiveFromDataset.map((m) => sanitizeMembership(m, planMap.get(m.planId), true)),
+      ...myAllMembers
+        .filter((m) => isPaidStatus(m.status) && !activeIds.has(m.id))
+        .map((m) => sanitizeMembership(m, planMap.get(m.planId), m.hqStatus === 'accepted')),
+    ];
+
+    const memberships = myMemberships;
+    const primary = memberships.find((m) => m.hqStatus === 'accepted') || memberships[0] || null;
+    const hasActiveMembership = memberships.some((m) => m.hqStatus === 'accepted');
 
     const rollNormSet = new Set(
       [
@@ -255,25 +283,27 @@ export default route(async (req, res) => {
       name: baseProfile.name || studentAccount?.name || '',
     };
 
-    // Build unified Certificates list (Membership + Checked-in / Issued Event Certificates)
+    // Build unified Certificates list (Accepted/Active Membership + Checked-in / Issued Event Certificates)
     const certificates = [
-      ...memberships.map((m) => ({
-        id: `CERT-${m.id}`,
-        recordId: m.id,
-        type: 'membership',
-        badge: 'Membership Certificate',
-        title: m.certificateTitle || 'Certificate of Membership',
-        subtitle: m.planName,
-        recipientName: m.customer.name || profile.name || 'Student Member',
-        rollNo: m.customer.rollNo || profile.rollNo || '',
-        issuedAt: m.takenAt,
-        expiresAt: m.expiresAt,
-        eventDate: '',
-        teamName: '',
-        track: '',
-        wing: m.customer.wing || '',
-        fileUrl: m.certificateUrl || '',
-      })),
+      ...memberships
+        .filter((m) => m.hqStatus === 'accepted' || m.certificateIssued || m.certificateUrl)
+        .map((m) => ({
+          id: `CERT-${m.ieteMemberId || m.id}`,
+          recordId: m.id,
+          type: 'membership',
+          badge: 'Membership Certificate',
+          title: m.certificateTitle || 'Certificate of Membership',
+          subtitle: m.planName,
+          recipientName: m.customer.name || profile.name || 'Student Member',
+          rollNo: m.customer.rollNo || profile.rollNo || '',
+          issuedAt: m.acceptedAt || m.takenAt,
+          expiresAt: m.expiresAt,
+          eventDate: '',
+          teamName: '',
+          track: '',
+          wing: m.customer.wing || '',
+          fileUrl: m.certificateUrl || '',
+        })),
       ...festRegistrations
         .filter((f) => f.certificateIssued)
         .map((f) => ({
@@ -367,6 +397,7 @@ export default route(async (req, res) => {
     return sendJson(res, 200, {
       authed: true,
       isMember: memberships.length > 0,
+      hasActiveMembership,
       hasAccount: Boolean(studentAccount),
       studentAccount: {
         email: session.email,

@@ -391,21 +391,26 @@ export async function isVerifiedMember(identifier) {
   const wanted = String(identifier || '').trim().toUpperCase();
   if (!wanted || !/^[A-Z0-9_\-./ ]{1,40}$/.test(wanted)) return false;
 
+  const isMatch = (m) =>
+    (m?.status === 'paid' || m?.status === 'confirmed') &&
+    m?.hqStatus !== 'rejected' &&
+    (String(m.id || '').toUpperCase() === wanted ||
+      String(m.ieteMemberId || '').toUpperCase() === wanted ||
+      String(m.customer?.rollNo || '').trim().toUpperCase() === wanted);
+
   if (storageMode() === 'postgres') {
     const q = encodeURIComponent(wanted);
     const rows = await supaFetch(
-      `/rest/v1/iete_records?kind=eq.membership&status=in.(paid,confirmed)&or=(id.eq.${q},roll_no_norm.eq.${q})&select=id&limit=1`
+      `/rest/v1/iete_records?kind=in.(active_member,membership)&status=in.(paid,confirmed)&or=(id.eq.${q},roll_no_norm.eq.${q})&select=data&limit=5`
     );
-    return Boolean(rows?.length);
+    return (rows || []).some((r) => isMatch(r.data));
   }
 
-  const members = await hgetall('records:membership');
-  return members.some(
-    (m) =>
-      (m.status === 'paid' || m.status === 'confirmed') &&
-      (String(m.id || '').toUpperCase() === wanted ||
-        String(m.customer?.rollNo || '').trim().toUpperCase() === wanted)
-  );
+  const [active, apps] = await Promise.all([
+    hgetall('records:active_member'),
+    hgetall('records:membership'),
+  ]);
+  return active.some(isMatch) || apps.some(isMatch);
 }
 
 /* ---------------- Object Storage Upload (Supabase CDN) ---------------- */

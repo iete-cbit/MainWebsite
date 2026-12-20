@@ -239,19 +239,21 @@ export async function findAccountsByIdentifier(identifier) {
   const upper = raw.toUpperCase();
   const rollNorm = normalizeRollNo(raw);
 
-  const [allMembers, allFest, allMerch] = await Promise.all([
+  const [allActive, allMembers, allFest, allMerch] = await Promise.all([
+    hgetall(KINDS.activeMember),
     hgetall(KINDS.membership),
     hgetall(KINDS.fest),
     hgetall(KINDS.merch),
   ]);
 
   const memberships = sortNewest(
-    allMembers.filter(
+    [...allActive, ...allMembers].filter(
       (m) =>
         isActiveRecord(m) &&
         (String(m.customer?.email || '').trim().toLowerCase() === lower ||
           (rollNorm && normalizeRollNo(m.customer?.rollNo) === rollNorm) ||
-          String(m.id || '').trim().toUpperCase() === upper)
+          String(m.id || '').trim().toUpperCase() === upper ||
+          (m.ieteMemberId && String(m.ieteMemberId).trim().toUpperCase() === upper))
     )
   );
 
@@ -292,7 +294,7 @@ export async function findAccountsByIdentifier(identifier) {
 
 /** Calculates start date, expiry date, duration label, and days left for a membership record. */
 export function computeMembershipValidity(rec, planObj) {
-  const takenIso = rec.paidAt || rec.createdAt || new Date().toISOString();
+  const takenIso = rec.acceptedAt || rec.activatedAt || rec.paidAt || rec.createdAt || new Date().toISOString();
   const takenDate = new Date(takenIso);
   const validStart = Number.isNaN(takenDate.getTime()) ? new Date() : takenDate;
 
