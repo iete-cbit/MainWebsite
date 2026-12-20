@@ -17,7 +17,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const supabaseUrl = () => (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const supabaseUrl = () => {
+  const raw = String(process.env.SUPABASE_URL || '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw.replace(/\/+$/, '');
+  }
+};
 const supabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseBucket = () => process.env.SUPABASE_STORAGE_BUCKET || 'iete-media';
 
