@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Plus, Minus, Trash2, CheckCircle2, CreditCard, Tag, Loader2 } from 'lucide-react';
 import { startCheckout } from '../utils/razorpay';
 import { promoRate } from '../utils/pricing';
+import { useStudentProfile } from '../utils/useStudentProfile';
 
 export default function CartDrawer({
   open,
@@ -14,11 +15,20 @@ export default function CartDrawer({
 }) {
   const [promo, setPromo] = useState('');
   const [promoApplied, setPromoApplied] = useState(false);
+  const student = useStudentProfile();
   const [rollNo, setRollNo] = useState('');
   const [email, setEmail] = useState('');
   const [orderReceipt, setOrderReceipt] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!student?.authed) return;
+    const p = student.profile || {};
+    const acct = student.studentAccount || {};
+    setRollNo((prev) => prev || acct.rollNo || p.rollNo || '');
+    setEmail((prev) => prev || acct.email || p.email || '');
+  }, [student]);
 
   useEffect(() => {
     const onKey = (e) => {

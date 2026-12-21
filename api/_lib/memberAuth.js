@@ -337,7 +337,7 @@ export function computeMembershipValidity(rec, planObj) {
   };
 }
 
-export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, name: rawName = '' }) {
+export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, name: rawName = '', isCbitStudent = false }) {
   const ip = clientIp(req);
   const ipCount = await incrWithTtl(`member-otp-ip:${ip}`, 10 * 60);
   if (ipCount > 30) throw httpError(429, 'Too many requests right now. Please wait a few minutes.');
@@ -371,6 +371,7 @@ export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, 
       rollNo,
       rollNoNorm,
       name,
+      isCbitStudent: Boolean(isCbitStudent),
       salt,
       codeHash,
       expiresAt,
@@ -435,6 +436,7 @@ export async function verifySignupOtp(req, { email: rawEmail, code }) {
     rollNo: rec.rollNo,
     rollNoNorm: rec.rollNoNorm,
     name: rec.name || '',
+    isCbitStudent: Boolean(rec.isCbitStudent),
     status: 'confirmed',
     createdAt: now,
     updatedAt: now,
@@ -469,6 +471,7 @@ export async function updateStudentRollNo(session, newRollRaw) {
     rollNo,
     rollNoNorm,
     name: existing?.name || '',
+    isCbitStudent: Boolean(existing?.isCbitStudent),
     status: 'confirmed',
     createdAt: existing?.createdAt || now,
     updatedAt: now,
@@ -485,6 +488,75 @@ export async function updateStudentRollNo(session, newRollRaw) {
   }
 
   return { email, rollNo, rollNoNorm };
+}
+
+export async function updateStudentCbitStatus(session, isCbitStudent) {
+  const email = normalizeEmail(session?.email);
+  if (!email) throw httpError(401, 'Please sign in first.');
+
+  const existing = await getStudentByEmail(email);
+  const now = new Date().toISOString();
+  const nextFlag = Boolean(isCbitStudent);
+  const rollNo = existing?.rollNo || formatRollNo(session.rollNo || '');
+  const rollNoNorm = normalizeRollNo(existing?.rollNoNorm || rollNo);
+
+  const nextRec = {
+    id: email,
+    kind: 'student',
+    email,
+    rollNo,
+    rollNoNorm,
+    name: existing?.name || '',
+    isCbitStudent: nextFlag,
+    status: 'confirmed',
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+
+  await hset(KINDS.student, email, nextRec);
+  return { email, rollNo, isCbitStudent: nextFlag };
+}
+
+export async function updateStudentProfile(session, fields = {}) {
+  const email = normalizeEmail(session?.email);
+  if (!email) throw httpError(401, 'Please sign in first.');
+
+  const existing = await getStudentByEmail(email);
+  const now = new Date().toISOString();
+  const rollNo = existing?.rollNo || formatRollNo(session.rollNo || '');
+  const rollNoNorm = normalizeRollNo(existing?.rollNoNorm || rollNo);
+  const cleanStr = (v, max = 120) => String(v ?? '').trim().slice(0, max);
+
+  const officialEmail = cleanStr(fields.officialEmail, 120).toLowerCase();
+  if (officialEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(officialEmail)) {
+    throw httpError(400, 'Please enter a valid official email address.');
+  }
+
+  const nextRec = {
+    ...(existing || {}),
+    id: email,
+    kind: 'student',
+    email,
+    rollNo,
+    rollNoNorm,
+    isCbitStudent: Boolean(existing?.isCbitStudent),
+    status: 'confirmed',
+    name: cleanStr(fields.name, 100),
+    phone: cleanStr(fields.phone, 20),
+    college: cleanStr(fields.college, 140),
+    officialEmail,
+    branch: cleanStr(fields.branch, 40),
+    year: cleanStr(fields.year, 24),
+    section: cleanStr(fields.section, 20).toUpperCase(),
+    fatherName: cleanStr(fields.fatherName, 100),
+    dob: cleanStr(fields.dob, 20),
+    address: cleanStr(fields.address, 400),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+
+  await hset(KINDS.student, email, nextRec);
+  return nextRec;
 }
 
 export async function requestMemberOtp(req, identifier) {

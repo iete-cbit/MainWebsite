@@ -25,6 +25,7 @@ import {
   FileDown,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -591,6 +592,7 @@ function MemberLoginCard({ onLoggedIn }) {
   const [signupEmail, setSignupEmail] = useState('');
   const [signupRollNo, setSignupRollNo] = useState('');
   const [signupName, setSignupName] = useState('');
+  const [isCbitStudent, setIsCbitStudent] = useState(false);
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [notice, setNotice] = useState('');
@@ -624,6 +626,7 @@ function MemberLoginCard({ onLoggedIn }) {
             email: signupEmail.trim(),
             rollNo: signupRollNo.trim(),
             name: signupName.trim(),
+            isCbitStudent,
           },
         });
       } else {
@@ -669,9 +672,14 @@ function MemberLoginCard({ onLoggedIn }) {
       } else {
         await api('/api/member?action=verify-otp', {
           method: 'POST',
-          body: { identifier: identifier.trim(), code: code.trim() },
+          body: {
+            identifier: identifier.trim(),
+            code: code.trim(),
+          },
         });
       }
+      window.dispatchEvent(new Event('iete-auth-change'));
+      notifyStudentAuthChange();
       onLoggedIn();
     } catch (err) {
       setError(err.message);
@@ -738,7 +746,7 @@ function MemberLoginCard({ onLoggedIn }) {
                   id="member-identifier"
                   type="text"
                   required
-                  placeholder="e.g. you@gmail.com or 160124735042"
+                  placeholder="e.g. you@gmail.com or your roll number"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="mp-input"
@@ -788,13 +796,13 @@ function MemberLoginCard({ onLoggedIn }) {
 
               <div>
                 <label htmlFor="signup-roll" className="mp-label">
-                  CBIT Roll Number * (must be unique)
+                  Roll Number * (must be unique)
                 </label>
                 <input
                   id="signup-roll"
                   type="text"
                   required
-                  placeholder="e.g. 160124735042"
+                  placeholder="e.g. your college roll number"
                   value={signupRollNo}
                   onChange={(e) => setSignupRollNo(e.target.value.toUpperCase())}
                   className="mp-input"
@@ -814,6 +822,15 @@ function MemberLoginCard({ onLoggedIn }) {
                   className="mp-input"
                 />
               </div>
+
+              <label className="mp-cbit-check">
+                <input
+                  type="checkbox"
+                  checked={isCbitStudent}
+                  onChange={(e) => setIsCbitStudent(e.target.checked)}
+                />
+                <span>I belong to CBIT</span>
+              </label>
 
               <button type="submit" disabled={busy} className="mp-btn mp-btn-primary">
                 {busy && <Loader2 size={16} className="animate-spin" />}
@@ -894,10 +911,13 @@ function MemberLoginCard({ onLoggedIn }) {
 
 /* ------------------------------------------------------------------ Account & Roll Number Card */
 
-function AccountRollCard({ account, onUpdated }) {
+/* ------------------------------------------------------------------ Inline Roll Number & CBIT Account Controls */
+
+function AccountDetailsFields({ account, onUpdated }) {
   const [editing, setEditing] = useState(false);
   const [rollInput, setRollInput] = useState(account.rollNo || '');
   const [busy, setBusy] = useState(false);
+  const [cbitBusy, setCbitBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -919,6 +939,7 @@ function AccountRollCard({ account, onUpdated }) {
         method: 'POST',
         body: { rollNo: rollInput.trim() },
       });
+      notifyStudentAuthChange();
       setSuccess(`Roll number updated to ${res.rollNo}.`);
       setEditing(false);
       await onUpdated();
@@ -929,62 +950,247 @@ function AccountRollCard({ account, onUpdated }) {
     }
   };
 
+  const handleToggleCbit = async (checked) => {
+    setError('');
+    setSuccess('');
+    setCbitBusy(true);
+    try {
+      await api('/api/member?action=update-cbit', {
+        method: 'POST',
+        body: { isCbitStudent: checked },
+      });
+      notifyStudentAuthChange();
+      setSuccess(checked ? 'Saved as CBIT student.' : 'Updated college status.');
+      await onUpdated();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCbitBusy(false);
+    }
+  };
+
   return (
-    <div className="mp-account-bar mp-no-print">
-      <div className="mp-account-info">
-        <div className="mp-account-field">
-          <span className="mp-detail-label">Verified Email</span>
-          <span className="mp-account-val">{account.email || '—'}</span>
-        </div>
-        <div className="mp-account-field">
-          <span className="mp-detail-label">Linked Roll Number</span>
-          <span className="mp-account-val mp-detail-mono">{account.rollNo || 'Not set'}</span>
-        </div>
+    <>
+      <div className="mp-detail-item">
+        <div className="mp-detail-label">Verified Email</div>
+        <div className="mp-detail-value">{account.email || '—'}</div>
       </div>
 
-      {!editing ? (
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(true);
-            setError('');
-            setSuccess('');
-            setRollInput(account.rollNo || '');
-          }}
-          className="mp-btn mp-btn-outline mp-btn-sm"
-        >
-          Change Roll Number
-        </button>
-      ) : (
-        <form onSubmit={handleSave} className="mp-roll-form">
+      <div className="mp-detail-item">
+        <div className="mp-detail-label">Linked Roll Number</div>
+        {!editing ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', marginTop: '0.1rem' }}>
+            <span className="mp-detail-value mp-detail-mono">{account.rollNo || 'Not set'}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(true);
+                setError('');
+                setSuccess('');
+                setRollInput(account.rollNo || '');
+              }}
+              className="mp-btn mp-btn-outline mp-btn-sm mp-no-print"
+              style={{ padding: '0.28rem 0.65rem', fontSize: '0.72rem' }}
+            >
+              Change Roll Number
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSave} className="mp-roll-form mp-no-print" style={{ marginTop: '0.25rem' }}>
+            <input
+              type="text"
+              required
+              placeholder="New Roll No."
+              value={rollInput}
+              onChange={(e) => setRollInput(e.target.value.toUpperCase())}
+              className="mp-input mp-roll-input"
+            />
+            <button type="submit" disabled={busy} className="mp-btn mp-btn-primary mp-btn-sm">
+              {busy ? 'Checking...' : 'Save'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEditing(false);
+                setError('');
+                setRollInput(account.rollNo || '');
+              }}
+              className="mp-btn mp-btn-outline mp-btn-sm"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+        {error && <div className="mp-alert mp-alert-error" style={{ marginTop: '0.45rem' }}>{error}</div>}
+        {success && <div className="mp-alert mp-alert-ok" style={{ marginTop: '0.45rem' }}>{success}</div>}
+      </div>
+
+      <div className="mp-detail-item mp-no-print">
+        <div className="mp-detail-label">College</div>
+        <label className="mp-cbit-check" style={{ marginTop: '0.2rem' }}>
           <input
-            type="text"
-            required
-            placeholder="New Roll No."
-            value={rollInput}
-            onChange={(e) => setRollInput(e.target.value.toUpperCase())}
-            className="mp-input mp-roll-input"
+            type="checkbox"
+            checked={Boolean(account.isCbitStudent)}
+            disabled={cbitBusy}
+            onChange={(e) => handleToggleCbit(e.target.checked)}
           />
-          <button type="submit" disabled={busy} className="mp-btn mp-btn-primary mp-btn-sm">
-            {busy ? 'Checking...' : 'Save'}
-          </button>
+          <span>I belong to CBIT</span>
+        </label>
+      </div>
+    </>
+  );
+}
+
+function SavedProfileEditor({ profile, onUpdated }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({
+    name: profile.name || '',
+    phone: profile.phone || '',
+    college: profile.college || '',
+    officialEmail: profile.officialEmail || '',
+    branch: profile.branch || '',
+    year: profile.year || '',
+    section: profile.section || '',
+    fatherName: profile.fatherName || '',
+    dob: profile.dob || '',
+    address: profile.address || '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    setForm({
+      name: profile.name || '',
+      phone: profile.phone || '',
+      college: profile.college || '',
+      officialEmail: profile.officialEmail || '',
+      branch: profile.branch || '',
+      year: profile.year || '',
+      section: profile.section || '',
+      fatherName: profile.fatherName || '',
+      dob: profile.dob || '',
+      address: profile.address || '',
+    });
+  }, [profile]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await api('/api/member?action=update-profile', {
+        method: 'POST',
+        body: form,
+      });
+      notifyStudentAuthChange();
+      setSuccess('Saved! These details will auto-fill on future event, hackathon, and registration forms.');
+      setEditing(false);
+      await onUpdated();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: '1.25rem', paddingTop: '1.1rem', borderTop: '1px solid #e2e8f0' }} className="mp-no-print">
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: editing ? '0.9rem' : '0.35rem' }}>
+        <div>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#05053a' }}>
+            Auto-Fill Registration Details
+          </div>
+          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+            Save once here to auto-fill events, hackathons, fest registrations, merch, and membership forms.
+          </div>
+        </div>
+        {!editing && (
           <button
             type="button"
-            disabled={busy}
             onClick={() => {
-              setEditing(false);
+              setEditing(true);
               setError('');
-              setRollInput(account.rollNo || '');
+              setSuccess('');
             }}
-            className="mp-btn mp-btn-outline mp-btn-sm"
+            className="mp-btn mp-btn-primary mp-btn-sm"
           >
-            Cancel
+            {profile.phone || profile.college || profile.branch ? 'Edit Personal Details' : 'Add Personal Details'}
           </button>
+        )}
+      </div>
+
+      {error && <div className="mp-alert mp-alert-error" style={{ marginBottom: '0.75rem' }}>{error}</div>}
+      {success && <div className="mp-alert mp-alert-ok" style={{ marginBottom: '0.75rem' }}>{success}</div>}
+
+      {editing && (
+        <form onSubmit={handleSave} className="mp-details-grid" style={{ gap: '0.85rem' }}>
+          <div>
+            <label className="mp-label" htmlFor="prof-name">Full Name</label>
+            <input id="prof-name" type="text" placeholder="Your full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-phone">Phone / WhatsApp</label>
+            <input id="prof-phone" type="tel" placeholder="10-digit mobile number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-college">College Name</label>
+            <input id="prof-college" type="text" placeholder="e.g. CBIT, Hyderabad" value={form.college} onChange={(e) => setForm({ ...form, college: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-official-email">Official College Email</label>
+            <input id="prof-official-email" type="email" placeholder="e.g. name@cbit.ac.in" value={form.officialEmail} onChange={(e) => setForm({ ...form, officialEmail: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-year">Year of Study</label>
+            <select id="prof-year" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="mp-input">
+              <option value="">Select year</option>
+              <option value="1st Year">1st Year</option>
+              <option value="2nd Year">2nd Year</option>
+              <option value="3rd Year">3rd Year</option>
+              <option value="4th Year">4th Year</option>
+            </select>
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-branch">Branch / Department</label>
+            <input id="prof-branch" type="text" placeholder="e.g. ECE / CSE / IT" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-section">Section</label>
+            <input id="prof-section" type="text" placeholder="e.g. A / B / 1" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value.toUpperCase() })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-father">Father&apos;s Name (optional)</label>
+            <input id="prof-father" type="text" placeholder="As per SSC" value={form.fatherName} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} className="mp-input" />
+          </div>
+          <div>
+            <label className="mp-label" htmlFor="prof-dob">Date of Birth (optional)</label>
+            <input id="prof-dob" type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} className="mp-input" />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label className="mp-label" htmlFor="prof-address">Residential Address (optional)</label>
+            <textarea id="prof-address" rows={2} placeholder="House No., Street, Area, City, PIN" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="mp-input" />
+          </div>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <button type="submit" disabled={busy} className="mp-btn mp-btn-primary mp-btn-sm">
+              {busy ? 'Saving...' : 'Save Personal Details'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEditing(false);
+                setError('');
+              }}
+              className="mp-btn mp-btn-outline mp-btn-sm"
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       )}
-
-      {error && <div className="mp-alert mp-alert-error mp-account-msg">{error}</div>}
-      {success && <div className="mp-alert mp-alert-ok mp-account-msg">{success}</div>}
     </div>
   );
 }
@@ -1014,6 +1220,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
 
   const handleLogout = async () => {
     await api('/api/member?action=logout', { method: 'POST' }).catch(() => {});
+    notifyStudentAuthChange();
     setData({ authed: false });
   };
 
@@ -1097,12 +1304,6 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
       </section>
 
       <div className="mp-container mp-main">
-        {/* Account & Editable Roll Number Bar */}
-        <AccountRollCard
-          account={data.studentAccount || { email: p.email, rollNo: p.rollNo }}
-          onUpdated={loadMember}
-        />
-
         {/* Clean Section Filter Tabs */}
         <div className="mp-tabs mp-no-print">
           <button
@@ -1323,17 +1524,13 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             <User size={18} color="#0304d2" /> Personal &amp; Membership Details
           </h2>
           <div className="mp-details-grid">
+            <AccountDetailsFields
+              account={data.studentAccount || { email: p.email, rollNo: p.rollNo, isCbitStudent: data.isCbitStudent }}
+              onUpdated={loadMember}
+            />
             <div className="mp-detail-item">
               <div className="mp-detail-label">Full Name</div>
               <div className="mp-detail-value">{p.name || '—'}</div>
-            </div>
-            <div className="mp-detail-item">
-              <div className="mp-detail-label">CBIT Roll Number</div>
-              <div className="mp-detail-value mp-detail-mono">{p.rollNo || '—'}</div>
-            </div>
-            <div className="mp-detail-item">
-              <div className="mp-detail-label">Email Address</div>
-              <div className="mp-detail-value">{p.email || '—'}</div>
             </div>
             <div className="mp-detail-item">
               <div className="mp-detail-label">Phone / WhatsApp</div>
@@ -1347,6 +1544,36 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               <div className="mp-detail-label">Year of Study</div>
               <div className="mp-detail-value">{p.year || '—'}</div>
             </div>
+            {p.section && (
+              <div className="mp-detail-item">
+                <div className="mp-detail-label">Section</div>
+                <div className="mp-detail-value">{p.section}</div>
+              </div>
+            )}
+            {p.college && (
+              <div className="mp-detail-item">
+                <div className="mp-detail-label">College</div>
+                <div className="mp-detail-value">{p.college}</div>
+              </div>
+            )}
+            {p.officialEmail && (
+              <div className="mp-detail-item">
+                <div className="mp-detail-label">Official Email</div>
+                <div className="mp-detail-value">{p.officialEmail}</div>
+              </div>
+            )}
+            {p.fatherName && (
+              <div className="mp-detail-item">
+                <div className="mp-detail-label">Father&apos;s Name</div>
+                <div className="mp-detail-value">{p.fatherName}</div>
+              </div>
+            )}
+            {p.dob && (
+              <div className="mp-detail-item">
+                <div className="mp-detail-label">Date of Birth</div>
+                <div className="mp-detail-value">{formatDate(p.dob)}</div>
+              </div>
+            )}
             <div className="mp-detail-item">
               <div className="mp-detail-label">Primary Project Wing</div>
               <div className="mp-detail-value">{p.wing || 'Not assigned yet'}</div>
@@ -1382,6 +1609,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               </div>
             </div>
           </div>
+          <SavedProfileEditor profile={p} onUpdated={loadMember} />
         </section>
 
         {/* Plan Perks */}
@@ -1660,8 +1888,56 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           another email, sign in with that one or ask the IETE desk at the ECE Block to update it.
         </p>
 
-        {/* Subtle Membership CTA for Normal Event Users */}
-        {!isMember && (
+        {/* Personal & Account Details for Non-Members */}
+        {!isMember && activeTab === 'all' && (
+          <section className="mp-card">
+            <h2 className="mp-card-title">
+              <User size={18} color="#0304d2" /> Personal &amp; Membership Details
+            </h2>
+            <div className="mp-details-grid">
+              <AccountDetailsFields
+                account={data.studentAccount || { email: p.email, rollNo: p.rollNo, isCbitStudent: data.isCbitStudent }}
+                onUpdated={loadMember}
+              />
+              {p.name && (
+                <div className="mp-detail-item">
+                  <div className="mp-detail-label">Full Name</div>
+                  <div className="mp-detail-value">{p.name}</div>
+                </div>
+              )}
+              {p.phone && (
+                <div className="mp-detail-item">
+                  <div className="mp-detail-label">Phone / WhatsApp</div>
+                  <div className="mp-detail-value">{p.phone}</div>
+                </div>
+              )}
+              {p.college && (
+                <div className="mp-detail-item">
+                  <div className="mp-detail-label">College</div>
+                  <div className="mp-detail-value">{p.college}</div>
+                </div>
+              )}
+              {(p.year || p.branch || p.section) && (
+                <div className="mp-detail-item">
+                  <div className="mp-detail-label">Academics</div>
+                  <div className="mp-detail-value">
+                    {[p.year, p.branch, p.section && `Sec ${p.section}`].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+              )}
+              {p.officialEmail && (
+                <div className="mp-detail-item">
+                  <div className="mp-detail-label">Official Email</div>
+                  <div className="mp-detail-value">{p.officialEmail}</div>
+                </div>
+              )}
+            </div>
+            <SavedProfileEditor profile={p} onUpdated={loadMember} />
+          </section>
+        )}
+
+        {/* Subtle Membership CTA — shown only for non-member CBIT students */}
+        {!isMember && data.isCbitStudent && (
           <div className="mp-join-banner mp-no-print">
             <div>
               <h3 className="mp-join-title">Not an IETE-ISF member yet?</h3>

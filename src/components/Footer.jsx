@@ -2,39 +2,45 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin, Mail, Building2, ExternalLink } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
 
 export default function Footer() {
   const { siteData } = useSiteData();
+  const student = useStudentProfile();
   const { projectWings, aboutConfig } = siteData;
+  const showCbitCta = Boolean(student?.authed && student?.isCbitStudent);
+
   return (
     <footer className="bg-iete-950 text-slate-300">
-      {/* Pre-Footer Calm CTA Strip */}
-      <div className="bg-iete-900 text-white border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-2">
-              CBIT · DEPARTMENT OF ECE · IETE STUDENT FORUM
-            </p>
-            <h2 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">
-              Join CBIT IETE &amp; Connect with Our ECE Community
-            </h2>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              to="/membership"
-              className="bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm px-6 py-3.5 rounded-md inline-flex items-center gap-2 transition-colors"
-            >
-              Take ISF Membership <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              to="/chat-with-a-student"
-              className="bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold text-sm px-6 py-3.5 rounded-md transition-colors"
-            >
-              Chat with a Student
-            </Link>
+      {/* Pre-Footer Calm CTA Strip — shown only for logged-in CBIT students */}
+      {showCbitCta && (
+        <div className="bg-white text-iete-950 border-t border-slate-200">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <div className="max-w-2xl">
+              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+                CBIT · DEPARTMENT OF ECE · IETE STUDENT FORUM
+              </p>
+              <h2 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight text-iete-950">
+                Join CBIT IETE &amp; Connect with Our ECE Community
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to="/membership"
+                className="bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm px-6 py-3.5 rounded-md inline-flex items-center gap-2 transition-colors"
+              >
+                Take ISF Membership <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/chat-with-a-student"
+                className="bg-iete-50 hover:bg-slate-100 border border-slate-200 text-iete-950 font-semibold text-sm px-6 py-3.5 rounded-md transition-colors"
+              >
+                Chat with a Student
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Multi-Column Institutional Footer */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">

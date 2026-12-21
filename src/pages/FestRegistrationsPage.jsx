@@ -14,11 +14,13 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { siteData } = useSiteData();
+  const student = useStudentProfile();
   const { festEvents } = siteData;
   const [searchParams] = useSearchParams();
   const initialSlug = searchParams.get('event');
@@ -54,6 +56,32 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   useEffect(() => {
     localStorage.setItem('cbit_iete_fest_tickets', JSON.stringify(tickets));
   }, [tickets]);
+
+  // Auto-fill leader & member details from saved Student Portal profile
+  useEffect(() => {
+    if (!student?.authed) return;
+    const p = student.profile || {};
+    const acct = student.studentAccount || {};
+    const roll = acct.rollNo || p.rollNo || '';
+    const email = acct.email || p.email || '';
+    setLeader((prev) => ({
+      name: prev.name || p.name || '',
+      rollNo: prev.rollNo || roll,
+      email: prev.email || email,
+      phone: prev.phone || p.phone || '',
+    }));
+    if (p.college) {
+      setCollege((prev) => (prev === 'CBIT, Hyderabad' || !prev ? p.college : prev));
+    }
+    if (student.activeMembership?.ieteMemberId || student.activeMembership?.id || roll) {
+      setIsfMemberId(
+        (prev) => prev || student.activeMembership?.ieteMemberId || student.activeMembership?.id || roll
+      );
+    }
+    if (student.isMember === false && !student.isCbitStudent) {
+      setIsIsfMember(false);
+    }
+  }, [student]);
 
   if (!selectedEvent) {
     return (

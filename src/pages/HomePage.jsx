@@ -256,18 +256,18 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 7. Dark Contrast Editorial Band: Chat with a Student / Alumni */}
-      <section className="py-20 sm:py-28 bg-iete-950 text-white">
+      {/* 7. White Editorial Band: Chat with a Student / Alumni */}
+      <section className="py-20 sm:py-28 bg-white text-iete-950 border-t border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="max-w-xl">
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-2">
+              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
                 Core &amp; Alumni Network
               </p>
-              <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-white">
+              <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950">
                 Chat with a CBIT Student or Alumni
               </h2>
-              <p className="text-slate-300 mt-3 text-base">
+              <p className="text-slate-600 mt-3 text-base">
                 Connect directly via LinkedIn or Instagram for career advice, core placements, and
                 wing guidance.
               </p>
@@ -284,7 +284,7 @@ export default function HomePage() {
             {directory.slice(0, 3).map((person) => (
               <div
                 key={person.id}
-                className="rounded-xl bg-white/[0.04] border border-white/10 p-6 flex flex-col justify-between"
+                className="rounded-xl bg-iete-50 border border-slate-200/80 hover:shadow-md transition-all p-6 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center gap-3.5 mb-4">
@@ -294,24 +294,24 @@ export default function HomePage() {
                       {person.initials}
                     </div>
                     <div>
-                      <h3 className="font-display font-bold text-base text-white">{person.name}</h3>
-                      <p className="text-xs text-slate-400">{person.batch}</p>
+                      <h3 className="font-display font-bold text-base text-iete-950">{person.name}</h3>
+                      <p className="text-xs text-slate-500">{person.batch}</p>
                     </div>
                   </div>
-                  <p className="text-sm font-medium text-slate-200 mb-2">{person.title}</p>
-                  <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 mb-5">
+                  <p className="text-sm font-medium text-slate-700 mb-2">{person.title}</p>
+                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 mb-5">
                     {person.bio}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-white/10">
+                <div className="flex items-center justify-between pt-4 border-t border-slate-200">
                   <div className="flex items-center gap-2">
                     <a
                       href={person.linkedin}
                       target="_blank"
                       rel="noreferrer"
                       aria-label="LinkedIn"
-                      className="p-2 rounded-lg bg-white/10 hover:bg-[#0A66C2] text-white transition-colors"
+                      className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#0A66C2] text-slate-700 hover:text-white transition-colors"
                     >
                       <Linkedin className="w-3.5 h-3.5" />
                     </a>
@@ -320,14 +320,14 @@ export default function HomePage() {
                       target="_blank"
                       rel="noreferrer"
                       aria-label="Instagram"
-                      className="p-2 rounded-lg bg-white/10 hover:bg-[#E1306C] text-white transition-colors"
+                      className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#E1306C] text-slate-700 hover:text-white transition-colors"
                     >
                       <Instagram className="w-3.5 h-3.5" />
                     </a>
                   </div>
                   <Link
                     to="/chat-with-a-student"
-                    className="text-xs font-semibold text-slate-200 hover:text-iete-300"
+                    className="text-xs font-semibold text-iete-600 hover:text-iete-950"
                   >
                     Connect →
                   </Link>

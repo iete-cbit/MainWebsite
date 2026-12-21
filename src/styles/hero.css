@@ -12,8 +12,9 @@
   --radius: calc(var(--card-w) * 0.68); /* centre of the box to each photo */
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #060621 0%, #090a2a 55%, #05051b 100%);
-  color: #ffffff;
+  background: #ffffff;
+  color: #05053a;
+  border-bottom: 1px solid #e2e8f0;
   padding: 3.5rem 0;
 }
 
@@ -52,7 +53,7 @@
   width: calc(var(--card-w) * 1.5);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(47, 55, 230, 0.6), rgba(3, 4, 210, 0.22) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(3, 4, 210, 0.12), rgba(3, 4, 210, 0.04) 45%, transparent 70%);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -76,7 +77,8 @@
   position: absolute;
   inset: 0;
   border-radius: clamp(0.75rem, 1.6vw, 1.35rem);
-  background: #0b0c2e;
+  background: #f3f5ff;
+  box-shadow: 0 22px 46px -20px rgba(5, 5, 58, 0.26);
 }
 
 .sym-face:nth-child(1) {
@@ -114,14 +116,14 @@
   animation: none;
 }
 
-/* Photos get darker as they turn away */
+/* Photos soften slightly as they turn away */
 .sym-face::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: #05051b;
-  opacity: 0.3;
+  background: #ffffff;
+  opacity: 0.22;
   transition: opacity var(--glide-time) ease;
 }
 
@@ -134,7 +136,7 @@
 }
 
 .sym-face[data-side='back']::after {
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .sym-face[data-side='left'],
@@ -169,9 +171,9 @@
   width: 2.75rem;
   height: 2.75rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background-color: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #05053a;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -180,9 +182,9 @@
 }
 
 .sym-nav-btn:hover {
-  border-color: #6470f5;
-  background-color: rgba(47, 55, 230, 0.28);
-  color: #ffffff;
+  border-color: #0304d2;
+  background-color: #eef1ff;
+  color: #0304d2;
 }
 
 .sym-dots {
@@ -198,20 +200,20 @@
   border-radius: 999px;
   border: 0;
   padding: 0;
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: #dce2f5;
   overflow: hidden;
   cursor: pointer;
   transition: background-color 0.3s ease;
 }
 
 .sym-dot:hover {
-  background-color: rgba(255, 255, 255, 0.4);
+  background-color: #b7c2ef;
 }
 
 .sym-dot-fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #2f37e6, #9ba6ff);
+  background: linear-gradient(90deg, #0304d2, #5b67f2);
   border-radius: inherit;
   transform-origin: left center;
   transform: scaleX(0);
@@ -236,7 +238,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #9ba6ff;
+  color: #0304d2;
 }
 
 .sym-captions {
@@ -287,7 +289,7 @@
   font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.3;
-  color: #ffffff;
+  color: #05053a;
   text-wrap: balance;
 }
 
@@ -295,16 +297,16 @@
   margin: 0;
   font-size: 0.9rem;
   line-height: 1.65;
-  color: rgba(226, 232, 240, 0.8);
+  color: #475569;
 }
 
 .sym-photo-note {
   margin: 0.85rem 0 0;
   padding-left: 0.75rem;
-  border-left: 2px solid #2f37e6;
+  border-left: 2px solid #0304d2;
   font-size: 0.8125rem;
   line-height: 1.5;
-  color: rgba(226, 232, 240, 0.66);
+  color: #64748b;
 }
 
 .sym-actions {
@@ -326,27 +328,27 @@
   font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 8px 24px -6px rgba(3, 4, 210, 0.75);
+  box-shadow: 0 10px 24px -10px rgba(3, 4, 210, 0.55);
   transition: background-color 0.2s ease;
 }
 
 .sym-btn-primary:hover {
-  background-color: #2f37e6;
+  background-color: #0203a8;
 }
 
 .sym-btn-link {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.84);
+  color: #05053a;
   text-decoration: none;
-  border-bottom: 1px solid rgba(155, 166, 255, 0.5);
+  border-bottom: 1px solid rgba(3, 4, 210, 0.35);
   padding-bottom: 2px;
   transition: color 0.2s ease, border-color 0.2s ease;
 }
 
 .sym-btn-link:hover {
-  color: #ffffff;
-  border-bottom-color: #ffffff;
+  color: #0304d2;
+  border-bottom-color: #0304d2;
 }
 
 /* ---------------- First appearance: the box turns into place when scrolled to ---------------- */

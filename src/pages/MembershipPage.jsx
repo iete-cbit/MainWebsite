@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
 import { api } from '../utils/api';
 import { planIncludesTshirt, TSHIRT_SIZES } from '../utils/pricing';
@@ -144,7 +145,8 @@ const EMPTY_PHOTO = { uploading: false, token: '', fileName: '', previewUrl: '',
 
 export default function MembershipPage({ onOpenSimulator }) {
   const { siteData, payments } = useSiteData();
-  const { membershipPlans, projectWings } = siteData;
+  const student = useStudentProfile();
+  const { membershipPlans } = siteData;
   const [selectedPlanId, setSelectedPlanId] = useState(membershipPlans[0]?.id || '');
   const selectedPlan =
     membershipPlans.find((p) => p.id === selectedPlanId) || membershipPlans[0];
@@ -163,7 +165,7 @@ export default function MembershipPage({ onOpenSimulator }) {
     section: '',
     aadharName: '',
     aadharNumber: '',
-    wing: projectWings[0]?.name || 'VLSI & Semiconductor Wing',
+    wing: '',
     tshirtSize: '',
   });
   const [photos, setPhotos] = useState({
@@ -187,6 +189,27 @@ export default function MembershipPage({ onOpenSimulator }) {
       localStorage.setItem('cbit_iete_membership', JSON.stringify(receipt));
     }
   }, [receipt]);
+
+  // Auto-fill from saved Student Portal profile
+  useEffect(() => {
+    if (!student?.authed) return;
+    const p = student.profile || {};
+    const acct = student.studentAccount || {};
+    setForm((prev) => ({
+      ...prev,
+      email: prev.email || acct.email || p.email || '',
+      sscName: prev.sscName || p.name || '',
+      officialEmail: prev.officialEmail || p.officialEmail || '',
+      rollNo: prev.rollNo || acct.rollNo || p.rollNo || '',
+      fatherName: prev.fatherName || p.fatherName || '',
+      dob: prev.dob || p.dob || '',
+      address: prev.address || p.address || '',
+      phone: prev.phone || p.phone || '',
+      year: p.year || prev.year,
+      branch: p.branch || prev.branch,
+      section: prev.section || p.section || '',
+    }));
+  }, [student]);
 
   const needsTshirt = planIncludesTshirt(selectedPlan);
   // While payments are off, checkout would refuse the application, so don't collect ID photos either.
@@ -653,23 +676,6 @@ export default function MembershipPage({ onOpenSimulator }) {
                       onChange={(e) => setForm({ ...form, address: e.target.value })}
                       className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Primary Technical Wing (Optional)
-                    </label>
-                    <select
-                      value={form.wing}
-                      onChange={(e) => setForm({ ...form, wing: e.target.value })}
-                      className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
-                    >
-                      {projectWings.map((w) => (
-                        <option key={w.slug} value={w.name}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
                   </div>
 
                   {needsTshirt && (

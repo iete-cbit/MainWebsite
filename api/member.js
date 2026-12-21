@@ -19,6 +19,8 @@ import {
   requestSignupOtp,
   verifySignupOtp,
   updateStudentRollNo,
+  updateStudentCbitStatus,
+  updateStudentProfile,
   getStudentByEmail,
   normalizeEmail,
   computeMembershipValidity,
@@ -78,6 +80,7 @@ export default route(async (req, res) => {
       email: clean(body.email, 160),
       rollNo: clean(body.rollNo, 30),
       name: clean(body.name, 100),
+      isCbitStudent: Boolean(body.isCbitStudent),
     });
     return sendJson(res, 200, result);
   }
@@ -110,10 +113,24 @@ export default route(async (req, res) => {
     );
   }
 
+  if (action === 'update-cbit' && req.method === 'POST') {
+    const session = requireMember(req);
+    const body = await readBody(req);
+    const updated = await updateStudentCbitStatus(session, Boolean(body.isCbitStudent));
+    return sendJson(res, 200, { ok: true, ...updated });
+  }
+
+  if (action === 'update-profile' && req.method === 'POST') {
+    const session = requireMember(req);
+    const body = await readBody(req);
+    const saved = await updateStudentProfile(session, body);
+    return sendJson(res, 200, { ok: true, student: saved });
+  }
+
   if (action === 'request-otp' && req.method === 'POST') {
     const body = await readBody(req);
     const identifier = clean(body.identifier, 120);
-    if (!identifier) throw httpError(400, 'Enter your Email, CBIT Roll No., or ISF Member ID.');
+    if (!identifier) throw httpError(400, 'Enter your Email, Roll No., or ISF Member ID.');
     const result = await requestMemberOtp(req, identifier);
     return sendJson(res, 200, result);
   }
@@ -256,17 +273,33 @@ export default route(async (req, res) => {
       name: studentAccount?.name || latestFest?.leader?.name || latestMerch?.customer?.name || '',
       rollNo: currentRollNo || latestFest?.leader?.rollNo || latestMerch?.customer?.rollNo || '',
       email: session.email || latestFest?.leader?.email || latestMerch?.customer?.email || '',
-      phone: latestFest?.leader?.phone || latestMerch?.customer?.phone || '',
-      branch: '',
-      year: '',
+      phone: studentAccount?.phone || latestFest?.leader?.phone || latestMerch?.customer?.phone || '',
+      college: studentAccount?.college || latestFest?.college || '',
+      officialEmail: studentAccount?.officialEmail || '',
+      branch: studentAccount?.branch || '',
+      year: studentAccount?.year || '',
+      section: studentAccount?.section || '',
+      fatherName: studentAccount?.fatherName || '',
+      dob: studentAccount?.dob || '',
+      address: studentAccount?.address || '',
       wing: '',
       tshirtSize: '',
     };
+    const isCbitStudent = Boolean(studentAccount?.isCbitStudent);
     const profile = {
       ...baseProfile,
       email: session.email || baseProfile.email || '',
       rollNo: currentRollNo || baseProfile.rollNo || '',
-      name: baseProfile.name || studentAccount?.name || '',
+      name: studentAccount?.name || baseProfile.name || '',
+      phone: studentAccount?.phone || baseProfile.phone || '',
+      college: studentAccount?.college || baseProfile.college || (isCbitStudent ? 'CBIT, Hyderabad' : ''),
+      officialEmail: studentAccount?.officialEmail || baseProfile.officialEmail || '',
+      branch: studentAccount?.branch || baseProfile.branch || '',
+      year: studentAccount?.year || baseProfile.year || '',
+      section: studentAccount?.section || baseProfile.section || '',
+      fatherName: studentAccount?.fatherName || baseProfile.fatherName || '',
+      dob: studentAccount?.dob || baseProfile.dob || '',
+      address: studentAccount?.address || baseProfile.address || '',
     };
 
     // Build unified Certificates list (Accepted/Active Membership + Checked-in / Issued Event Certificates)
@@ -384,11 +417,22 @@ export default route(async (req, res) => {
       authed: true,
       isMember: memberships.length > 0,
       hasActiveMembership,
+      isCbitStudent,
       hasAccount: Boolean(studentAccount),
       studentAccount: {
         email: session.email,
         rollNo: currentRollNo,
         name: profile.name,
+        phone: profile.phone,
+        college: profile.college,
+        officialEmail: profile.officialEmail,
+        branch: profile.branch,
+        year: profile.year,
+        section: profile.section,
+        fatherName: profile.fatherName,
+        dob: profile.dob,
+        address: profile.address,
+        isCbitStudent,
         hasAccount: Boolean(studentAccount),
       },
       profile,

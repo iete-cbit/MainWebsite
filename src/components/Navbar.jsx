@@ -9,10 +9,15 @@ import {
   User,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
 
 export default function Navbar() {
   const { siteData } = useSiteData();
+  const student = useStudentProfile();
   const { projectWings, eventDivisions } = siteData;
+  const studentLabel = student?.authed
+    ? student.studentAccount?.rollNo || student.profile?.rollNo || student.profile?.email || 'My Portal'
+    : '';
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -47,10 +52,13 @@ export default function Navbar() {
           <div className="hidden sm:flex items-center gap-5 shrink-0">
             <Link
               to="/login"
-              className="text-white hover:text-iete-300 transition-colors inline-flex items-center gap-1.5 font-semibold"
+              title={student?.authed ? 'Open your Student & Member Dashboard' : 'Student & Member Login'}
+              className={`text-white hover:text-iete-300 transition-colors inline-flex items-center gap-1.5 font-semibold${
+                student?.authed ? ' font-mono-tech' : ''
+              }`}
             >
               <User className="w-3.5 h-3.5" />
-              Student Login
+              {student?.authed ? studentLabel : 'Student Login'}
             </Link>
             <a
               href="https://www.cbit.ac.in/"
@@ -218,9 +226,11 @@ export default function Navbar() {
             </Link>
             <Link
               to="/login"
-              className="block py-2 text-sm font-semibold text-iete-600"
+              className={`block py-2 text-sm font-semibold text-iete-600${
+                student?.authed ? ' font-mono-tech' : ''
+              }`}
             >
-              Student &amp; Member Login
+              {student?.authed ? studentLabel : 'Student & Member Login'}
             </Link>
           </div>
         )}

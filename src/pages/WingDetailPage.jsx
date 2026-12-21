@@ -1,19 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, MapPin, Clock, CheckCircle2, Send, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function WingDetailPage() {
   const { wingSlug } = useParams();
   const { siteData } = useSiteData();
+  const student = useStudentProfile();
   const { projectWings } = siteData;
   const wing = projectWings.find((w) => w.slug === wingSlug);
 
   const [pitchOpen, setPitchOpen] = useState(false);
   const [pitchSubmitted, setPitchSubmitted] = useState(false);
   const [pitch, setPitch] = useState({ name: '', rollNo: '', email: '', message: '' });
+
+  useEffect(() => {
+    if (!student?.authed) return;
+    const p = student.profile || {};
+    const acct = student.studentAccount || {};
+    setPitch((prev) => ({
+      ...prev,
+      name: prev.name || p.name || '',
+      rollNo: prev.rollNo || acct.rollNo || p.rollNo || '',
+      email: prev.email || acct.email || p.email || '',
+    }));
+  }, [student]);
   const [pitchBusy, setPitchBusy] = useState(false);
   const [pitchError, setPitchError] = useState('');
 

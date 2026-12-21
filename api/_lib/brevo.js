@@ -135,14 +135,14 @@ export async function sendResetOtpEmail({ code, expiresMinutes = 10 }) {
 }
 
 export async function sendMemberOtpEmail({ to, name, code, expiresMinutes = 10 }) {
-  const subject = 'CBIT IETE — Your Member Login Code';
+  const subject = 'CBIT IETE — Student Login';
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const textContent = `${greeting}\n\nYour 6-digit CBIT IETE Member Portal login code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, you can safely ignore this email.`;
+  const textContent = `${greeting}\n\nYour 6-digit CBIT IETE Student Login code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, you can safely ignore this email.`;
   const htmlContent = emailShell(
-    'Member Portal Login Code',
+    'Student Login',
     `
       <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 18px;">
-        ${escapeHtml(greeting)} use the 6-digit code below to sign in and view your CBIT IETE-ISF membership details, validity, and orders. It expires in <strong>${expiresMinutes} minutes</strong>.
+        ${escapeHtml(greeting)} use the 6-digit code below to complete your CBIT IETE Student Login. It expires in <strong>${expiresMinutes} minutes</strong>.
       </p>
       <div style="font-size:28px;font-weight:800;letter-spacing:0.3em;text-align:center;background:#f3f5ff;border:1px solid #c5ccff;border-radius:12px;padding:16px;color:#0304d2;margin-bottom:18px;">
         ${escapeHtml(code)}
