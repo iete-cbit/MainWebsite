@@ -10,10 +10,26 @@ import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp 
 import { incrWithTtl } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
 import { sendInboxNotification } from './_lib/brevo.js';
+import { getMemberSession, getStudentByEmail, getActiveMembershipStatus } from './_lib/memberAuth.js';
+import { getPublished } from './_lib/content.js';
+import { verifyPitchToken } from './_lib/gdrive.js';
 
 function safeUrl(value) {
   const v = clean(value, 300);
   return /^https:\/\/[^\s]+$/i.test(v) ? v : '';
+}
+
+function cleanHttpUrl(value) {
+  const raw = clean(value, 500);
+  if (!raw) return '';
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
+  } catch {
+    // invalid url
+  }
+  return '';
 }
 
 export default route(async (req, res) => {
@@ -54,24 +70,114 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { ok: true, id: rec.id });
   }
 
-  // Seat and join requests go to the same admin inbox as messages, marked with a category.
-  if (body.type === 'seat' || body.type === 'join') {
-    const seat = body.type === 'seat';
+  // Project pitches & wing join requests require a logged-in student account and support docs + links.
+  if (body.type === 'join') {
+    const session = getMemberSession(req);
+    if (!session) {
+      throw httpError(401, 'Please sign in first to join a wing or pitch a project.');
+    }
+    const student = await getStudentByEmail(session.email);
+    const target = clean(body.target, 160);
+    const pitchMode = body.mode === 'join' ? 'join' : 'pitch';
+    const projectTitle = clean(body.projectTitle, 140);
+    const teamMembers = clean(body.teamMembers, 400);
+    const message = clean(body.message, 4000);
+
+    // Joining a wing or pitching a project strictly requires a CBIT student with an active, non-expired membership.
+    if (!student?.isCbitStudent) {
+      throw httpError(403, 'Joining a wing or pitching a project is available only to active CBIT IETE members.');
+    }
+    const { content } = await getPublished();
+    const planMap = new Map((content.membershipPlans || []).map((p) => [p.id, p]));
+    const status = await getActiveMembershipStatus(session.email, planMap);
+    if (!status.active) {
+      const actionText = pitchMode === 'pitch' ? 'pitch a project' : 'join a wing';
+      const msg =
+        status.state === 'pending_hq'
+          ? `Your membership application is awaiting approval. You can ${actionText} once it is active.`
+          : status.state === 'expired'
+          ? `Your membership has expired. Renew your membership to ${actionText}.`
+          : `An active IETE membership is required to ${actionText}.`;
+      throw httpError(403, msg);
+    }
+
+    if (!target) throw httpError(400, 'Please choose a technical wing.');
+    if (pitchMode === 'pitch' && !projectTitle) {
+      throw httpError(400, 'Please enter a project title.');
+    }
+    if (!message) {
+      throw httpError(400, pitchMode === 'pitch' ? 'Please describe your project idea.' : 'Please add a short note about your interest.');
+    }
+
+    const rawLinks = Array.isArray(body.links) ? body.links.slice(0, 8) : [];
+    const links = [];
+    for (const item of rawLinks) {
+      const rawUrl = clean(item?.url, 500);
+      if (!rawUrl) continue;
+      const url = cleanHttpUrl(rawUrl);
+      if (!url) throw httpError(400, `Please enter a valid link: ${rawUrl}`);
+      links.push({
+        label: clean(item?.label, 60) || new URL(url).hostname.replace(/^www\./, ''),
+        url,
+      });
+    }
+
+    const rawTokens = Array.isArray(body.attachmentTokens) ? body.attachmentTokens.slice(0, 5) : [];
+    const attachments = [];
+    const seenIds = new Set();
+    for (const tok of rawTokens) {
+      const verified = verifyPitchToken(tok, session.email);
+      if (!verified) {
+        throw httpError(400, 'One of your attached files expired or is invalid. Please re-upload it.');
+      }
+      if (seenIds.has(verified.fileId)) continue;
+      seenIds.add(verified.fileId);
+      attachments.push(verified);
+    }
+
+    const rec = {
+      id: makeId(pitchMode === 'pitch' ? 'PITCH' : 'JOIN'),
+      kind: 'message',
+      category: 'join',
+      pitchMode,
+      status: 'new',
+      createdAt,
+      personName: target,
+      projectTitle,
+      teamMembers,
+      senderName: clean(student?.name || body.name || session.email.split('@')[0], 80),
+      rollNo: clean(student?.rollNo || session.rollNo || body.rollNo, 30).toUpperCase(),
+      college: clean(student?.college || '', 140),
+      aisheCode: clean(student?.aisheCode || '', 30),
+      senderContact: session.email,
+      senderEmail: session.email,
+      topic: pitchMode === 'pitch' ? 'Project Pitch' : 'Wing Join Request',
+      message,
+      links,
+      attachments,
+    };
+    await saveRecord(rec);
+    await sendInboxNotification(rec);
+    return sendJson(res, 200, { ok: true, id: rec.id, attachmentCount: attachments.length, linkCount: links.length });
+  }
+
+  // Seat reservations go to the same admin inbox as messages, marked with a category.
+  if (body.type === 'seat') {
     const target = clean(body.target, 160);
     const rec = {
-      id: makeId(seat ? 'SEAT' : 'JOIN'),
+      id: makeId('SEAT'),
       kind: 'message',
-      category: body.type,
+      category: 'seat',
       status: 'new',
       createdAt,
       personName: target,
       senderName: clean(body.name, 80),
       rollNo: clean(body.rollNo, 30).toUpperCase(),
       senderContact: clean(body.email, 160).toLowerCase(),
-      topic: seat ? 'Seat reservation' : 'Join or pitch a project',
-      message: seat ? `Please reserve a seat for ${target}.` : clean(body.message, 2000),
+      topic: 'Seat reservation',
+      message: `Please reserve a seat for ${target}.`,
     };
-    if (!target || !rec.senderName || !rec.rollNo || !rec.message) {
+    if (!target || !rec.senderName || !rec.rollNo) {
       throw httpError(400, 'Please fill in all the fields.');
     }
     if (!isEmail(rec.senderContact)) throw httpError(400, 'Please enter a valid email address.');

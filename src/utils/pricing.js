@@ -59,6 +59,25 @@ export function priceMerch(products, items, promoCode) {
   };
 }
 
+export const STUDY_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+
+export function normalizeStudyYear(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('1')) return '1st Year';
+  if (s.includes('2')) return '2nd Year';
+  if (s.includes('3')) return '3rd Year';
+  if (s.includes('4')) return '4th Year';
+  return '';
+}
+
+export function planMatchesYear(plan, year) {
+  const target = normalizeStudyYear(year);
+  if (!target) return false;
+  const planYear = normalizeStudyYear(plan?.year || plan?.badge || plan?.name || '');
+  return planYear === target;
+}
+
 export function priceMembership(plans, planId) {
   const plan = plans.find((p) => p.id === planId);
   if (!plan) throw new PricingError('Selected membership plan is no longer available.');
@@ -72,9 +91,92 @@ export function planIncludesTshirt(plan) {
   return /\bt-?\s?shirt|\btee\b/i.test([plan?.name, plan?.duration, ...(plan?.perks || [])].join(' '));
 }
 
-export function priceFest(events, eventId, isIsfMember) {
+/**
+ * Computes the fest registration fee for a specific membership plan using
+ * `event.planDiscounts[planId]` ({ mode: 'percent' | 'amount' | 'free' | 'none', value }).
+ * Falls back cleanly to legacy `event.isfFee` if no per-plan rule is set.
+ */
+export function computeFestPlanPricing(event, planId = '') {
+  const standardFee = Math.max(0, Number(event?.standardFee) || 0);
+  if (!planId) {
+    return {
+      standardFee,
+      discountAmount: 0,
+      finalFee: standardFee,
+      hasDiscount: false,
+      label: '',
+    };
+  }
+
+  const rule = event?.planDiscounts?.[planId];
+  if (rule && typeof rule === 'object') {
+    const mode = rule.mode || 'none';
+    if (mode === 'none') {
+      return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
+    }
+    if (mode === 'free') {
+      return {
+        standardFee,
+        discountAmount: standardFee,
+        finalFee: 0,
+        hasDiscount: standardFee > 0,
+        label: 'Free',
+      };
+    }
+    if (mode === 'percent') {
+      const pct = Math.min(100, Math.max(0, Number(rule.value) || 0));
+      const discountAmount = Math.round((standardFee * pct) / 100);
+      const finalFee = Math.max(0, standardFee - discountAmount);
+      return {
+        standardFee,
+        discountAmount,
+        finalFee,
+        hasDiscount: discountAmount > 0,
+        label: pct >= 100 || finalFee === 0 ? 'Free' : pct > 0 ? `${pct}% off` : '',
+      };
+    }
+    if (mode === 'amount') {
+      const off = Math.min(standardFee, Math.max(0, Math.round(Number(rule.value) || 0)));
+      const finalFee = Math.max(0, standardFee - off);
+      return {
+        standardFee,
+        discountAmount: off,
+        finalFee,
+        hasDiscount: off > 0,
+        label: finalFee === 0 && off > 0 ? 'Free' : off > 0 ? `₹${off} off` : '',
+      };
+    }
+  }
+
+  // Legacy fallback when an event only configured `isfFee`
+  const legacyFee = Math.max(0, Number(event?.isfFee) || 0);
+  const discountAmount = Math.max(0, standardFee - legacyFee);
+  return {
+    standardFee,
+    discountAmount,
+    finalFee: legacyFee,
+    hasDiscount: discountAmount > 0,
+    label: legacyFee === 0 && discountAmount > 0 ? 'Free' : discountAmount > 0 ? `₹${discountAmount} off` : '',
+  };
+}
+
+export function priceFest(events, eventId, opts = false) {
   const event = events.find((e) => e.id === eventId);
   if (!event) throw new PricingError('Selected fest event is no longer open.');
-  const fee = isIsfMember ? event.isfFee : event.standardFee;
-  return { event, total: Math.max(0, Number(fee) || 0) };
+  const isObj = opts && typeof opts === 'object';
+  const isIsfMember = isObj ? Boolean(opts.isIsfMember) : Boolean(opts);
+  const planId = isObj ? String(opts.planId || '') : '';
+
+  if (!isIsfMember) {
+    const standardFee = Math.max(0, Number(event.standardFee) || 0);
+    return { event, total: standardFee, standardFee, discountAmount: 0, label: '' };
+  }
+  const priced = computeFestPlanPricing(event, planId || '__legacy__');
+  return {
+    event,
+    total: priced.finalFee,
+    standardFee: priced.standardFee,
+    discountAmount: priced.discountAmount,
+    label: priced.label,
+  };
 }

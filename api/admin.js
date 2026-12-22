@@ -26,7 +26,14 @@ import { storageMode, mediaMode, hgetall, hdel, getJSON, setJSON } from './_lib/
 import { collectionFor, getRecord, saveRecord, markPaid, KINDS } from './_lib/records.js';
 import { sendRecordConfirmationEmails, sendMembershipDecisionEmail } from './_lib/brevo.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
-import { gdriveConfigured, isProdEnv, downloadKycFile, deleteKycFile } from './_lib/gdrive.js';
+import {
+  gdriveConfigured,
+  isProdEnv,
+  downloadKycFile,
+  deleteKycFile,
+  downloadPitchFile,
+  deletePitchFile,
+} from './_lib/gdrive.js';
 import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
 
 const PATCHABLE = {
@@ -132,7 +139,10 @@ function computeDefaultExpiry(startIso, planId, planName, yearStr) {
   const d = new Date(startIso || Date.now());
   const planText = `${planId || ''} ${planName || ''}`.toLowerCase();
   let years = 1;
-  if (
+  if (planText.includes('2nd')) years = 3;
+  else if (planText.includes('3rd')) years = 2;
+  else if (planText.includes('4th')) years = 1;
+  else if (
     planText.includes('tenure') ||
     planText.includes('graduation') ||
     planText.includes('3–4') ||
@@ -252,6 +262,23 @@ export default route(async (req, res) => {
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', `inline; filename="${meta.fileName || `${slot}.jpg`}"`);
+    res.end(bytes);
+    return;
+  }
+
+  if (action === 'pitch-file' && req.method === 'GET') {
+    const { id, fileId } = getQuery(req);
+    const rec = await getRecord('message', id);
+    const meta = (rec.attachments || []).find((a) => a.fileId === fileId);
+    if (!meta) throw httpError(404, 'Attachment not found.');
+    const { bytes, mimeType } = await downloadPitchFile(meta);
+    const safeName = String(meta.fileName || 'attachment').replace(/[\r\n"\\]+/g, '_');
+    const inlineSafe = /^(image\/(jpeg|png|webp)|application\/pdf)$/i.test(mimeType);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `${inlineSafe ? 'inline' : 'attachment'}; filename="${safeName}"`);
     res.end(bytes);
     return;
   }
@@ -484,6 +511,9 @@ export default route(async (req, res) => {
     const deletable =
       rec.kind === 'message' || rec.kind === 'profile' || ['pending', 'cancelled'].includes(rec.status);
     if (!deletable) throw httpError(400, 'Paid records cannot be deleted. Add a note instead.');
+    if (rec.kind === 'message' && Array.isArray(rec.attachments) && rec.attachments.length > 0) {
+      await Promise.allSettled(rec.attachments.map((att) => deletePitchFile(att)));
+    }
     await hdel(collectionFor(rec.kind), rec.id);
     return sendJson(res, 200, { ok: true });
   }

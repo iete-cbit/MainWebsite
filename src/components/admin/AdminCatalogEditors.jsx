@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
+import { computeFestPlanPricing } from '../../utils/pricing';
 import MultiImagePickerField from './MultiImagePickerField';
 import { Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
@@ -152,6 +153,7 @@ export function FestAdmin() {
     maxTeam: 3,
     isfFee: 0,
     standardFee: 100,
+    planDiscounts: {},
     prizePool: '',
     tracksText: '',
     rulesText: '',
@@ -175,6 +177,7 @@ export function FestAdmin() {
       maxTeam: 4,
       isfFee: 0,
       standardFee: 150,
+      planDiscounts: {},
       prizePool: '₹10,000',
       tracksText: 'Embedded & IoT, VLSI Design',
       rulesText: 'Carry valid college ID card.\nReport 15 mins before event start.',
@@ -194,6 +197,7 @@ export function FestAdmin() {
       defaultSlot: evt.defaultSlot || '',
       whatsappLink: evt.whatsappLink || '',
       instructions: evt.instructions || '',
+      planDiscounts: evt.planDiscounts || {},
       images: evt.images || [],
     });
   };
@@ -213,6 +217,7 @@ export function FestAdmin() {
       maxTeam: Number(form.maxTeam) || 4,
       isfFee: Number(form.isfFee) || 0,
       standardFee: Number(form.standardFee) || 0,
+      planDiscounts: form.planDiscounts || {},
       prizePool: form.prizePool,
       defaultSlot: (form.defaultSlot || '').trim(),
       whatsappLink: (form.whatsappLink || '').trim(),
@@ -267,8 +272,84 @@ export function FestAdmin() {
             <Field label="Largest team" type="number" min={1} {...set('maxTeam')} />
             <Field label="Team size shown" placeholder="e.g. 2 – 4 Members" {...set('teamSize')} />
           </div>
-          <Field label="ISF member fee (₹)" type="number" min={0} {...set('isfFee')} />
+          <Field label="Default member fee (₹)" type="number" min={0} {...set('isfFee')} />
           <Field label="Non-member fee (₹)" type="number" min={0} {...set('standardFee')} />
+          <div className="adm-wide">
+            <h4 className="adm-section-title" style={{ marginBottom: '0.6rem' }}>
+              Member discounts by membership plan
+            </h4>
+            <div className="adm-list" style={{ gap: '0.6rem' }}>
+              {(siteData.membershipPlans || []).map((plan) => {
+                const rule = form.planDiscounts?.[plan.id] || { mode: 'free', value: 100 };
+                const preview = computeFestPlanPricing(
+                  { standardFee: Number(form.standardFee) || 0, isfFee: Number(form.isfFee) || 0, planDiscounts: { [plan.id]: rule } },
+                  plan.id
+                );
+                const updateRule = (patch) =>
+                  setForm({
+                    ...form,
+                    planDiscounts: {
+                      ...(form.planDiscounts || {}),
+                      [plan.id]: { ...rule, ...patch },
+                    },
+                  });
+                return (
+                  <div
+                    key={plan.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(160px, 1.3fr) minmax(130px, 1fr) minmax(90px, 0.7fr) auto',
+                      gap: '0.6rem',
+                      alignItems: 'center',
+                      padding: '0.65rem 0.85rem',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '0.6rem',
+                      backgroundColor: '#f8fafc',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>
+                      {plan.name}
+                      <div style={{ fontSize: '0.7rem', fontWeight: 500, color: '#64748b' }}>
+                        {[plan.year, `₹${plan.price}`].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    <select
+                      value={rule.mode || 'none'}
+                      onChange={(e) => {
+                        const nextMode = e.target.value;
+                        updateRule({
+                          mode: nextMode,
+                          value: nextMode === 'percent' ? 50 : nextMode === 'amount' ? 50 : nextMode === 'free' ? 100 : 0,
+                        });
+                      }}
+                      style={{ padding: '0.45rem 0.6rem', borderRadius: '0.45rem', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.8rem' }}
+                    >
+                      <option value="free">Free (100% off)</option>
+                      <option value="percent">% discount</option>
+                      <option value="amount">₹ discount</option>
+                      <option value="none">No discount</option>
+                    </select>
+                    {rule.mode === 'percent' || rule.mode === 'amount' ? (
+                      <input
+                        type="number"
+                        min={0}
+                        max={rule.mode === 'percent' ? 100 : undefined}
+                        value={rule.value ?? 0}
+                        onChange={(e) => updateRule({ value: Number(e.target.value) || 0 })}
+                        placeholder={rule.mode === 'percent' ? '%' : '₹'}
+                        style={{ padding: '0.45rem 0.6rem', borderRadius: '0.45rem', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.8rem' }}
+                      />
+                    ) : (
+                      <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>—</span>
+                    )}
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: preview.finalFee === 0 ? '#047857' : '#0f172a', whiteSpace: 'nowrap' }}>
+                      {preview.finalFee === 0 ? 'Pays Free' : `Pays ₹${preview.finalFee}`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           <Field label="Problem tracks (separate with commas)" wide required {...set('tracksText')} />
           <Field label="Rules (one per line)" wide required rows={3} {...set('rulesText')} />
           <h4 className="adm-section-title adm-wide">Only registered students see these, after signing in</h4>
@@ -300,7 +381,13 @@ export function FestAdmin() {
                 <h3>{fe.name}</h3>
                 <div>{fe.date} · {fe.venue}</div>
                 <div>
-                  ISF ₹{fe.isfFee} · Non-member ₹{fe.standardFee} · Prize {fe.prizePool}
+                  {(siteData.membershipPlans || [])
+                    .map((p) => {
+                      const pp = computeFestPlanPricing(fe, p.id);
+                      return `${p.year || p.badge || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+                    })
+                    .join(' · ') || `ISF ₹${fe.isfFee}`}
+                  {' · '}Non-member ₹{fe.standardFee} · Prize {fe.prizePool}
                   {fe.whatsappLink && ' · WhatsApp linked'}
                   {fe.defaultSlot && ` · ${fe.defaultSlot}`}
                 </div>

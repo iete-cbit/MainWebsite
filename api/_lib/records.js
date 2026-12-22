@@ -10,6 +10,7 @@ export const KINDS = {
   active_member: 'records:active_member',
   fest: 'records:fest',
   student: 'records:student',
+  customCollege: 'records:custom_college',
   message: 'records:message',
   profile: 'records:profile',
 };

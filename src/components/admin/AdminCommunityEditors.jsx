@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Check } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
+import { MEMBERSHIP_PLANS } from '../../data/siteData';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
@@ -411,27 +412,49 @@ export function MembershipAdmin() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     id: '',
+    year: '2nd Year',
     name: '',
     duration: '',
-    price: 350,
+    price: 813,
     badge: '',
     description: '',
     perksText: '',
   });
 
+  const startNew = () => {
+    setEditing('new');
+    setForm({
+      id: `isf-${Date.now()}`,
+      year: '2nd Year',
+      name: '',
+      duration: '1 Year',
+      price: 500,
+      badge: '',
+      description: '',
+      perksText: 'Member discounts on fest events\nJoin project wings & pitch projects',
+    });
+  };
+
   const startEdit = (plan) => {
     setEditing(plan.id);
-    setForm({ ...plan, perksText: plan.perks.join('\n') });
+    setForm({ ...plan, year: plan.year || '', perksText: plan.perks.join('\n') });
+  };
+
+  const loadYearDefaults = () => {
+    if (!window.confirm('Replace membership plans with 2nd Year (₹813), 3rd Year (₹625), and 4th Year (₹438)?')) return;
+    updateSection('membershipPlans', MEMBERSHIP_PLANS);
+    setEditing(null);
   };
 
   const handleSave = (e) => {
     e.preventDefault();
     const record = {
       id: form.id,
+      year: form.year || '',
       name: form.name,
       duration: form.duration,
-      price: Number(form.price) || 300,
-      badge: form.badge,
+      price: Number(form.price) || 0,
+      badge: form.badge || (form.year ? form.year.toUpperCase() : ''),
       description: form.description,
       perks: form.perksText
         .split('\n')
@@ -439,9 +462,13 @@ export function MembershipAdmin() {
         .filter(Boolean),
     };
     updateSection('membershipPlans', (prev) =>
-      prev.map((p) => (p.id === editing ? record : p))
+      editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? record : p))
     );
     setEditing(null);
+  };
+
+  const deletePlan = (id) => {
+    updateSection('membershipPlans', (prev) => prev.filter((p) => p.id !== id));
   };
 
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
@@ -450,19 +477,33 @@ export function MembershipAdmin() {
     <>
       <PageHeader
         title="Membership plans"
-        text="Prices and perks on the membership page. New prices apply once you publish. Members are under ISF members."
-      />
+        text="Year-based prices and perks. Publish to make changes live."
+      >
+        <Button icon={Plus} onClick={startNew}>Add plan</Button>
+        <Button onClick={loadYearDefaults}>Load year defaults (₹813 / ₹625 / ₹438)</Button>
+      </PageHeader>
 
       {editing && (
         <EditorForm
           key={editing}
-          title="Edit plan"
+          title={editing === 'new' ? 'New plan' : 'Edit plan'}
           saveLabel="Save plan"
           onSubmit={handleSave}
           onCancel={() => setEditing(null)}
         >
           <Field label="Plan name" required {...set('name')} />
-          <Field label="Price (₹)" type="number" required {...set('price')} />
+          <Field
+            label="Year of study"
+            options={[
+              ['', 'All years'],
+              ['1st Year', '1st Year'],
+              ['2nd Year', '2nd Year'],
+              ['3rd Year', '3rd Year'],
+              ['4th Year', '4th Year'],
+            ]}
+            {...set('year')}
+          />
+          <Field label="Price (₹)" type="number" min={0} required {...set('price')} />
           <Field label="Duration" {...set('duration')} />
           <Field label="Badge" {...set('badge')} />
           <Field label="Description" wide rows={2} {...set('description')} />
@@ -476,13 +517,15 @@ export function MembershipAdmin() {
             <div className="adm-item-body">
               <div>
                 <h3>{plan.name}</h3>
-                <div>{[plan.duration, plan.badge].filter(Boolean).join(' · ')}</div>
+                <div>{[plan.year || 'All years', plan.duration].filter(Boolean).join(' · ')}</div>
               </div>
               <div className="adm-item-price">₹{plan.price}</div>
             </div>
-            <Actions>
-              <Button size="sm" icon={Pencil} onClick={() => startEdit(plan)}>Edit price &amp; perks</Button>
-            </Actions>
+            <EditDelete
+              name={plan.name}
+              onEdit={() => startEdit(plan)}
+              onDelete={() => deletePlan(plan.id)}
+            />
           </div>
         ))}
       </div>

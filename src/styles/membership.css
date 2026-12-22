@@ -1,0 +1,828 @@
+/* ==========================================================================
+   CBIT IETE Student Forum — Membership Page (.mem-*)
+   Pure traditional CSS (no Tailwind)
+   ========================================================================== */
+
+.mem-page {
+  background-color: #ffffff;
+  color: #05053a;
+}
+
+.mem-container {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+@media (min-width: 40rem) {
+  .mem-container {
+    padding: 0 2rem;
+  }
+}
+
+/* ---------------- Editorial Hero ---------------- */
+
+.mem-hero {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(47, 55, 230, 0.32), transparent 46%),
+    linear-gradient(135deg, #05053a 0%, #09105f 65%, #0304d2 100%);
+  color: #ffffff;
+  padding: 4.5rem 0 4rem;
+}
+
+.mem-hero-inner {
+  max-width: 48rem;
+}
+
+.mem-eyebrow {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #b8c2ff;
+  margin-bottom: 0.9rem;
+}
+
+.mem-hero-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(2.2rem, 4.5vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  margin: 0 0 1.2rem;
+}
+
+.mem-hero-lead {
+  font-size: clamp(1rem, 1.5vw, 1.12rem);
+  line-height: 1.7;
+  color: #e6eaff;
+  margin: 0 0 0.85rem;
+}
+
+.mem-hero-sub {
+  font-size: 0.96rem;
+  line-height: 1.68;
+  color: #c5ccff;
+  margin: 0;
+}
+
+.mem-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.mem-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 0.7rem;
+  padding: 0.82rem 1.4rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.15s ease, opacity 0.16s ease;
+}
+
+.mem-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.mem-btn-primary {
+  background-color: #0304d2;
+  color: #ffffff;
+}
+
+.mem-btn-primary:hover:not(:disabled) {
+  background-color: #0203a8;
+}
+
+.mem-btn-white {
+  background-color: #ffffff;
+  color: #05053a;
+}
+
+.mem-btn-white:hover {
+  background-color: #eef1ff;
+}
+
+.mem-btn-outline {
+  background-color: #ffffff;
+  color: #05053a;
+  border: 1px solid #cbd5e1;
+}
+
+.mem-btn-outline:hover {
+  border-color: #0304d2;
+  color: #0304d2;
+}
+
+.mem-hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #ffffff;
+  text-decoration: none;
+  opacity: 0.9;
+  transition: opacity 0.15s ease;
+}
+
+.mem-hero-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+/* ---------------- Section Headings ---------------- */
+
+.mem-section {
+  padding: 4.5rem 0;
+}
+
+.mem-section-soft {
+  background-color: #f4f6ff;
+  border-top: 1px solid #e4e8f7;
+  border-bottom: 1px solid #e4e8f7;
+}
+
+.mem-section-head {
+  max-width: 40rem;
+  margin: 0 auto 2.75rem;
+  text-align: center;
+}
+
+.mem-section-kicker {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #0304d2;
+  margin-bottom: 0.55rem;
+}
+
+.mem-section-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(1.65rem, 3vw, 2.3rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #05053a;
+  margin: 0;
+}
+
+/* ---------------- 5 Benefits Editorial Grid ---------------- */
+
+.mem-benefits-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.35rem;
+}
+
+@media (min-width: 44rem) {
+  .mem-benefits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .mem-benefits-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .mem-benefit-card {
+    grid-column: span 2;
+  }
+
+  .mem-benefit-card:nth-child(4),
+  .mem-benefit-card:nth-child(5) {
+    grid-column: span 3;
+  }
+}
+
+.mem-benefit-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1.15rem;
+  padding: 1.7rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mem-benefit-card:hover {
+  border-color: #b7c2f7;
+  box-shadow: 0 14px 32px -22px rgba(3, 4, 210, 0.28);
+}
+
+.mem-benefit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.1rem;
+}
+
+.mem-benefit-icon {
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 0.72rem;
+  background-color: #eef1ff;
+  color: #0304d2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mem-benefit-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.mem-benefit-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #05053a;
+  margin: 0 0 0.85rem;
+  line-height: 1.3;
+}
+
+.mem-benefit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+}
+
+.mem-benefit-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.mem-benefit-list svg {
+  color: #0304d2;
+  flex-shrink: 0;
+  margin-top: 0.22rem;
+}
+
+/* ---------------- Plans Grid (Logged Out) ---------------- */
+
+.mem-plans-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  max-width: 56rem;
+  margin: 0 auto 2.25rem;
+}
+
+@media (min-width: 48rem) {
+  .mem-plans-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mem-plan-card {
+  background-color: #ffffff;
+  border: 1px solid #d5daf0;
+  border-radius: 1.15rem;
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+  box-shadow: 0 8px 24px -18px rgba(5, 5, 58, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mem-plan-card:hover {
+  border-color: #0304d2;
+  box-shadow: 0 16px 34px -20px rgba(3, 4, 210, 0.3);
+}
+
+.mem-plan-year {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #0304d2;
+  background-color: #eef1ff;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+}
+
+.mem-plan-price {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 2.35rem;
+  font-weight: 800;
+  color: #05053a;
+  line-height: 1.1;
+  margin: 0.45rem 0 0.1rem;
+}
+
+.mem-plan-duration {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin: 0;
+}
+
+/* ---------------- Status / Gate Cards ---------------- */
+
+.mem-gate-card {
+  max-width: 30rem;
+  margin: 0 auto;
+  background-color: #ffffff;
+  border: 1px solid #d5daf0;
+  border-radius: 1.25rem;
+  padding: 2.25rem 2rem;
+  text-align: center;
+  box-shadow: 0 16px 40px -24px rgba(5, 5, 58, 0.22);
+}
+
+.mem-gate-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.85rem;
+  background-color: #eef1ff;
+  color: #0304d2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem;
+}
+
+.mem-gate-icon.is-warn {
+  background-color: #fffbeb;
+  color: #b45309;
+}
+
+.mem-gate-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #05053a;
+  margin: 0 0 0.45rem;
+}
+
+.mem-gate-text {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #475569;
+  margin: 0 0 1.35rem;
+}
+
+.mem-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+}
+
+.mem-gate-foot {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #f1f5f9;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.mem-gate-foot a {
+  color: #0304d2;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mem-gate-foot a:hover {
+  text-decoration: underline;
+}
+
+/* ---------------- Logged-in 2-Column Application Workspace ---------------- */
+
+.mem-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+@media (min-width: 62rem) {
+  .mem-workspace {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .mem-summary-aside {
+    position: sticky;
+    top: 5.5rem;
+  }
+}
+
+.mem-summary-card {
+  background-color: #ffffff;
+  border: 1px solid #d5daf0;
+  border-radius: 1.2rem;
+  overflow: hidden;
+  box-shadow: 0 14px 36px -24px rgba(5, 5, 58, 0.25);
+}
+
+.mem-summary-head {
+  background: linear-gradient(135deg, #05053a 0%, #0304d2 100%);
+  color: #ffffff;
+  padding: 1.5rem;
+}
+
+.mem-summary-year {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c5ccff;
+  margin-bottom: 0.45rem;
+}
+
+.mem-summary-price {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 2.35rem;
+  font-weight: 800;
+  line-height: 1.05;
+  margin: 0;
+}
+
+.mem-summary-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e3e7ff;
+  margin: 0.45rem 0 0.15rem;
+}
+
+.mem-summary-dur {
+  font-size: 0.78rem;
+  color: #b8c2ff;
+  margin: 0;
+}
+
+.mem-summary-body {
+  padding: 1.35rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.mem-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.mem-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.mem-step-dot {
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background-color: #eef1ff;
+  color: #0304d2;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mem-summary-link {
+  padding-top: 0.85rem;
+  border-top: 1px solid #f1f5f9;
+  font-size: 0.76rem;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mem-summary-link a {
+  color: #0304d2;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mem-summary-link a:hover {
+  text-decoration: underline;
+}
+
+.mem-form-card {
+  background-color: #ffffff;
+  border: 1px solid #d5daf0;
+  border-radius: 1.25rem;
+  padding: 1.75rem;
+  box-shadow: 0 12px 32px -24px rgba(5, 5, 58, 0.25);
+}
+
+@media (min-width: 40rem) {
+  .mem-form-card {
+    padding: 2.25rem;
+  }
+}
+
+.mem-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 1.2rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid #e9edf7;
+}
+
+.mem-form-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #05053a;
+  margin: 0;
+}
+
+.mem-form-sub {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin: 0.2rem 0 0;
+}
+
+.mem-form-price {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #0304d2;
+}
+
+.mem-alert {
+  padding: 0.75rem 0.95rem;
+  border-radius: 0.65rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin-bottom: 1.25rem;
+}
+
+.mem-alert-error {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.mem-alert-warn {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.mem-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.65rem;
+}
+
+.mem-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.mem-group + .mem-group {
+  padding-top: 1.45rem;
+  border-top: 1px solid #eef2f7;
+}
+
+.mem-group-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #0304d2;
+  margin: 0;
+}
+
+.mem-group-sub {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin: 0.25rem 0 0;
+}
+
+.mem-row-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .mem-row-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mem-row-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .mem-row-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mem-label {
+  display: block;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 0.32rem;
+}
+
+.mem-input {
+  width: 100%;
+  padding: 0.68rem 0.88rem;
+  font-size: 0.88rem;
+  color: #05053a;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.6rem;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mem-input:focus {
+  border-color: #0304d2;
+  box-shadow: 0 0 0 3px rgba(3, 4, 210, 0.12);
+}
+
+.mem-input:disabled {
+  background-color: #f8fafc;
+  color: #64748b;
+}
+
+.mem-input-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.mem-submit-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.mem-submit-btn {
+  width: 100%;
+  padding: 0.92rem 1.4rem;
+}
+
+.mem-secure-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+/* ---------------- Closing "Why Become an IETE Member?" ---------------- */
+
+.mem-why {
+  padding: 4.5rem 0;
+  background-color: #ffffff;
+}
+
+.mem-why-card {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2.5rem 2rem;
+  border-radius: 1.35rem;
+  border: 1px solid #d5daf0;
+  border-left: 5px solid #0304d2;
+  background: linear-gradient(135deg, #f8faff 0%, #ffffff 100%);
+  text-align: center;
+  box-shadow: 0 14px 36px -26px rgba(5, 5, 58, 0.25);
+}
+
+@media (min-width: 40rem) {
+  .mem-why-card {
+    padding: 3rem 3.25rem;
+  }
+}
+
+.mem-why-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(1.5rem, 2.8vw, 2rem);
+  font-weight: 800;
+  color: #05053a;
+  margin: 0 0 1rem;
+}
+
+.mem-why-text {
+  font-size: 1rem;
+  line-height: 1.75;
+  color: #334155;
+  margin: 0 0 1.75rem;
+}
+
+/* ---------------- Receipt Card ---------------- */
+
+.mem-receipt {
+  max-width: 36rem;
+  margin: 0 auto;
+  background-color: #ffffff;
+  border: 1px solid #d5daf0;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  box-shadow: 0 18px 42px -24px rgba(5, 5, 58, 0.25);
+}
+
+.mem-receipt-head {
+  background-color: #05053a;
+  color: #ffffff;
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mem-receipt-status {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #34d399;
+  margin: 0 0 0.2rem;
+}
+
+.mem-receipt-title {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.mem-receipt-body {
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.mem-receipt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  font-size: 0.88rem;
+}
+
+.mem-receipt-lbl {
+  font-size: 0.72rem;
+  color: #64748b;
+  margin-bottom: 0.15rem;
+}
+
+.mem-receipt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid #eef2f7;
+}

@@ -1,18 +1,19 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, MapPin, Mail, Building2, ExternalLink } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 
 export default function Footer() {
+  const { pathname } = useLocation();
   const { siteData } = useSiteData();
   const student = useStudentProfile();
   const { projectWings, aboutConfig } = siteData;
-  const showCbitCta = Boolean(student?.authed && student?.isCbitStudent);
+  const showCbitCta = pathname === '/' && Boolean(student?.authed && student?.isCbitStudent);
 
   return (
     <footer className="bg-iete-950 text-slate-300">
-      {/* Pre-Footer Calm CTA Strip — shown only for logged-in CBIT students */}
+      {/* Pre-Footer Calm CTA Strip — home page only, logged-in CBIT students */}
       {showCbitCta && (
         <div className="bg-white text-iete-950 border-t border-slate-200">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">

@@ -10,12 +10,22 @@
 import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
 import { getPublished } from './_lib/content.js';
-import { incrWithTtl, isVerifiedMember } from './_lib/store.js';
+import { incrWithTtl } from './_lib/store.js';
 import { saveRecord, publicReceipt } from './_lib/records.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
-import { priceMerch, priceMembership, priceFest, planIncludesTshirt, TSHIRT_SIZES, PricingError } from '../src/utils/pricing.js';
+import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
+import {
+  priceMerch,
+  priceMembership,
+  priceFest,
+  planIncludesTshirt,
+  planMatchesYear,
+  normalizeStudyYear,
+  TSHIRT_SIZES,
+  PricingError,
+} from '../src/utils/pricing.js';
 
 function requireFields(obj, fields) {
   for (const [key, label] of fields) {
@@ -51,7 +61,7 @@ async function buildMerch(body, content) {
   };
 }
 
-async function buildMembership(body, content) {
+async function buildMembership(body, content, { student } = {}) {
   const c = body.customer || {};
   const sscName = clean(c.sscName || c.name, 100);
   const email = clean(c.email, 120).toLowerCase();
@@ -122,6 +132,18 @@ async function buildMembership(body, content) {
   }
 
   const { plan, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
+  const accountYear = normalizeStudyYear(student?.year || '');
+  const formYear = normalizeStudyYear(year);
+  const effectiveYear = accountYear || formYear;
+  if (plan.year || normalizeStudyYear(plan.badge || plan.name || '')) {
+    if (!effectiveYear) {
+      throw httpError(400, 'Please select your year of study.');
+    }
+    if (!planMatchesYear(plan, effectiveYear)) {
+      throw httpError(400, `This plan is only for ${plan.year || 'matching year'} students.`);
+    }
+  }
+  customer.year = effectiveYear || customer.year;
   if (!planIncludesTshirt(plan)) customer.tshirtSize = '';
   else if (!TSHIRT_SIZES.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
   return {
@@ -141,7 +163,7 @@ async function buildMembership(body, content) {
   };
 }
 
-async function buildFest(body, content) {
+async function buildFest(body, content, { session, student } = {}) {
   const leader = {
     name: clean(body.leader?.name, 80),
     rollNo: clean(body.leader?.rollNo, 30),
@@ -154,12 +176,37 @@ async function buildFest(body, content) {
     ['email', 'the team leader email'],
     ['phone', 'the team leader phone'],
   ]);
-  const isIsfMember = Boolean(body.isIsfMember);
-  const isfMemberId = clean(body.isfMemberId, 40);
-  if (isIsfMember && !isfMemberId) {
-    throw httpError(400, 'Please enter your ISF ID or Roll No. for the member fee waiver.');
+
+  // Auto-detect active, HQ-approved, non-expired membership from the signed-in student account.
+  // Never trust client-sent discount/planId/isIsfMember flags.
+  let isIsfMember = false;
+  let appliedPlanId = '';
+  let appliedPlanName = '';
+  let isfMemberId = '';
+  let waiverVerified = null;
+
+  if (session?.email) {
+    const planMap = new Map((content.membershipPlans || []).map((p) => [p.id, p]));
+    const status = await getActiveMembershipStatus(session.email, planMap);
+    if (status.active && status.membership) {
+      const leaderMatchesAccount =
+        normalizeEmail(leader.email) === normalizeEmail(session.email) ||
+        (student?.rollNo && normalizeRollNo(leader.rollNo) === normalizeRollNo(student.rollNo));
+      if (leaderMatchesAccount) {
+        isIsfMember = true;
+        appliedPlanId = String(status.membership.planId || '');
+        appliedPlanName = String(status.membership.planName || 'IETE-ISF Membership');
+        isfMemberId = String(status.membership.ieteMemberId || status.membership.id || student?.rollNo || '');
+        waiverVerified = true;
+      }
+    }
   }
-  const { event, total } = priceFest(content.festEvents, clean(body.eventId, 80), isIsfMember);
+
+  const priced = priceFest(content.festEvents, clean(body.eventId, 80), {
+    isIsfMember,
+    planId: appliedPlanId,
+  });
+  const { event, total, standardFee, discountAmount } = priced;
   const teammates = (Array.isArray(body.teammates) ? body.teammates : [])
     .map((t) => clean(t, 100))
     .filter(Boolean);
@@ -169,18 +216,6 @@ async function buildFest(body, content) {
   const track = clean(body.track, 120);
   if (event.tracks?.length && track && !event.tracks.includes(track)) {
     throw httpError(400, 'Please pick one of the listed tracks.');
-  }
-
-  // The member fee is only for a leader who really is a member.
-  let waiverVerified = null;
-  if (isIsfMember) {
-    waiverVerified = await isVerifiedMember({ identifier: isfMemberId, rollNo: leader.rollNo });
-    if (!waiverVerified) {
-      throw httpError(
-        400,
-        'We could not find an ISF membership with that ID for the team leader\'s roll number. Check both, or choose Non-ISF. If you are a member, the IETE desk at the ECE Block can help.'
-      );
-    }
   }
 
   return {
@@ -197,6 +232,10 @@ async function buildFest(body, content) {
     teammates,
     isIsfMember,
     isfMemberId,
+    appliedPlanId,
+    appliedPlanName,
+    standardFee,
+    discountAmount,
     waiverVerified,
     customer: { name: leader.name, email: leader.email, phone: leader.phone, rollNo: leader.rollNo },
     amount: total,
@@ -231,10 +270,23 @@ export default route(async (req, res) => {
   const build = BUILDERS[body.kind];
   if (!build) throw httpError(400, 'Unknown checkout type.');
 
+  const session = getMemberSession(req);
+  const student = session ? await getStudentByEmail(session.email) : null;
+
+  // Membership applications are strictly for logged-in CBIT students.
+  if (body.kind === 'membership') {
+    if (!session) {
+      throw httpError(401, 'Please sign in first to take IETE-ISF membership.');
+    }
+    if (!student?.isCbitStudent) {
+      throw httpError(403, 'Only CBIT students can take IETE-ISF membership from this website.');
+    }
+  }
+
   const { content } = await getPublished();
   let record;
   try {
-    record = await build(body, content);
+    record = await build(body, content, { session, student });
   } catch (err) {
     if (err instanceof PricingError) throw httpError(400, err.message);
     throw err;

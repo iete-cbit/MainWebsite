@@ -332,21 +332,41 @@ export async function sendInboxNotification(record) {
   if (record.kind === 'message') {
     const { label, title } = {
       seat: { label: 'Reserve Seat', title: 'New Seat Reservation' },
-      join: { label: 'Join or Pitch a Project', title: 'New Wing Join Request' },
+      join: {
+        label: record.pitchMode === 'pitch' ? 'Pitch a Project' : 'Join a Wing',
+        title: record.pitchMode === 'pitch' ? 'New Project Pitch' : 'New Wing Join Request',
+      },
     }[record.category] || { label: 'Chat with a Student', title: 'New Student Message' };
+    const linkList = Array.isArray(record.links) ? record.links : [];
+    const fileList = Array.isArray(record.attachments) ? record.attachments : [];
+    const linksText = linkList.length ? `\n\nLinks:\n${linkList.map((l) => `- ${l.label}: ${l.url}`).join('\n')}` : '';
+    const filesText = fileList.length ? `\n\nAttachments:\n${fileList.map((f) => `- ${f.fileName}`).join('\n')}` : '';
+    const linksHtml = linkList.length
+      ? `<div style="margin-top:12px;"><div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Links</div>${linkList
+          .map((l) => `<div style="font-size:12px;margin:2px 0;"><a href="${escapeHtml(l.url)}" style="color:#0304d2;">${escapeHtml(l.label || l.url)}</a></div>`)
+          .join('')}</div>`
+      : '';
+    const filesHtml = fileList.length
+      ? `<div style="margin-top:10px;"><div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Attachments (${fileList.length})</div><div style="font-size:12px;color:#475569;">${fileList
+          .map((f) => escapeHtml(f.fileName))
+          .join(' · ')} — open in /admin → Inbox to download</div></div>`
+      : '';
     return sendSafe({
       to: clubTo,
-      subject: `${title}: ${record.personName || 'CBIT IETE'} — ${record.senderName}`,
-      textContent: `New request from ${label}:\n\nTo: ${record.personName || 'General'}\nFrom: ${record.senderName}${record.rollNo ? `\nRoll No: ${record.rollNo}` : ''}\nContact: ${record.senderContact}\nTopic: ${record.topic || '-'}\n\n${record.message}\n\nView in /admin → Inbox.`,
+      subject: `${title}: ${record.projectTitle || record.personName || 'CBIT IETE'} — ${record.senderName}`,
+      textContent: `New request from ${label}:\n\nWing/To: ${record.personName || 'General'}${record.projectTitle ? `\nProject: ${record.projectTitle}` : ''}\nFrom: ${record.senderName}${record.rollNo ? `\nRoll No: ${record.rollNo}` : ''}${record.college ? `\nCollege: ${record.college}` : ''}${record.teamMembers ? `\nTeam: ${record.teamMembers}` : ''}\nContact: ${record.senderContact}\nTopic: ${record.topic || '-'}\n\n${record.message}${linksText}${filesText}\n\nView in /admin → Inbox.`,
       htmlContent: emailShell(
         title,
-        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone sent a request via <strong>${label}</strong>. Open <strong>/admin → Inbox</strong> to respond.</p>${detailRows([
-          ['To', record.personName || 'General'],
+        `<p style="font-size:14px;color:#475569;margin:0 0 10px;">Someone submitted a request via <strong>${label}</strong>. Open <strong>/admin → Inbox</strong> to review.</p>${detailRows([
+          ['Wing / To', record.personName || 'General'],
+          ['Project Title', record.projectTitle],
           ['From', record.senderName],
           ['Roll No', record.rollNo],
+          ['College', record.college],
+          ['Team', record.teamMembers],
           ['Contact', record.senderContact],
           ['Topic', record.topic],
-        ])}<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;color:#1e293b;white-space:pre-wrap;">${escapeHtml(record.message)}</div>`
+        ])}<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;color:#1e293b;white-space:pre-wrap;">${escapeHtml(record.message)}</div>${linksHtml}${filesHtml}`
       ),
     });
   }

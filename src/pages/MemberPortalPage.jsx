@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   User,
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
+import CollegePicker from '../components/CollegePicker';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -585,13 +586,14 @@ function EventPassCard({ f }) {
 
 /* ------------------------------------------------------------------ Auth Card (Sign In / Sign Up) */
 
-function MemberLoginCard({ onLoggedIn }) {
+function MemberLoginCard({ onLoggedIn, redirectNotice }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [step, setStep] = useState('form'); // 'form' | 'otp'
   const [identifier, setIdentifier] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupRollNo, setSignupRollNo] = useState('');
   const [signupName, setSignupName] = useState('');
+  const [signupYear, setSignupYear] = useState('2nd Year');
   const [isCbitStudent, setIsCbitStudent] = useState(false);
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
@@ -625,7 +627,9 @@ function MemberLoginCard({ onLoggedIn }) {
           body: {
             email: signupEmail.trim(),
             rollNo: signupRollNo.trim(),
+            college: isCbitStudent ? 'CHAITANYA BHARATHI INSTITUTE OF TECHNOLOGY' : '',
             name: signupName.trim(),
+            year: signupYear,
             isCbitStudent,
           },
         });
@@ -730,10 +734,9 @@ function MemberLoginCard({ onLoggedIn }) {
         {step === 'form' ? (
           mode === 'signin' ? (
             <form onSubmit={requestCode} className="mp-auth-body">
+              {redirectNotice && <div className="mp-alert mp-alert-ok">{redirectNotice}</div>}
               <p className="mp-auth-desc">
-                Sign in with your linked <strong>Email</strong> or <strong>Roll Number</strong> to
-                receive a 6-digit OTP and view your event QR codes, slots, certificates, orders,
-                and membership pass.
+                Enter your email or roll number to sign in.
               </p>
 
               {error && <div className="mp-alert mp-alert-error">{error}</div>}
@@ -771,10 +774,9 @@ function MemberLoginCard({ onLoggedIn }) {
             </form>
           ) : (
             <form onSubmit={requestCode} className="mp-auth-body">
+              {redirectNotice && <div className="mp-alert mp-alert-ok">{redirectNotice}</div>}
               <p className="mp-auth-desc">
-                Enter both your <strong>Email</strong> and unique <strong>Roll Number</strong>.
-                We&apos;ll send a 6-digit OTP to verify your email before creating your account. Use the
-                same email you paid or registered with, so your passes and membership show up.
+                Create your account using your email and roll number.
               </p>
 
               {error && <div className="mp-alert mp-alert-error">{error}</div>}
@@ -796,7 +798,7 @@ function MemberLoginCard({ onLoggedIn }) {
 
               <div>
                 <label htmlFor="signup-roll" className="mp-label">
-                  Roll Number * (must be unique)
+                  Roll Number *
                 </label>
                 <input
                   id="signup-roll"
@@ -821,6 +823,24 @@ function MemberLoginCard({ onLoggedIn }) {
                   onChange={(e) => setSignupName(e.target.value)}
                   className="mp-input"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="signup-year" className="mp-label">
+                  Year of Study *
+                </label>
+                <select
+                  id="signup-year"
+                  required
+                  value={signupYear}
+                  onChange={(e) => setSignupYear(e.target.value)}
+                  className="mp-input"
+                >
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                  <option value="3rd Year">3rd Year</option>
+                  <option value="4th Year">4th Year</option>
+                </select>
               </div>
 
               <label className="mp-cbit-check">
@@ -904,6 +924,94 @@ function MemberLoginCard({ onLoggedIn }) {
             </div>
           </form>
         )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Immediate Full College Name Step */
+
+function CollegeNameGateCard({ email, rollNo, onSaved, onLogout }) {
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!selected?.name) {
+      setError('Please search and select your college from the list, or add its full official name manually.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await api('/api/member?action=update-college', {
+        method: 'POST',
+        body: {
+          college: selected.name,
+          aisheCode: selected.aisheCode || '',
+          isCustom: Boolean(selected.isCustom),
+        },
+      });
+      notifyStudentAuthChange();
+      await onSaved();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mp-auth-wrap">
+      <div className="mp-auth-card mp-auth-card--college">
+        <div className="mp-auth-head">
+          <div className="mp-auth-logo">
+            <img src="/IETE_Logo.png" alt="CBIT IETE Crest" />
+          </div>
+          <div>
+            <span className="mp-auth-eyebrow">One Quick Step · {rollNo || email}</span>
+            <h1 className="mp-auth-title">Select Your College</h1>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mp-auth-body">
+          <p className="mp-auth-desc">
+            Search and select your college to continue.
+          </p>
+
+          {error && <div className="mp-alert mp-alert-error">{error}</div>}
+
+          <div>
+            <label htmlFor="full-college-name" className="mp-label">
+              College / University *
+            </label>
+            <CollegePicker
+              inputId="full-college-name"
+              value={selected}
+              onChange={(next) => {
+                setSelected(next);
+                setError('');
+              }}
+              emailHint={email}
+              rollHint={rollNo}
+              autoFocus
+            />
+          </div>
+
+          <button type="submit" disabled={busy || !selected?.name} className="mp-btn mp-btn-primary">
+            {busy && <Loader2 size={16} className="animate-spin" />}
+            {busy ? 'Saving college...' : 'Save & Continue to Dashboard'}
+          </button>
+
+          <div className="mp-auth-foot">
+            <button type="button" onClick={onLogout} className="mp-text-btn mp-text-muted">
+              ← Sign out ({email})
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -1048,6 +1156,11 @@ function SavedProfileEditor({ profile, onUpdated }) {
     name: profile.name || '',
     phone: profile.phone || '',
     college: profile.college || '',
+    aisheCode: profile.aisheCode || '',
+    collegeState: profile.collegeState || '',
+    collegeDistrict: profile.collegeDistrict || '',
+    collegeVerified: Boolean(profile.collegeVerified),
+    isCustomCollege: false,
     officialEmail: profile.officialEmail || '',
     branch: profile.branch || '',
     year: profile.year || '',
@@ -1065,6 +1178,11 @@ function SavedProfileEditor({ profile, onUpdated }) {
       name: profile.name || '',
       phone: profile.phone || '',
       college: profile.college || '',
+      aisheCode: profile.aisheCode || '',
+      collegeState: profile.collegeState || '',
+      collegeDistrict: profile.collegeDistrict || '',
+      collegeVerified: Boolean(profile.collegeVerified),
+      isCustomCollege: false,
       officialEmail: profile.officialEmail || '',
       branch: profile.branch || '',
       year: profile.year || '',
@@ -1086,7 +1204,7 @@ function SavedProfileEditor({ profile, onUpdated }) {
         body: form,
       });
       notifyStudentAuthChange();
-      setSuccess('Saved! These details will auto-fill on future event, hackathon, and registration forms.');
+      setSuccess('Saved!');
       setEditing(false);
       await onUpdated();
     } catch (err) {
@@ -1104,7 +1222,7 @@ function SavedProfileEditor({ profile, onUpdated }) {
             Auto-Fill Registration Details
           </div>
           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-            Save once here to auto-fill events, hackathons, fest registrations, merch, and membership forms.
+            Your details will auto-fill future registration forms.
           </div>
         </div>
         {!editing && (
@@ -1135,9 +1253,36 @@ function SavedProfileEditor({ profile, onUpdated }) {
             <label className="mp-label" htmlFor="prof-phone">Phone / WhatsApp</label>
             <input id="prof-phone" type="tel" placeholder="10-digit mobile number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="mp-input" />
           </div>
-          <div>
-            <label className="mp-label" htmlFor="prof-college">College Name</label>
-            <input id="prof-college" type="text" placeholder="e.g. CBIT, Hyderabad" value={form.college} onChange={(e) => setForm({ ...form, college: e.target.value })} className="mp-input" />
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label className="mp-label" htmlFor="prof-college">College / University</label>
+            <CollegePicker
+              inputId="prof-college"
+              value={
+                form.college
+                  ? {
+                      name: form.college,
+                      aisheCode: form.aisheCode,
+                      state: form.collegeState,
+                      district: form.collegeDistrict,
+                      verified: form.collegeVerified,
+                      isCustom: form.isCustomCollege,
+                    }
+                  : null
+              }
+              onChange={(sel) =>
+                setForm({
+                  ...form,
+                  college: sel?.name || '',
+                  aisheCode: sel?.aisheCode || '',
+                  collegeState: sel?.state || '',
+                  collegeDistrict: sel?.district || '',
+                  collegeVerified: Boolean(sel?.verified),
+                  isCustomCollege: Boolean(sel?.isCustom),
+                })
+              }
+              emailHint={profile.officialEmail || profile.email || ''}
+              rollHint={profile.rollNo || ''}
+            />
           </div>
           <div>
             <label className="mp-label" htmlFor="prof-official-email">Official College Email</label>
@@ -1198,6 +1343,11 @@ function SavedProfileEditor({ profile, onUpdated }) {
 /* ------------------------------------------------------------------ Unified Dashboard */
 
 export default function MemberPortalPage({ cartCount, onOpenCart }) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawNext = searchParams.get('next') || '';
+  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '';
+
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -1217,6 +1367,19 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
   useEffect(() => {
     loadMember();
   }, [loadMember]);
+
+  const handleAuthSuccess = useCallback(async () => {
+    try {
+      const res = await api('/api/member?action=me');
+      setData(res);
+      if (safeNext && res?.authed && !res?.needsCollege) {
+        navigate(safeNext, { replace: true });
+      }
+    } catch (err) {
+      setLoadError(err.message);
+      setData({ authed: false });
+    }
+  }, [safeNext, navigate]);
 
   const handleLogout = async () => {
     await api('/api/member?action=logout', { method: 'POST' }).catch(() => {});
@@ -1242,7 +1405,29 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             <div className="mp-alert mp-alert-error">{loadError}</div>
           </div>
         )}
-        <MemberLoginCard onLoggedIn={loadMember} />
+        <MemberLoginCard
+          onLoggedIn={handleAuthSuccess}
+          redirectNotice={
+            safeNext === '/membership'
+              ? 'Please sign in to apply for CBIT membership.'
+              : /^\/projects\/(?:[^/]+\/)?pitch$/.test(safeNext)
+              ? 'Please sign in to join a wing or pitch a project.'
+              : ''
+          }
+        />
+      </div>
+    );
+  }
+
+  if (data.needsCollege) {
+    return (
+      <div className="mp-page">
+        <CollegeNameGateCard
+          email={data.studentAccount?.email || data.profile?.email || ''}
+          rollNo={data.studentAccount?.rollNo || data.profile?.rollNo || ''}
+          onSaved={handleAuthSuccess}
+          onLogout={handleLogout}
+        />
       </div>
     );
   }

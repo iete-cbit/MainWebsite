@@ -1411,9 +1411,25 @@ export function InboxAdmin({ showToast }) {
   const pendingProfiles = profiles.records.filter((p) => p.status === 'pending').length || undefined;
 
   const exportRequests = () => {
-    const rows = [['Received', 'Type', 'Event / wing', 'Name', 'Roll No', 'Email', 'Message', 'Status']];
+    const rows = [
+      ['Received', 'Type', 'Event / wing', 'Project Title', 'Name', 'Roll No', 'College', 'Email', 'Teammates', 'Links', 'Attachments', 'Message', 'Status'],
+    ];
     requests.forEach((m) =>
-      rows.push([m.createdAt, m.topic, m.personName, m.senderName, m.rollNo, m.senderContact, m.message, m.status])
+      rows.push([
+        m.createdAt,
+        m.topic,
+        m.personName,
+        m.projectTitle || '',
+        m.senderName,
+        m.rollNo,
+        m.college || '',
+        m.senderContact,
+        m.teamMembers || '',
+        (m.links || []).map((l) => `${l.label || l.url}: ${l.url}`).join(' | '),
+        (m.attachments || []).map((a) => a.fileName).join(' | '),
+        m.message,
+        m.status,
+      ])
     );
     downloadTextFile('cbit-iete-seat-and-join-requests.csv', toCsv(rows), 'text/csv;charset=utf-8');
   };
@@ -1476,12 +1492,87 @@ export function InboxAdmin({ showToast }) {
                 <div key={m.id} className="adm-item is-top">
                   <div className="adm-item-body">
                     <div>
-                      <h3>{m.senderName} {isNew && <Badge tone="new">New</Badge>}</h3>
-                      <div>To: {m.personName}{m.topic && ` · ${m.topic}`}</div>
+                      <h3>
+                        {m.projectTitle || m.senderName}{' '}
+                        {m.category === 'join' && (
+                          <Badge tone={m.pitchMode === 'pitch' ? 'paid' : 'neutral'}>
+                            {m.pitchMode === 'pitch' ? 'Project Pitch' : 'Wing Join'}
+                          </Badge>
+                        )}{' '}
+                        {isNew && <Badge tone="new">New</Badge>}
+                      </h3>
                       <div>
-                        Reply to: {m.senderContact}{m.rollNo && ` · Roll No ${m.rollNo}`} · {fmtDate(m.createdAt)}
+                        {m.projectTitle ? `By: ${m.senderName} · ` : ''}
+                        To: {m.personName}{m.topic && ` · ${m.topic}`}
                       </div>
+                      <div>
+                        Reply to: {m.senderContact}
+                        {m.rollNo && ` · Roll No ${m.rollNo}`}
+                        {m.college && ` · ${m.college}`} · {fmtDate(m.createdAt)}
+                      </div>
+                      {m.teamMembers && (
+                        <div className="mt-1 text-xs text-slate-600">
+                          <strong>Team:</strong> {m.teamMembers}
+                        </div>
+                      )}
                       <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap">{m.message}</p>
+
+                      {Array.isArray(m.links) && m.links.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.65rem' }}>
+                          {m.links.map((lnk, idx) => (
+                            <a
+                              key={idx}
+                              href={lnk.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                padding: '0.26rem 0.65rem',
+                                borderRadius: '999px',
+                                backgroundColor: '#eef1ff',
+                                border: '1px solid #c7d2fe',
+                                color: '#0304d2',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {lnk.label || lnk.url} ↗
+                            </a>
+                          ))}
+                        </div>
+                      )}
+
+                      {Array.isArray(m.attachments) && m.attachments.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.5rem' }}>
+                          {m.attachments.map((att) => (
+                            <a
+                              key={att.fileId}
+                              href={`/api/admin?action=pitch-file&id=${encodeURIComponent(m.id)}&fileId=${encodeURIComponent(att.fileId)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                padding: '0.26rem 0.65rem',
+                                borderRadius: '999px',
+                                backgroundColor: '#f8fafc',
+                                border: '1px solid #cbd5e1',
+                                color: '#0f172a',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {att.fileName}
+                              {att.size ? ` (${Math.max(1, Math.round(att.size / 1024))} KB)` : ''}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <Actions stack>

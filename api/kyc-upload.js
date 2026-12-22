@@ -14,6 +14,7 @@ import { incrWithTtl } from './_lib/store.js';
 import { uploadKycFile, signKycToken } from './_lib/gdrive.js';
 import { getPublished } from './_lib/content.js';
 import { paymentMode } from './_lib/razorpay.js';
+import { getMemberSession, getStudentByEmail } from './_lib/memberAuth.js';
 
 const ALLOWED_SLOTS = new Set(['passport', 'aadhaarFront', 'aadhaarBack']);
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -33,6 +34,16 @@ function matchesMagicBytes(buf, mimeType) {
 
 export default route(async (req, res) => {
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed.');
+
+  // Only logged-in CBIT students may upload membership KYC documents.
+  const session = getMemberSession(req);
+  if (!session) {
+    throw httpError(401, 'Please sign in first to apply for membership.');
+  }
+  const student = await getStudentByEmail(session.email);
+  if (!student?.isCbitStudent) {
+    throw httpError(403, 'Only CBIT students can take IETE-ISF membership from this website.');
+  }
 
   const ip = clientIp(req);
   const count = await incrWithTtl(`kyc-upload-ip:${ip}`, 10 * 60);

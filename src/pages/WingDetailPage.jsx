@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, MapPin, Clock, CheckCircle2, Send, X } from 'lucide-react';
+import { ArrowLeft, MapPin, Clock, CheckCircle2, Rocket } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
-import { api } from '../utils/api';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function WingDetailPage() {
@@ -12,38 +11,7 @@ export default function WingDetailPage() {
   const student = useStudentProfile();
   const { projectWings } = siteData;
   const wing = projectWings.find((w) => w.slug === wingSlug);
-
-  const [pitchOpen, setPitchOpen] = useState(false);
-  const [pitchSubmitted, setPitchSubmitted] = useState(false);
-  const [pitch, setPitch] = useState({ name: '', rollNo: '', email: '', message: '' });
-
-  useEffect(() => {
-    if (!student?.authed) return;
-    const p = student.profile || {};
-    const acct = student.studentAccount || {};
-    setPitch((prev) => ({
-      ...prev,
-      name: prev.name || p.name || '',
-      rollNo: prev.rollNo || acct.rollNo || p.rollNo || '',
-      email: prev.email || acct.email || p.email || '',
-    }));
-  }, [student]);
-  const [pitchBusy, setPitchBusy] = useState(false);
-  const [pitchError, setPitchError] = useState('');
-
-  const handlePitch = async (e) => {
-    e.preventDefault();
-    setPitchBusy(true);
-    setPitchError('');
-    try {
-      await api('/api/submit', { method: 'POST', body: { type: 'join', target: wing.name, ...pitch } });
-      setPitchSubmitted(true);
-    } catch (err) {
-      setPitchError(err.message);
-    } finally {
-      setPitchBusy(false);
-    }
-  };
+  const hidePitch = Boolean(student?.authed && !student?.isCbitStudent);
 
   if (!wing) {
     return (
@@ -174,91 +142,17 @@ export default function WingDetailPage() {
                 </li>
               ))}
             </ul>
-            <button
-              onClick={() => {
-                setPitchOpen(true);
-                setPitchSubmitted(false);
-                setPitchError('');
-              }}
-              className="w-full mt-4 py-3 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm cursor-pointer"
-            >
-              Join or Pitch a Project
-            </button>
+            {!hidePitch && (
+              <Link
+                to={`/projects/${wing.slug}/pitch`}
+                className="w-full mt-4 py-3 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Rocket className="w-4 h-4" /> Join or Pitch a Project
+              </Link>
+            )}
           </div>
         </aside>
       </div>
-
-      {/* Clean Pitch Modal */}
-      {pitchOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPitchOpen(false)}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 sm:p-7 space-y-4 modal-pop"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-lg">Join {wing.shortName}</h3>
-              <button onClick={() => setPitchOpen(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {pitchSubmitted ? (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900">
-                Request sent for <strong>{pitch.name}</strong>. The wing meets {wing.meetingTime}, and the team
-                will reply to {pitch.email}.
-              </div>
-            ) : (
-              <form onSubmit={handlePitch} className="space-y-3">
-                {pitchError && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{pitchError}</div>
-                )}
-                <input
-                  type="text"
-                  required
-                  placeholder="Student Name"
-                  value={pitch.name}
-                  onChange={(e) => setPitch({ ...pitch, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="CBIT Roll Number"
-                  value={pitch.rollNo}
-                  onChange={(e) => setPitch({ ...pitch, rollNo: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-                />
-                <input
-                  type="email"
-                  required
-                  placeholder="Email ID"
-                  value={pitch.email}
-                  onChange={(e) => setPitch({ ...pitch, email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Project Idea / Interest Area"
-                  value={pitch.message}
-                  onChange={(e) => setPitch({ ...pitch, message: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-                />
-                <button
-                  type="submit"
-                  disabled={pitchBusy}
-                  className="w-full py-2.5 rounded-lg bg-iete-600 disabled:opacity-70 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Send className="w-4 h-4" /> {pitchBusy ? 'Sending...' : 'Submit Request'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

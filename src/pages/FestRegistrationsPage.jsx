@@ -16,12 +16,13 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
+import { computeFestPlanPricing } from '../utils/pricing';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { festEvents } = siteData;
+  const { festEvents, membershipPlans = [] } = siteData;
   const [searchParams] = useSearchParams();
   const initialSlug = searchParams.get('event');
   const [selectedEventId, setSelectedEventId] = useState(
@@ -29,8 +30,6 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   );
   const selectedEvent = festEvents.find((f) => f.id === selectedEventId) || festEvents[0];
 
-  const [isIsfMember, setIsIsfMember] = useState(true);
-  const [isfMemberId, setIsfMemberId] = useState('');
   const [teamName, setTeamName] = useState('');
   const [college, setCollege] = useState('CBIT, Hyderabad');
   const [selectedTrack, setSelectedTrack] = useState(selectedEvent?.tracks?.[0] || '');
@@ -73,14 +72,6 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     if (p.college) {
       setCollege((prev) => (prev === 'CBIT, Hyderabad' || !prev ? p.college : prev));
     }
-    if (student.activeMembership?.ieteMemberId || student.activeMembership?.id || roll) {
-      setIsfMemberId(
-        (prev) => prev || student.activeMembership?.ieteMemberId || student.activeMembership?.id || roll
-      );
-    }
-    if (student.isMember === false && !student.isCbitStudent) {
-      setIsIsfMember(false);
-    }
   }, [student]);
 
   if (!selectedEvent) {
@@ -94,8 +85,22 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     );
   }
 
-  const isfFeeLabel = Number(selectedEvent.isfFee) > 0 ? `₹${selectedEvent.isfFee}` : 'Free';
-  const payableAmount = isIsfMember ? selectedEvent.isfFee : selectedEvent.standardFee;
+  const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
+  const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
+  const activePlanName = hasActiveMember ? String(student.activeMembership.planName || 'IETE-ISF Membership') : '';
+  const pricing = computeFestPlanPricing(selectedEvent, hasActiveMember ? activePlanId : '');
+  const payableAmount = pricing.finalFee;
+  const planFeeSummary = membershipPlans
+    .map((p) => {
+      const pp = computeFestPlanPricing(selectedEvent, p.id);
+      if (!pp.hasDiscount) return null;
+      return `${p.year || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+    })
+    .filter(Boolean);
+  const feeSummaryText =
+    planFeeSummary.length > 0
+      ? `${planFeeSummary.join(' · ')} · Non-Member: ₹${selectedEvent.standardFee}`
+      : `Member: ${Number(selectedEvent.isfFee) > 0 ? `₹${selectedEvent.isfFee}` : 'Free'} · Standard: ₹${selectedEvent.standardFee}`;
 
   const addMember = () => {
     if (members.length + 1 < selectedEvent.maxTeam) {
@@ -114,10 +119,6 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       setError('Please complete all required team leader fields.');
       return;
     }
-    if (isIsfMember && !isfMemberId.trim()) {
-      setError('Please enter your CBIT Roll No. or ISF ID for the member fee.');
-      return;
-    }
 
     setBusy(true);
     try {
@@ -125,8 +126,6 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         {
           kind: 'fest',
           eventId: selectedEvent.id,
-          isIsfMember,
-          isfMemberId,
           teamName,
           college,
           track: selectedTrack,
@@ -265,8 +264,8 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                 <span>Team: {selectedEvent.teamSize}</span>
               </div>
               <div className="flex items-center gap-2 font-semibold text-emerald-700">
-                <Ticket className="w-4 h-4" />
-                <span>ISF: {isfFeeLabel} · Standard: ₹{selectedEvent.standardFee}</span>
+                <Ticket className="w-4 h-4 shrink-0" />
+                <span>{feeSummaryText}</span>
               </div>
             </div>
 
@@ -339,46 +338,55 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="p-4 rounded-xl bg-iete-50 border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-iete-950">CBIT IETE-ISF Member?</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsIsfMember(true)}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                      isIsfMember ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    Yes ({isfFeeLabel})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsIsfMember(false)}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                      !isIsfMember ? 'bg-iete-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    Non-ISF (₹{selectedEvent.standardFee})
-                  </button>
+            {hasActiveMember ? (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {pricing.hasDiscount ? `Member discount applied (${pricing.label})` : 'Active member detected'}
+                  </span>
+                  <span className="text-sm font-extrabold text-emerald-900">
+                    {payableAmount === 0 ? 'Free' : `₹${payableAmount}`}
+                  </span>
                 </div>
+                <p className="text-xs text-emerald-700">
+                  {activePlanName}
+                  {pricing.hasDiscount ? ` · Standard fee ₹${pricing.standardFee}, saved ₹${pricing.discountAmount}` : ''}
+                </p>
               </div>
-              {isIsfMember && (
-                <>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Enter ISF Member ID or CBIT Roll No."
-                    value={isfMemberId}
-                    onChange={(e) => setIsfMemberId(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-                  />
-                  <p className="text-[11px] text-slate-500">
-                    The team leader must be the ISF member. We check this against their roll number below.
-                  </p>
-                </>
-              )}
-            </div>
+            ) : student?.authed && student?.membershipState === 'pending_hq' ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3">
+                <div className="text-xs text-amber-900">
+                  Membership pending approval — standard fee applies.
+                </div>
+                <span className="text-sm font-extrabold text-amber-950 shrink-0">
+                  ₹{selectedEvent.standardFee}
+                </span>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-iete-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-iete-950">
+                    Registration Fee: ₹{selectedEvent.standardFee}
+                  </div>
+                  {!student?.authed ? (
+                    <Link
+                      to={`/login?next=${encodeURIComponent(`/fest-registrations?event=${selectedEvent.id}`)}`}
+                      className="text-xs font-semibold text-iete-600 hover:underline"
+                    >
+                      IETE member? Sign in for your discount →
+                    </Link>
+                  ) : student?.isCbitStudent ? (
+                    <Link to="/membership" className="text-xs font-semibold text-iete-600 hover:underline">
+                      Take membership for member discounts →
+                    </Link>
+                  ) : null}
+                </div>
+                <span className="text-sm font-extrabold text-iete-950">
+                  ₹{selectedEvent.standardFee}
+                </span>
+              </div>
+            )}
 
             <div className="grid sm:grid-cols-2 gap-4">
               <input

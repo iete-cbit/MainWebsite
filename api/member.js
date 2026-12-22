@@ -20,12 +20,14 @@ import {
   verifySignupOtp,
   updateStudentRollNo,
   updateStudentCbitStatus,
+  updateStudentCollege,
   updateStudentProfile,
   getStudentByEmail,
   normalizeEmail,
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
+import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
 
 function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
   const validity = computeMembershipValidity(rec, planObj);
@@ -79,7 +81,9 @@ export default route(async (req, res) => {
     const result = await requestSignupOtp(req, {
       email: clean(body.email, 160),
       rollNo: clean(body.rollNo, 30),
+      college: clean(body.college, 140),
       name: clean(body.name, 100),
+      year: clean(body.year, 24),
       isCbitStudent: Boolean(body.isCbitStudent),
     });
     return sendJson(res, 200, result);
@@ -118,6 +122,22 @@ export default route(async (req, res) => {
     const body = await readBody(req);
     const updated = await updateStudentCbitStatus(session, Boolean(body.isCbitStudent));
     return sendJson(res, 200, { ok: true, ...updated });
+  }
+
+  if (action === 'update-college' && req.method === 'POST') {
+    const session = requireMember(req);
+    const body = await readBody(req);
+    const updated = await updateStudentCollege(session, {
+      college: clean(body.college, 140),
+      aisheCode: clean(body.aisheCode, 30),
+      isCustom: Boolean(body.isCustom),
+    });
+    return sendJson(
+      res,
+      200,
+      { ok: true, ...updated },
+      { 'Set-Cookie': createMemberCookie(req, { email: updated.email, rollNo: updated.rollNo }) }
+    );
   }
 
   if (action === 'update-profile' && req.method === 'POST') {
@@ -198,7 +218,17 @@ export default route(async (req, res) => {
 
     const memberships = myMemberships;
     const primary = memberships.find((m) => m.hqStatus === 'accepted') || memberships[0] || null;
-    const hasActiveMembership = memberships.some((m) => m.hqStatus === 'accepted');
+    const acceptedMemberships = memberships.filter((m) => m.hqStatus === 'accepted');
+    const hasActiveMembership = acceptedMemberships.some((m) => !m.isExpired);
+    const membershipState = hasActiveMembership
+      ? 'active'
+      : acceptedMemberships.length > 0
+      ? 'expired'
+      : memberships.some((m) => !m.hqStatus || m.hqStatus === 'applied')
+      ? 'pending_hq'
+      : memberships.some((m) => m.hqStatus === 'rejected')
+      ? 'rejected'
+      : 'none';
 
     const festEventMap = new Map((content.festEvents || []).map((evt) => [evt.id, evt]));
 
@@ -286,13 +316,28 @@ export default route(async (req, res) => {
       tshirtSize: '',
     };
     const isCbitStudent = Boolean(studentAccount?.isCbitStudent);
+    const storedCollege = isCbitStudent
+      ? CBIT_FULL_NAME
+      : String(studentAccount?.college || baseProfile.college || '').trim().toUpperCase();
+    const aisheCode = isCbitStudent
+      ? CBIT_AISHE_CODE
+      : String(studentAccount?.aisheCode || '').trim().toUpperCase();
+    const collegeState = isCbitStudent ? 'Telangana' : String(studentAccount?.collegeState || '');
+    const collegeDistrict = isCbitStudent ? 'Ranga Reddy' : String(studentAccount?.collegeDistrict || '');
+    const collegeVerified = isCbitStudent ? true : Boolean(studentAccount?.collegeVerified);
+    const needsCollege = !isCbitStudent && !aisheCode && !validateFullCollegeName(storedCollege).ok;
+
     const profile = {
       ...baseProfile,
       email: session.email || baseProfile.email || '',
       rollNo: currentRollNo || baseProfile.rollNo || '',
       name: studentAccount?.name || baseProfile.name || '',
       phone: studentAccount?.phone || baseProfile.phone || '',
-      college: studentAccount?.college || baseProfile.college || (isCbitStudent ? 'CBIT, Hyderabad' : ''),
+      college: storedCollege,
+      aisheCode,
+      collegeState,
+      collegeDistrict,
+      collegeVerified,
       officialEmail: studentAccount?.officialEmail || baseProfile.officialEmail || '',
       branch: studentAccount?.branch || baseProfile.branch || '',
       year: studentAccount?.year || baseProfile.year || '',
@@ -417,7 +462,9 @@ export default route(async (req, res) => {
       authed: true,
       isMember: memberships.length > 0,
       hasActiveMembership,
+      membershipState,
       isCbitStudent,
+      needsCollege,
       hasAccount: Boolean(studentAccount),
       studentAccount: {
         email: session.email,
@@ -425,6 +472,10 @@ export default route(async (req, res) => {
         name: profile.name,
         phone: profile.phone,
         college: profile.college,
+        aisheCode,
+        collegeState,
+        collegeDistrict,
+        collegeVerified,
         officialEmail: profile.officialEmail,
         branch: profile.branch,
         year: profile.year,
@@ -433,6 +484,7 @@ export default route(async (req, res) => {
         dob: profile.dob,
         address: profile.address,
         isCbitStudent,
+        needsCollege,
         hasAccount: Boolean(studentAccount),
       },
       profile,

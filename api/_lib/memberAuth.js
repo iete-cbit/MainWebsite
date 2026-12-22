@@ -10,6 +10,12 @@ import { getCookie, httpError, clientIp } from './http.js';
 import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } from './store.js';
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
+import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
+import {
+  getCollegeByCode,
+  findExactCollegesByName,
+  registerCustomCollege,
+} from './colleges.js';
 
 const COOKIE = 'iete_member';
 const SESSION_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -120,6 +126,31 @@ export function normalizeRollNo(value) {
   return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+export function normalizeCollege(value, isCbitStudent = false) {
+  if (isCbitStudent) return 'CBIT';
+  const s = String(value || '').trim().toUpperCase();
+  if (!s) return '';
+  if (/\bCBIT\b/.test(s) || s.includes('CHAITANYA BHARATHI')) return 'CBIT';
+  return s.replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+
+function validateCollegeOrThrow(college, isCbitStudent) {
+  if (isCbitStudent) return { college: CBIT_FULL_NAME, collegeNorm: 'CBIT' };
+  const raw = String(college || '').trim();
+  if (!raw) {
+    // Allowed to be blank during Sign Up — immediately collected on the next screen before dashboard.
+    return { college: '', collegeNorm: '' };
+  }
+  const check = validateFullCollegeName(raw);
+  if (!check.ok) {
+    throw httpError(400, check.error);
+  }
+  return {
+    college: check.value,
+    collegeNorm: check.isCbit ? 'CBIT' : normalizeCollege(check.value, false),
+  };
+}
+
 function validateEmailOrThrow(email) {
   const clean = normalizeEmail(email);
   if (!clean || clean.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
@@ -137,8 +168,13 @@ function validateRollNoOrThrow(rollNo) {
   return { rollNo: display, rollNoNorm: norm };
 }
 
-function rollLockKey(rollNoNorm) {
-  return `student-roll:${rollNoNorm}`;
+function rollLockKey(collegeNorm, rollNoNorm) {
+  const h = crypto
+    .createHash('sha256')
+    .update(`${String(collegeNorm || '').toUpperCase()}|${String(rollNoNorm || '').toUpperCase()}`)
+    .digest('hex')
+    .slice(0, 24);
+  return `student-roll:${h}`;
 }
 
 export async function getStudentByEmail(email) {
@@ -147,27 +183,58 @@ export async function getStudentByEmail(email) {
   return (await hget(KINDS.student, clean)) || null;
 }
 
-async function findStudentByRollNorm(rollNoNorm, allStudents = null) {
-  if (!rollNoNorm) return null;
-  const list = allStudents || (await hgetall(KINDS.student));
-  return list.find((s) => normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNoNorm) || null;
+function studentCollegeNorm(s) {
+  if (s?.isCbitStudent || s?.aisheCode === CBIT_AISHE_CODE) return 'CBIT';
+  if (s?.aisheCode) return String(s.aisheCode).trim().toUpperCase();
+  return normalizeCollege(s?.collegeNorm || s?.college || '', Boolean(s?.isCbitStudent));
 }
 
-/** Checks if a roll number is already linked to any email other than `excludeEmail`. */
-async function assertRollNoAvailable(rollNoNorm, excludeEmail = '') {
+async function findStudentByCollegeRoll(collegeNorm, rollNoNorm, allStudents = null) {
+  if (!rollNoNorm || !collegeNorm) return null;
+  const list = allStudents || (await hgetall(KINDS.student));
+  return (
+    list.find(
+      (s) =>
+        studentCollegeNorm(s) === collegeNorm &&
+        normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNoNorm
+    ) || null
+  );
+}
+
+/** Checks if (college, rollNo) is already linked to any email other than `excludeEmail`. */
+async function assertRollNoAvailable(collegeNorm, rollNoNorm, excludeEmail = '') {
+  if (!collegeNorm || !rollNoNorm) return;
   const exclude = normalizeEmail(excludeEmail);
   const [ownerLock, match] = await Promise.all([
-    getJSON(rollLockKey(rollNoNorm)),
-    findStudentByRollNorm(rollNoNorm),
+    getJSON(rollLockKey(collegeNorm, rollNoNorm)),
+    findStudentByCollegeRoll(collegeNorm, rollNoNorm),
   ]);
   const lockedEmail = ownerLock?.email ? normalizeEmail(ownerLock.email) : '';
   const matchEmail = match?.email ? normalizeEmail(match.email) : '';
 
   if (lockedEmail && lockedEmail !== exclude) {
-    throw httpError(409, 'This roll number is already linked to another email address.');
+    throw httpError(409, 'This roll number is already registered for this college under another email address.');
   }
   if (matchEmail && matchEmail !== exclude) {
-    throw httpError(409, 'This roll number is already linked to another email address.');
+    throw httpError(409, 'This roll number is already registered for this college under another email address.');
+  }
+}
+
+async function moveRollLock({ email, oldCollegeNorm, oldRollNorm, newCollegeNorm, newRollNorm, now }) {
+  if (oldCollegeNorm && oldRollNorm && (oldCollegeNorm !== newCollegeNorm || oldRollNorm !== newRollNorm)) {
+    const oldKey = rollLockKey(oldCollegeNorm, oldRollNorm);
+    const oldLock = await getJSON(oldKey);
+    if (oldLock && normalizeEmail(oldLock.email) === email) {
+      await del(oldKey);
+    }
+  }
+  if (newCollegeNorm && newRollNorm) {
+    await setJSON(rollLockKey(newCollegeNorm, newRollNorm), {
+      email,
+      collegeNorm: newCollegeNorm,
+      rollNoNorm: newRollNorm,
+      updatedAt: now,
+    });
   }
 }
 
@@ -180,12 +247,21 @@ export async function resolveStudentOrLegacyAccount(identifier) {
   const rollNorm = normalizeRollNo(raw);
 
   const allStudents = await hgetall(KINDS.student);
-  const student =
-    allStudents.find(
-      (s) =>
-        normalizeEmail(s.email) === lower ||
-        (rollNorm && normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNorm)
-    ) || null;
+  const byEmail = allStudents.find((s) => normalizeEmail(s.email) === lower) || null;
+  let student = byEmail;
+
+  if (!student && rollNorm) {
+    const rollMatches = allStudents.filter(
+      (s) => normalizeRollNo(s.rollNoNorm || s.rollNo) === rollNorm
+    );
+    if (rollMatches.length > 1) {
+      throw httpError(
+        409,
+        'Multiple accounts share this roll number across different colleges. Please sign in using your registered email address instead.'
+      );
+    }
+    student = rollMatches[0] || null;
+  }
 
   if (student) {
     return {
@@ -304,7 +380,10 @@ export function computeMembershipValidity(rec, planObj) {
   } else {
     const planText = `${rec.planId || ''} ${rec.planName || ''} ${planObj?.duration || ''}`.toLowerCase();
     let years = 1;
-    if (planText.includes('tenure') || planText.includes('graduation') || planText.includes('3–4') || planText.includes('3-4') || planText.includes('4 year')) {
+    if (planText.includes('2nd')) years = 3;
+    else if (planText.includes('3rd')) years = 2;
+    else if (planText.includes('4th')) years = 1;
+    else if (planText.includes('tenure') || planText.includes('graduation') || planText.includes('3–4') || planText.includes('3-4') || planText.includes('4 year')) {
       const yearStr = String(rec.customer?.year || '').toLowerCase();
       if (yearStr.includes('1st')) years = 4;
       else if (yearStr.includes('2nd')) years = 3;
@@ -337,20 +416,24 @@ export function computeMembershipValidity(rec, planObj) {
   };
 }
 
-export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, name: rawName = '', isCbitStudent = false }) {
+export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, college: rawCollege = '', name: rawName = '', year: rawYear = '', isCbitStudent = false }) {
   const ip = clientIp(req);
   const ipCount = await incrWithTtl(`member-otp-ip:${ip}`, 10 * 60);
   if (ipCount > 30) throw httpError(429, 'Too many requests right now. Please wait a few minutes.');
 
   const email = validateEmailOrThrow(rawEmail);
   const { rollNo, rollNoNorm } = validateRollNoOrThrow(rawRoll);
+  const { college, collegeNorm } = validateCollegeOrThrow(rawCollege, Boolean(isCbitStudent));
   const name = String(rawName || '').trim().slice(0, 100);
+  const yearClean = String(rawYear || '').trim();
+  const allowedYears = new Set(['1st Year', '2nd Year', '3rd Year', '4th Year']);
+  const year = allowedYears.has(yearClean) ? yearClean : '';
 
   const existingEmail = await getStudentByEmail(email);
   if (existingEmail) {
     throw httpError(409, 'An account with this email already exists. Please switch to Sign In.');
   }
-  await assertRollNoAvailable(rollNoNorm);
+  await assertRollNoAvailable(collegeNorm, rollNoNorm);
 
   const key = otpStorageKey(email);
   const cooldownKey = `member-otp-cd:${key}`;
@@ -370,7 +453,10 @@ export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, 
       email,
       rollNo,
       rollNoNorm,
+      college,
+      collegeNorm,
       name,
+      year,
       isCbitStudent: Boolean(isCbitStudent),
       salt,
       codeHash,
@@ -384,7 +470,7 @@ export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, 
   if (brevoConfigured()) {
     await sendMemberOtpEmail({ to: email, name, code, expiresMinutes: 10 });
   } else {
-    console.log(`[TEMP OTP] Signup OTP for ${email} (${rollNo}): ${code} (expires in 10 min)`);
+    console.log(`[TEMP OTP] Signup OTP for ${email} (${college} / ${rollNo}): ${code} (expires in 10 min)`);
   }
 
   return {
@@ -420,29 +506,47 @@ export async function verifySignupOtp(req, { email: rawEmail, code }) {
     throw httpError(400, `Incorrect code (${OTP_MAX_ATTEMPTS - nextAttempts} attempts left).`);
   }
 
-  // Re-check uniqueness right before creating the account to prevent duplicates
+  const collegeNorm = rec.collegeNorm || normalizeCollege(rec.college, Boolean(rec.isCbitStudent));
+  // Re-check uniqueness right before creating the account to prevent duplicates within the same college
   const existingEmail = await getStudentByEmail(email);
   if (existingEmail) {
     await del(key);
     throw httpError(409, 'An account with this email already exists. Please switch to Sign In.');
   }
-  await assertRollNoAvailable(rec.rollNoNorm);
+  if (collegeNorm) {
+    await assertRollNoAvailable(collegeNorm, rec.rollNoNorm);
+  }
 
   const now = new Date().toISOString();
+  const isCbit = Boolean(rec.isCbitStudent);
   const studentRec = {
     id: email,
     kind: 'student',
     email,
     rollNo: rec.rollNo,
     rollNoNorm: rec.rollNoNorm,
+    college: isCbit ? CBIT_FULL_NAME : String(rec.college || '').toUpperCase(),
+    collegeNorm: isCbit ? 'CBIT' : collegeNorm,
+    aisheCode: isCbit ? CBIT_AISHE_CODE : '',
+    collegeState: isCbit ? 'Telangana' : '',
+    collegeDistrict: isCbit ? 'Ranga Reddy' : '',
+    collegeVerified: isCbit,
     name: rec.name || '',
-    isCbitStudent: Boolean(rec.isCbitStudent),
+    year: rec.year || '',
+    isCbitStudent: isCbit,
     status: 'confirmed',
     createdAt: now,
     updatedAt: now,
   };
 
-  await setJSON(rollLockKey(rec.rollNoNorm), { email, updatedAt: now });
+  await moveRollLock({
+    email,
+    oldCollegeNorm: '',
+    oldRollNorm: '',
+    newCollegeNorm: collegeNorm,
+    newRollNorm: rec.rollNoNorm,
+    now,
+  });
   await hset(KINDS.student, email, studentRec);
   await del(key);
 
@@ -456,20 +560,24 @@ export async function updateStudentRollNo(session, newRollRaw) {
   const { rollNo, rollNoNorm } = validateRollNoOrThrow(newRollRaw);
   const existing = await getStudentByEmail(email);
   const oldNorm = normalizeRollNo(existing?.rollNoNorm || existing?.rollNo || session.rollNo || '');
+  const collegeNorm = studentCollegeNorm(existing);
 
   if (existing && oldNorm === rollNoNorm && formatRollNo(existing.rollNo) === rollNo) {
     return { email, rollNo, rollNoNorm };
   }
 
-  await assertRollNoAvailable(rollNoNorm, email);
+  await assertRollNoAvailable(collegeNorm, rollNoNorm, email);
 
   const now = new Date().toISOString();
   const nextRec = {
+    ...(existing || {}),
     id: email,
     kind: 'student',
     email,
     rollNo,
     rollNoNorm,
+    college: existing?.college || (existing?.isCbitStudent ? CBIT_FULL_NAME : ''),
+    collegeNorm,
     name: existing?.name || '',
     isCbitStudent: Boolean(existing?.isCbitStudent),
     status: 'confirmed',
@@ -477,15 +585,15 @@ export async function updateStudentRollNo(session, newRollRaw) {
     updatedAt: now,
   };
 
-  await setJSON(rollLockKey(rollNoNorm), { email, updatedAt: now });
+  await moveRollLock({
+    email,
+    oldCollegeNorm: collegeNorm,
+    oldRollNorm: oldNorm,
+    newCollegeNorm: collegeNorm,
+    newRollNorm: rollNoNorm,
+    now,
+  });
   await hset(KINDS.student, email, nextRec);
-
-  if (oldNorm && oldNorm !== rollNoNorm) {
-    const oldLock = await getJSON(rollLockKey(oldNorm));
-    if (oldLock && normalizeEmail(oldLock.email) === email) {
-      await del(rollLockKey(oldNorm));
-    }
-  }
 
   return { email, rollNo, rollNoNorm };
 }
@@ -499,13 +607,56 @@ export async function updateStudentCbitStatus(session, isCbitStudent) {
   const nextFlag = Boolean(isCbitStudent);
   const rollNo = existing?.rollNo || formatRollNo(session.rollNo || '');
   const rollNoNorm = normalizeRollNo(existing?.rollNoNorm || rollNo);
+  const oldCollegeNorm = studentCollegeNorm(existing);
+
+  const nextCollege = nextFlag
+    ? CBIT_FULL_NAME
+    : oldCollegeNorm === 'CBIT'
+    ? ''
+    : existing?.college || '';
+  const nextAisheCode = nextFlag
+    ? CBIT_AISHE_CODE
+    : oldCollegeNorm === 'CBIT'
+    ? ''
+    : existing?.aisheCode || '';
+  const nextState = nextFlag
+    ? 'Telangana'
+    : oldCollegeNorm === 'CBIT'
+    ? ''
+    : existing?.collegeState || '';
+  const nextDistrict = nextFlag
+    ? 'Ranga Reddy'
+    : oldCollegeNorm === 'CBIT'
+    ? ''
+    : existing?.collegeDistrict || '';
+  const nextVerified = nextFlag
+    ? true
+    : oldCollegeNorm === 'CBIT'
+    ? false
+    : Boolean(existing?.collegeVerified);
+  const nextCollegeNorm = nextFlag
+    ? 'CBIT'
+    : nextAisheCode
+    ? String(nextAisheCode).toUpperCase()
+    : normalizeCollege(nextCollege, false);
+
+  if (nextCollegeNorm && rollNoNorm) {
+    await assertRollNoAvailable(nextCollegeNorm, rollNoNorm, email);
+  }
 
   const nextRec = {
+    ...(existing || {}),
     id: email,
     kind: 'student',
     email,
     rollNo,
     rollNoNorm,
+    college: nextCollege,
+    collegeNorm: nextCollegeNorm,
+    aisheCode: nextAisheCode,
+    collegeState: nextState,
+    collegeDistrict: nextDistrict,
+    collegeVerified: nextVerified,
     name: existing?.name || '',
     isCbitStudent: nextFlag,
     status: 'confirmed',
@@ -513,8 +664,124 @@ export async function updateStudentCbitStatus(session, isCbitStudent) {
     updatedAt: now,
   };
 
+  await moveRollLock({
+    email,
+    oldCollegeNorm,
+    oldRollNorm: rollNoNorm,
+    newCollegeNorm: nextCollegeNorm,
+    newRollNorm: rollNoNorm,
+    now,
+  });
   await hset(KINDS.student, email, nextRec);
-  return { email, rollNo, isCbitStudent: nextFlag };
+  return {
+    email,
+    rollNo,
+    isCbitStudent: nextFlag,
+    college: nextCollege,
+    aisheCode: nextAisheCode,
+    collegeState: nextState,
+    collegeDistrict: nextDistrict,
+    collegeVerified: nextVerified,
+  };
+}
+
+export async function updateStudentCollege(session, input) {
+  const email = normalizeEmail(session?.email);
+  if (!email) throw httpError(401, 'Please sign in first.');
+
+  const payload = typeof input === 'string' ? { college: input } : input || {};
+  const requestedCode = String(payload.aisheCode || '').trim().toUpperCase();
+  const rawCollege = String(payload.college || '').trim();
+  const isCustom = Boolean(payload.isCustom);
+
+  let selected = null;
+  if (requestedCode) {
+    selected = await getCollegeByCode(requestedCode);
+    if (!selected) {
+      throw httpError(400, 'Selected college was not found. Please pick it again from the search list.');
+    }
+  } else {
+    const check = validateFullCollegeName(rawCollege);
+    if (!check.ok) {
+      throw httpError(400, check.error);
+    }
+    if (!isCustom) {
+      const exactMatches = findExactCollegesByName(check.value);
+      if (exactMatches.length === 1) {
+        selected = exactMatches[0];
+      } else if (exactMatches.length > 1) {
+        const locs = exactMatches
+          .slice(0, 3)
+          .map((m) => [m.district, m.state].filter(Boolean).join(', '))
+          .join(' / ');
+        throw httpError(
+          400,
+          `Multiple campuses share this exact name (${locs}). Please select your exact campus from the dropdown list.`
+        );
+      }
+    }
+    if (!selected) {
+      selected = await registerCustomCollege(check.value, { createdBy: email });
+    }
+  }
+
+  const existing = await getStudentByEmail(email);
+  const now = new Date().toISOString();
+  const rollNo = existing?.rollNo || formatRollNo(session.rollNo || '');
+  const rollNoNorm = normalizeRollNo(existing?.rollNoNorm || rollNo);
+  const oldCollegeNorm = studentCollegeNorm(existing);
+
+  const nextCollege = String(selected.name || '').toUpperCase();
+  const nextAisheCode = String(selected.aisheCode || '').toUpperCase();
+  const nextIsCbit = nextAisheCode === CBIT_AISHE_CODE;
+  const nextCollegeNorm = nextIsCbit ? 'CBIT' : nextAisheCode || normalizeCollege(nextCollege, false);
+
+  if (nextCollegeNorm && rollNoNorm) {
+    await assertRollNoAvailable(nextCollegeNorm, rollNoNorm, email);
+  }
+
+  const nextRec = {
+    ...(existing || {}),
+    id: email,
+    kind: 'student',
+    email,
+    rollNo,
+    rollNoNorm,
+    college: nextCollege,
+    collegeNorm: nextCollegeNorm,
+    aisheCode: nextAisheCode,
+    collegeState: selected.state || '',
+    collegeDistrict: selected.district || '',
+    collegeVerified: Boolean(selected.verified),
+    isCbitStudent: nextIsCbit,
+    collegeConfirmedAt: now,
+    name: existing?.name || '',
+    status: 'confirmed',
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+
+  await moveRollLock({
+    email,
+    oldCollegeNorm,
+    oldRollNorm: rollNoNorm,
+    newCollegeNorm: nextCollegeNorm,
+    newRollNorm: rollNoNorm,
+    now,
+  });
+  await hset(KINDS.student, email, nextRec);
+
+  return {
+    email,
+    rollNo,
+    college: nextCollege,
+    aisheCode: nextAisheCode,
+    collegeState: selected.state || '',
+    collegeDistrict: selected.district || '',
+    collegeVerified: Boolean(selected.verified),
+    collegeNorm: nextCollegeNorm,
+    isCbitStudent: nextIsCbit,
+  };
 }
 
 export async function updateStudentProfile(session, fields = {}) {
@@ -532,6 +799,60 @@ export async function updateStudentProfile(session, fields = {}) {
     throw httpError(400, 'Please enter a valid official email address.');
   }
 
+  let isCbit = Boolean(existing?.isCbitStudent);
+  const oldCollegeNorm = studentCollegeNorm(existing);
+  const rawCollege = cleanStr(fields.college, 140);
+  const rawAisheCode = cleanStr(fields.aisheCode, 30).toUpperCase();
+  const isCustomCollege = Boolean(fields.isCustomCollege);
+
+  let nextCollege = isCbit ? CBIT_FULL_NAME : existing?.college || '';
+  let nextAisheCode = isCbit ? CBIT_AISHE_CODE : existing?.aisheCode || '';
+  let nextState = isCbit ? 'Telangana' : existing?.collegeState || '';
+  let nextDistrict = isCbit ? 'Ranga Reddy' : existing?.collegeDistrict || '';
+  let nextVerified = isCbit ? true : Boolean(existing?.collegeVerified);
+
+  if (rawAisheCode && rawAisheCode !== existing?.aisheCode) {
+    const found = await getCollegeByCode(rawAisheCode);
+    if (!found) {
+      throw httpError(400, 'Selected college was not found. Please pick it again from the search list.');
+    }
+    nextCollege = String(found.name || '').toUpperCase();
+    nextAisheCode = String(found.aisheCode || '').toUpperCase();
+    nextState = found.state || '';
+    nextDistrict = found.district || '';
+    nextVerified = Boolean(found.verified);
+    isCbit = nextAisheCode === CBIT_AISHE_CODE;
+  } else if (rawCollege && rawCollege.toUpperCase() !== String(existing?.college || '').toUpperCase()) {
+    const check = validateFullCollegeName(rawCollege);
+    if (!check.ok) throw httpError(400, check.error);
+
+    let resolved = null;
+    if (!isCustomCollege) {
+      const exact = findExactCollegesByName(check.value);
+      if (exact.length === 1) resolved = exact[0];
+      else if (exact.length > 1) {
+        throw httpError(400, 'Multiple campuses share this exact name. Please select your exact campus from the dropdown list.');
+      }
+    }
+    if (!resolved) {
+      resolved = await registerCustomCollege(check.value, { createdBy: email });
+    }
+    nextCollege = String(resolved.name || '').toUpperCase();
+    nextAisheCode = String(resolved.aisheCode || '').toUpperCase();
+    nextState = resolved.state || '';
+    nextDistrict = resolved.district || '';
+    nextVerified = Boolean(resolved.verified);
+    isCbit = nextAisheCode === CBIT_AISHE_CODE;
+  }
+
+  const nextCollegeNorm = isCbit
+    ? 'CBIT'
+    : nextAisheCode || normalizeCollege(nextCollege, false);
+
+  if (nextCollegeNorm && nextCollegeNorm !== oldCollegeNorm && rollNoNorm) {
+    await assertRollNoAvailable(nextCollegeNorm, rollNoNorm, email);
+  }
+
   const nextRec = {
     ...(existing || {}),
     id: email,
@@ -539,11 +860,16 @@ export async function updateStudentProfile(session, fields = {}) {
     email,
     rollNo,
     rollNoNorm,
-    isCbitStudent: Boolean(existing?.isCbitStudent),
+    isCbitStudent: isCbit,
     status: 'confirmed',
     name: cleanStr(fields.name, 100),
     phone: cleanStr(fields.phone, 20),
-    college: cleanStr(fields.college, 140),
+    college: nextCollege,
+    collegeNorm: nextCollegeNorm,
+    aisheCode: nextAisheCode,
+    collegeState: nextState,
+    collegeDistrict: nextDistrict,
+    collegeVerified: nextVerified,
     officialEmail,
     branch: cleanStr(fields.branch, 40),
     year: cleanStr(fields.year, 24),
@@ -555,6 +881,16 @@ export async function updateStudentProfile(session, fields = {}) {
     updatedAt: now,
   };
 
+  if (nextCollegeNorm !== oldCollegeNorm) {
+    await moveRollLock({
+      email,
+      oldCollegeNorm,
+      oldRollNorm: rollNoNorm,
+      newCollegeNorm: nextCollegeNorm,
+      newRollNorm: rollNoNorm,
+      now,
+    });
+  }
   await hset(KINDS.student, email, nextRec);
   return nextRec;
 }
@@ -654,4 +990,66 @@ export async function verifyMemberOtp(req, identifier, code) {
 
   await del(key);
   return { email: rec.email, rollNo: rec.rollNo };
+}
+
+/**
+ * Single source of truth for whether a verified student email currently holds an
+ * HQ-accepted, non-expired IETE-ISF membership.
+ * Pending (`applied`), `rejected`, and expired records never return `active: true`.
+ */
+export async function getActiveMembershipStatus(email, planMap = null) {
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail) return { active: false, state: 'none', membership: null };
+
+  const [allActive, allMembers] = await Promise.all([
+    hgetall(KINDS.activeMember),
+    hgetall(KINDS.membership),
+  ]);
+
+  const isPaid = (s) => s === 'paid' || s === 'confirmed';
+  const isMine = (rec) =>
+    [rec?.customer?.email, rec?.customer?.officialEmail, rec?.leader?.email].some(
+      (e) => normalizeEmail(e) === cleanEmail
+    );
+
+  const acceptedRecords = [
+    ...allActive.filter((m) => isPaid(m?.status) && isMine(m)),
+    ...allMembers.filter((m) => isPaid(m?.status) && m?.hqStatus === 'accepted' && isMine(m)),
+  ].sort((a, b) =>
+    String(b.acceptedAt || b.activatedAt || b.paidAt || b.createdAt || '').localeCompare(
+      String(a.acceptedAt || a.activatedAt || a.paidAt || a.createdAt || '')
+    )
+  );
+
+  for (const rec of acceptedRecords) {
+    const planObj = planMap ? planMap.get(rec.planId) : null;
+    const validity = computeMembershipValidity(rec, planObj);
+    if (!validity.isExpired) {
+      return { active: true, state: 'active', membership: rec, validity };
+    }
+  }
+
+  if (acceptedRecords.length > 0) {
+    const latest = acceptedRecords[0];
+    const planObj = planMap ? planMap.get(latest.planId) : null;
+    return {
+      active: false,
+      state: 'expired',
+      membership: latest,
+      validity: computeMembershipValidity(latest, planObj),
+    };
+  }
+
+  const paidApps = allMembers
+    .filter((m) => isPaid(m?.status) && isMine(m))
+    .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
+
+  if (paidApps.some((m) => !m.hqStatus || m.hqStatus === 'applied')) {
+    return { active: false, state: 'pending_hq', membership: paidApps[0], validity: null };
+  }
+  if (paidApps.some((m) => m.hqStatus === 'rejected')) {
+    return { active: false, state: 'rejected', membership: paidApps[0], validity: null };
+  }
+
+  return { active: false, state: 'none', membership: null, validity: null };
 }

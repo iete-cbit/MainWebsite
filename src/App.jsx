@@ -14,6 +14,7 @@ import AboutPage from './pages/AboutPage';
 import MembershipPage from './pages/MembershipPage';
 import ProjectsPage from './pages/ProjectsPage';
 import WingDetailPage from './pages/WingDetailPage';
+import ProjectPitchPage from './pages/ProjectPitchPage';
 import EventsPage from './pages/EventsPage';
 import EventDivisionPage from './pages/EventDivisionPage';
 import FestRegistrationsPage from './pages/FestRegistrationsPage';
@@ -114,6 +115,8 @@ export default function App() {
               element={<MembershipPage onOpenSimulator={setRazorpaySession} />}
             />
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/pitch" element={<ProjectPitchPage />} />
+            <Route path="/projects/:wingSlug/pitch" element={<ProjectPitchPage />} />
             <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/:divisionSlug" element={<EventDivisionPage />} />

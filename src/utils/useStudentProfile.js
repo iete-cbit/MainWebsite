@@ -33,13 +33,15 @@ export function notifyStudentAuthChange() {
  * and registration forms (deduplicates to a single `/api/member?action=me` request).
  */
 export function useStudentProfile() {
-  const [data, setData] = useState(() => cachedData || { authed: false });
+  const [data, setData] = useState(() =>
+    cachedData ? { ...cachedData, loading: false } : { authed: false, loading: true }
+  );
 
   useEffect(() => {
     let active = true;
     const load = (force = false) => {
       fetchStudentMe(force).then((res) => {
-        if (active) setData(res);
+        if (active) setData({ ...res, loading: false });
       });
     };
     load(false);

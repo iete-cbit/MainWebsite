@@ -33,6 +33,7 @@ export function isProdEnv() {
 }
 
 const LOCAL_KYC_DIR = path.join(process.cwd(), '.data', 'kyc');
+const LOCAL_PITCH_DIR = path.join(process.cwd(), '.data', 'pitches');
 
 function tokenSecret() {
   const base =
@@ -308,4 +309,198 @@ export async function deleteKycFile(meta) {
     }
   );
   return res.ok || res.status === 404;
+}
+
+/* ---------------- Project Pitch Document Storage ---------------- */
+
+function pitchTokenSecret() {
+  const base =
+    process.env.PITCH_TOKEN_SECRET ||
+    process.env.KYC_TOKEN_SECRET ||
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.ADMIN_PASSWORD ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    'cbit-iete-local-pitch-dev';
+  return crypto.createHash('sha256').update(`iete-pitch-token:${base}`).digest('hex');
+}
+
+export function signPitchToken({ ownerEmail, ...payload }) {
+  const data = Buffer.from(
+    JSON.stringify({
+      ...payload,
+      purpose: 'pitch',
+      ownerEmail: String(ownerEmail || '').trim().toLowerCase(),
+      exp: Date.now() + 3 * 60 * 60 * 1000, // 3 hours to finish writing the pitch
+    })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', pitchTokenSecret()).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+export function verifyPitchToken(token, expectedOwnerEmail = '') {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [data, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', pitchTokenSecret()).update(data).digest('base64url');
+  const ab = Buffer.from(sig);
+  const bb = Buffer.from(expectedSig);
+  if (ab.length !== bb.length || !crypto.timingSafeEqual(ab, bb)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (
+      parsed?.purpose !== 'pitch' ||
+      !parsed?.fileId ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    if (
+      expectedOwnerEmail &&
+      String(parsed.ownerEmail || '').toLowerCase() !== String(expectedOwnerEmail).trim().toLowerCase()
+    ) {
+      return null;
+    }
+    return {
+      storage: parsed.storage || 'gdrive',
+      fileId: String(parsed.fileId),
+      fileName: String(parsed.fileName || 'document'),
+      mimeType: String(parsed.mimeType || 'application/octet-stream'),
+      size: Number(parsed.size || 0),
+      webViewLink: String(parsed.webViewLink || ''),
+      folderId: String(parsed.folderId || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function getOrCreateChildFolder(parentId, folderName) {
+  const accessToken = await getAccessToken();
+  const q = `name='${escapeDriveQuery(folderName)}' and '${escapeDriveQuery(parentId)}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  const listRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (listRes.ok) {
+    const listData = await listRes.json().catch(() => ({}));
+    if (listData?.files?.[0]?.id) return listData.files[0].id;
+  }
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: folderName,
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: [parentId],
+    }),
+  });
+  const created = await createRes.json().catch(() => ({}));
+  if (!createRes.ok || !created.id) {
+    throw httpError(502, `Could not create pitch folder in Drive: ${created.error?.message || createRes.status}`);
+  }
+  return created.id;
+}
+
+function sanitizeDisplayFileName(rawName, fallbackExt = 'bin') {
+  const base = path.basename(String(rawName || 'attachment')).replace(/[\r\n"\\/:*?<>|]+/g, '_').trim();
+  const cleaned = base.replace(/\s+/g, ' ').slice(0, 96);
+  return cleaned || `attachment.${fallbackExt}`;
+}
+
+/** Uploads a student project-pitch attachment privately to Drive (or `.data/pitches/` locally). */
+export async function uploadPitchFile({ rollNo, studentName, originalName, mimeType, bytes, ext }) {
+  const safeRoll = sanitizeFileSegment(rollNo, 'STUDENT').toUpperCase();
+  const safeName = sanitizeFileSegment(studentName, 'Student');
+  const displayName = sanitizeDisplayFileName(originalName, ext);
+  const driveName = `${safeRoll}_${Date.now().toString(36)}_${displayName}`;
+
+  if (!gdriveConfigured()) {
+    if (isProdEnv()) {
+      throw httpError(503, 'Document uploads are not configured yet on the server.');
+    }
+    fs.mkdirSync(LOCAL_PITCH_DIR, { recursive: true });
+    const fileId = `pitch_${crypto.randomBytes(10).toString('hex')}.${ext || 'bin'}`;
+    fs.writeFileSync(path.join(LOCAL_PITCH_DIR, fileId), bytes);
+    return {
+      storage: 'local',
+      fileId,
+      fileName: displayName,
+      mimeType,
+      size: bytes.length,
+      webViewLink: '',
+      folderId: '',
+    };
+  }
+
+  const accessToken = await getAccessToken();
+  const pitchesRoot = await getOrCreateChildFolder(rootFolderId(), 'Project_Pitches');
+  const studentFolder = await getOrCreateChildFolder(pitchesRoot, `${safeRoll}_${safeName}`);
+
+  const boundary = `iete_pitch_${crypto.randomBytes(12).toString('hex')}`;
+  const metadata = JSON.stringify({
+    name: driveName,
+    parents: [studentFolder],
+    mimeType,
+  });
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
+      `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    'utf8'
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--`, 'utf8');
+  const body = Buffer.concat([head, bytes, tail]);
+
+  const res = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body,
+    }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.id) {
+    throw httpError(502, `Upload failed: ${data.error?.message || res.status}`);
+  }
+
+  return {
+    storage: 'gdrive',
+    fileId: data.id,
+    fileName: displayName,
+    mimeType: data.mimeType || mimeType,
+    size: bytes.length,
+    webViewLink: data.webViewLink || `https://drive.google.com/file/d/${data.id}/view`,
+    folderId: studentFolder,
+  };
+}
+
+export async function downloadPitchFile(meta) {
+  if (!meta?.fileId) throw httpError(404, 'Attachment not found.');
+  if (meta.storage === 'local') {
+    const safeName = path.basename(meta.fileId);
+    const filePath = path.join(LOCAL_PITCH_DIR, safeName);
+    if (!fs.existsSync(filePath)) throw httpError(404, 'Local attachment not found.');
+    return {
+      bytes: fs.readFileSync(filePath),
+      mimeType: meta.mimeType || 'application/octet-stream',
+    };
+  }
+  return downloadKycFile(meta);
+}
+
+export async function deletePitchFile(meta) {
+  if (!meta?.fileId) return false;
+  if (meta.storage === 'local') {
+    const safeName = path.basename(meta.fileId);
+    const filePath = path.join(LOCAL_PITCH_DIR, safeName);
+    if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true });
+    return true;
+  }
+  return deleteKycFile(meta);
 }
