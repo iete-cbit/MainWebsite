@@ -6,6 +6,7 @@ import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
 import ScrollRevealText from '../components/ScrollRevealText';
+import DhyuthiShowcase from '../components/DhyuthiShowcase';
 
 export default function HomePage() {
   const { siteData } = useSiteData();
@@ -250,20 +251,7 @@ export default function HomePage() {
       </section>
 
       {/* 4b. DHYUTHI */}
-      <section className="dhyuthi-section" aria-label="DHYUTHI">
-        <div className="dhyuthi-grid" aria-hidden="true" />
-        <div className="dhyuthi-aura" aria-hidden="true" />
-        <div className="dhyuthi-stage">
-          <div className="dhyuthi-rule dhyuthi-rule--top" aria-hidden="true" />
-          <div className="dhyuthi-wordmark-wrap">
-            <span className="dhyuthi-ghost" aria-hidden="true">
-              DHYUTHI
-            </span>
-            <h2 className="dhyuthi-title">DHYUTHI</h2>
-          </div>
-          <div className="dhyuthi-rule dhyuthi-rule--bottom" aria-hidden="true" />
-        </div>
-      </section>
+      <DhyuthiShowcase />
 
       {/* 5. Campus Moments Multi-Photo Gallery */}
       {campusGallery.length > 0 && (

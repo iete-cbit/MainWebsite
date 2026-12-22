@@ -281,75 +281,126 @@ html.has-intro {
 
 /* ---------------- Flagship DHYUTHI Showcase Section ---------------- */
 
+.dhyuthi-outer {
+  background-color: #ffffff;
+  padding: clamp(2.5rem, 5vw, 4rem) 0;
+  border-top: 1px solid #f1f5f9;
+}
+
 .dhyuthi-section {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  width: 100%;
   overflow: hidden;
-  padding: clamp(5.5rem, 12vw, 9.5rem) 1.5rem;
+  border-radius: clamp(2rem, 4vw, 3.5rem);
+  padding: clamp(5rem, 10vw, 8rem) clamp(1.25rem, 4vw, 2.5rem) clamp(5rem, 10vw, 8.5rem);
   background:
-    radial-gradient(ellipse 75% 65% at 50% 50%, rgba(3, 4, 210, 0.38) 0%, transparent 70%),
-    linear-gradient(180deg, #04042e 0%, #05053a 50%, #04042a 100%);
-  border-top: 1px solid rgba(155, 166, 255, 0.22);
-  border-bottom: 1px solid rgba(155, 166, 255, 0.22);
+    radial-gradient(ellipse 72% 48% at 50% 14%, rgba(3, 4, 210, 0.42) 0%, rgba(7, 7, 92, 0.22) 48%, transparent 74%),
+    linear-gradient(180deg, #030324 0%, #05053a 42%, #030322 100%);
+  box-shadow: 0 28px 64px -24px rgba(5, 5, 58, 0.42);
   isolation: isolate;
 }
 
+.dhyuthi-hero {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 2.5vw, 2rem) 0 clamp(4rem, 8vw, 6.5rem);
+}
+
+/* Seamless edge-to-edge touching grid cells fading softly outward */
 .dhyuthi-grid {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(155, 166, 255, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(155, 166, 255, 0.09) 1px, transparent 1px);
-  background-size: 48px 48px;
-  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, #000 18%, transparent 78%);
-  mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, #000 18%, transparent 78%);
+    linear-gradient(to right, rgba(155, 166, 255, 0.085) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(155, 166, 255, 0.085) 1px, transparent 1px);
+  background-size: 52px 52px;
+  background-position: center top;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.55) 45%,
+    rgba(0, 0, 0, 0.28) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.55) 45%,
+    rgba(0, 0, 0, 0.28) 100%
+  );
 }
 
+/* Soft radiant halo behind the wordmark */
 .dhyuthi-aura {
   position: absolute;
   top: 50%;
   left: 50%;
   z-index: 0;
-  width: min(56rem, 96vw);
+  width: min(58rem, 96vw);
   height: clamp(14rem, 32vw, 24rem);
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(
     ellipse at center,
-    rgba(124, 196, 255, 0.34) 0%,
-    rgba(47, 55, 230, 0.28) 38%,
-    rgba(3, 4, 210, 0) 74%
+    rgba(124, 196, 255, 0.36) 0%,
+    rgba(47, 55, 230, 0.3) 38%,
+    rgba(3, 4, 210, 0) 72%
   );
-  filter: blur(42px);
+  filter: blur(48px);
   transform: translate(-50%, -50%);
   animation: dhyuthi-glow 7s ease-in-out infinite alternate;
 }
 
+/* Razor-thin anamorphic horizon beam passing behind the emblem */
+.dhyuthi-beam {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: min(72rem, 94%);
+  height: 1px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(124, 196, 255, 0.08) 16%,
+    rgba(124, 196, 255, 0.48) 50%,
+    rgba(124, 196, 255, 0.08) 84%,
+    transparent 100%
+  );
+  box-shadow: 0 0 18px 2px rgba(124, 196, 255, 0.2);
+}
+
 .dhyuthi-stage {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   max-width: 76rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(1.35rem, 3vw, 2.25rem);
+  gap: clamp(1.5rem, 3.2vw, 2.4rem);
 }
 
 .dhyuthi-rule {
   position: relative;
-  width: min(34rem, 72vw);
+  width: min(30rem, 68vw);
   height: 1px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(124, 196, 255, 0.25) 20%,
-    rgba(124, 196, 255, 0.85) 50%,
-    rgba(124, 196, 255, 0.25) 80%,
+    rgba(124, 196, 255, 0.22) 22%,
+    rgba(124, 196, 255, 0.9) 50%,
+    rgba(124, 196, 255, 0.22) 78%,
     transparent 100%
   );
 }
@@ -359,66 +410,51 @@ html.has-intro {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 0.45rem;
-  height: 0.45rem;
-  background: #7cc4ff;
-  box-shadow: 0 0 12px rgba(124, 196, 255, 0.9);
+  width: 0.4rem;
+  height: 0.4rem;
+  background: #e0f0ff;
+  box-shadow: 0 0 10px 2px rgba(124, 196, 255, 0.9);
   transform: translate(-50%, -50%) rotate(45deg);
 }
 
-.dhyuthi-wordmark-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-}
-
-.dhyuthi-ghost {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-family: 'Syne', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: clamp(3.3rem, 15.5vw, 13rem);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: 0.16em;
-  text-indent: 0.16em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px rgba(155, 166, 255, 0.16);
-  user-select: none;
-  pointer-events: none;
-}
-
+/* Pure single wordmark with a seamless metallic-cyan light sweep */
 .dhyuthi-title {
   position: relative;
   margin: 0;
   font-family: 'Syne', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: clamp(2.45rem, 10.6vw, 8.75rem);
+  font-size: clamp(2.55rem, 10.8vw, 9rem);
   font-weight: 800;
   line-height: 1;
-  letter-spacing: 0.13em;
-  /* Visual compensation so trailing letter-spacing never shifts the word off-center */
-  text-indent: 0.13em;
+  letter-spacing: 0.14em;
+  /* Optical compensation so trailing letter-spacing keeps the word dead-center */
+  text-indent: 0.14em;
   text-transform: uppercase;
   white-space: nowrap;
   text-align: center;
-  color: #ffffff;
-  background: linear-gradient(180deg, #ffffff 0%, #f2f5ff 52%, #a8beff 100%);
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #dbe6ff 0%,
+    #dbe6ff 32%,
+    #7cc4ff 45%,
+    #ffffff 50%,
+    #7cc4ff 55%,
+    #dbe6ff 68%,
+    #dbe6ff 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: repeat-x;
+  background-position: 0% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 28px rgba(124, 196, 255, 0.35))
-    drop-shadow(0 12px 32px rgba(3, 4, 210, 0.45));
+  animation: dhyuthi-shimmer 5.5s linear infinite;
 }
 
 @keyframes dhyuthi-glow {
   from {
-    opacity: 0.72;
-    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0.68;
+    transform: translate(-50%, -50%) scale(0.94);
   }
   to {
     opacity: 1;
@@ -426,9 +462,392 @@ html.has-intro {
   }
 }
 
+@keyframes dhyuthi-shimmer {
+  from {
+    background-position: 200% 50%;
+  }
+  to {
+    background-position: 0% 50%;
+  }
+}
+
+/* ---------------- DHYUTHI 5-Event Portfolio-Style Showcase ---------------- */
+
+.dhy-events {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 75rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4.5rem, 9vw, 7.5rem);
+  padding-top: clamp(1rem, 2vw, 2rem);
+}
+
+.dhy-ev-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+  align-items: center;
+}
+
+.dhy-ev-media {
+  position: relative;
+  width: 100%;
+  max-width: 31rem;
+  opacity: 0;
+  transform: translate3d(-60px, 0, 0);
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhy-ev-row.is-reverse .dhy-ev-media {
+  transform: translate3d(60px, 0, 0);
+}
+
+.dhy-ev-text {
+  width: 100%;
+  max-width: 37.5rem;
+  opacity: 0;
+  transform: translate3d(60px, 0, 0);
+  transition: opacity 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhy-ev-row.is-reverse .dhy-ev-text {
+  transform: translate3d(-60px, 0, 0);
+}
+
+.dhy-ev-row.is-visible .dhy-ev-media,
+.dhy-ev-row.is-visible .dhy-ev-text {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Number badge popping in at top-left of stacked gallery */
+.dhy-ev-badge {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 20;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9999px;
+  background-color: rgba(3, 3, 36, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(124, 196, 255, 0.28);
+  color: #7cc4ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.4s 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.4s 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhy-ev-row.is-visible .dhy-ev-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Fanned 3-card photo stack matching Portfolio's exact angles & spring hover */
+.dhy-stack {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dhy-stack:focus-visible {
+  outline: 2px solid #7cc4ff;
+  outline-offset: 8px;
+  border-radius: 1rem;
+}
+
+.dhy-stack-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 1rem;
+  overflow: hidden;
+  transform-origin: bottom center;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.48);
+  border: 2px solid rgba(155, 166, 255, 0.14);
+  background-color: #09094a;
+  transition: transform 0.52s cubic-bezier(0.22, 1.4, 0.36, 1);
+  will-change: transform;
+}
+
+.dhy-stack-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhy-stack-card--top {
+  z-index: 10;
+  transform: translate3d(0%, 0%, 0) rotate(0deg) scale(1);
+}
+
+.dhy-stack-card--left {
+  z-index: 9;
+  transform: translate3d(-10%, 8%, 0) rotate(-8deg) scale(0.92);
+}
+
+.dhy-stack-card--right {
+  z-index: 8;
+  transform: translate3d(10%, 8%, 0) rotate(8deg) scale(0.92);
+}
+
+.dhy-stack:hover .dhy-stack-card--top {
+  transform: translate3d(0%, -4%, 0) rotate(0deg) scale(1.05);
+}
+
+.dhy-stack:hover .dhy-stack-card--top img {
+  transform: scale(1.05);
+}
+
+.dhy-stack:hover .dhy-stack-card--left {
+  transform: translate3d(-18%, 12%, 0) rotate(-14deg) scale(0.95);
+}
+
+.dhy-stack:hover .dhy-stack-card--right {
+  transform: translate3d(18%, 12%, 0) rotate(14deg) scale(0.95);
+}
+
+.dhy-stack-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent 60%);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.dhy-stack-more {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9999px;
+  background-color: rgba(3, 3, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+/* Text block matching Portfolio's serif title + tracked eyebrow + calm body */
+.dhy-ev-title {
+  margin: 0 0 0.75rem;
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  font-weight: 400;
+  line-height: 1.15;
+  color: #f3f6ff;
+}
+
+.dhy-ev-tag {
+  margin: -0.25rem 0 1rem;
+  color: #7cc4ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dhy-ev-desc {
+  margin: 0 0 1.75rem;
+  color: #b4c2e0;
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
+  font-weight: 300;
+  line-height: 1.8;
+}
+
+.dhy-ev-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #7cc4ff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.dhy-ev-cta:hover,
+.dhy-ev-cta:focus-visible {
+  color: #ffffff;
+  transform: translateX(4px);
+  outline: none;
+}
+
+/* Horizontal wipe divider between alternating rows */
+.dhy-ev-divider {
+  position: absolute;
+  bottom: calc(clamp(4.5rem, 9vw, 7.5rem) / -2);
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(124, 196, 255, 0.35) 50%,
+    transparent 100%
+  );
+  transition: transform 0.8s 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dhy-ev-row.is-visible .dhy-ev-divider {
+  transform: scaleX(1);
+}
+
+@media (min-width: 900px) {
+  .dhy-ev-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4rem;
+  }
+
+  .dhy-ev-row.is-reverse {
+    flex-direction: row-reverse;
+  }
+
+  .dhy-ev-media {
+    width: 42%;
+    max-width: 500px;
+    flex: none;
+  }
+
+  .dhy-ev-text {
+    width: 50%;
+    max-width: 600px;
+    flex: none;
+  }
+}
+
+/* Fullscreen horizontal gallery lightbox */
+.dhy-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  background-color: rgba(3, 3, 24, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: fade-in 0.2s ease both;
+}
+
+.dhy-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.5rem 2rem;
+}
+
+.dhy-lightbox-title {
+  margin: 0;
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  color: #f3f6ff;
+}
+
+.dhy-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(124, 196, 255, 0.25);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.dhy-lightbox-close:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.dhy-lightbox-track {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 0 2rem 2rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dhy-lightbox-item {
+  flex: none;
+  height: 70vh;
+  max-width: 85vw;
+  scroll-snap-align: center;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: #09094a;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  transition: transform 0.25s ease;
+}
+
+.dhy-lightbox-item:hover {
+  transform: scale(1.02);
+}
+
+.dhy-lightbox-item img {
+  height: 100%;
+  width: auto;
+  max-width: 85vw;
+  object-fit: contain;
+  display: block;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .dhyuthi-aura {
+  .dhyuthi-aura,
+  .dhyuthi-title {
     animation: none;
+  }
+  .dhyuthi-title {
+    background-position: 50% 0;
+  }
+  .dhy-ev-media,
+  .dhy-ev-text,
+  .dhy-ev-badge,
+  .dhy-ev-divider {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }
 
