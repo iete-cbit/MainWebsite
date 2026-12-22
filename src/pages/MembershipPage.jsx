@@ -27,6 +27,7 @@ import {
   normalizeStudyYear,
   TSHIRT_SIZES,
 } from '../utils/pricing';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 const BENEFITS = [
   {
@@ -493,8 +494,12 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section className="mem-section">
         <div className="mem-container">
           <div className="mem-section-head">
-            <span className="mem-section-kicker">What You Gain</span>
-            <h2 className="mem-section-title">Benefits of IETE Membership</h2>
+            <ScrollRevealText as="span" tone="blue" className="mem-section-kicker">
+              What You Gain
+            </ScrollRevealText>
+            <ScrollRevealText as="h2" tone="navy" className="mem-section-title">
+              Benefits of IETE Membership
+            </ScrollRevealText>
           </div>
 
           <div className="mem-benefits-grid">
@@ -525,8 +530,10 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section id="apply" className="mem-section mem-section-soft">
         <div className="mem-container">
           <div className="mem-section-head">
-            <span className="mem-section-kicker">Enrollment</span>
-            <h2 className="mem-section-title">
+            <ScrollRevealText as="span" tone="blue" className="mem-section-kicker">
+              Enrollment
+            </ScrollRevealText>
+            <ScrollRevealText as="h2" tone="navy" className="mem-section-title">
               {receipt
                 ? 'Application Confirmed'
                 : !student.authed
@@ -534,7 +541,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                 : student.isCbitStudent && studentYear && matchingPlans.length > 0
                 ? 'Complete Your Application'
                 : 'Get Started'}
-            </h2>
+            </ScrollRevealText>
           </div>
 
           {student.loading ? (

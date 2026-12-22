@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Check } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { MEMBERSHIP_PLANS } from '../../data/siteData';
+import { AnnouncementTicker, safeAnnouncementLink } from '../AnnouncementBar';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
@@ -637,5 +638,251 @@ export function SiteSettingsAdmin() {
         <Button type="submit" variant="primary" icon={Check}>Save changes</Button>
       </div>
     </form>
+  );
+}
+
+export function AnnouncementsAdmin() {
+  const { siteData, updateSection } = useSiteData();
+  const list = Array.isArray(siteData.announcements) ? siteData.announcements : [];
+  const [editing, setEditing] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [form, setForm] = useState({
+    id: '',
+    tag: '',
+    text: '',
+    link: '',
+    status: 'active',
+  });
+
+  const startNew = () => {
+    setFormError('');
+    setEditing('new');
+    setForm({
+      id: `ann-${Date.now()}`,
+      tag: '',
+      text: '',
+      link: '',
+      status: 'active',
+    });
+  };
+
+  const startEdit = (item) => {
+    setFormError('');
+    setEditing(item.id);
+    setForm({
+      id: item.id,
+      tag: item.tag || '',
+      text: item.text || '',
+      link: item.link || '',
+      status: item.active === false ? 'hidden' : 'active',
+    });
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const text = form.text.trim();
+    if (!text) {
+      setFormError('Please enter the announcement text.');
+      return;
+    }
+    const cleanLink = safeAnnouncementLink(form.link);
+    if (cleanLink === null) {
+      setFormError('Enter an internal path starting with / (e.g. /fest-registrations) or a valid https:// link.');
+      return;
+    }
+    const record = {
+      id: form.id,
+      tag: form.tag.trim().toUpperCase(),
+      text,
+      link: cleanLink,
+      active: form.status !== 'hidden',
+    };
+    updateSection('announcements', (prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      return editing === 'new'
+        ? [record, ...current]
+        : current.map((a) => (a.id === editing ? record : a));
+    });
+    setEditing(null);
+    setFormError('');
+  };
+
+  const toggleActive = (id) => {
+    updateSection('announcements', (prev) =>
+      (Array.isArray(prev) ? prev : []).map((a) =>
+        a.id === id ? { ...a, active: a.active === false } : a
+      )
+    );
+  };
+
+  const moveItem = (idx, delta) => {
+    updateSection('announcements', (prev) => {
+      const current = [...(Array.isArray(prev) ? prev : [])];
+      const target = idx + delta;
+      if (target < 0 || target >= current.length) return current;
+      const [moved] = current.splice(idx, 1);
+      current.splice(target, 0, moved);
+      return current;
+    });
+  };
+
+  const deleteItem = (id) => {
+    updateSection('announcements', (prev) =>
+      (Array.isArray(prev) ? prev : []).filter((a) => a.id !== id)
+    );
+    if (editing === id) setEditing(null);
+  };
+
+  const set = (key) => ({
+    value: form[key],
+    onChange: (v) => {
+      if (formError) setFormError('');
+      setForm({ ...form, [key]: v });
+    },
+  });
+
+  const liveCount = list.filter((a) => a && a.active !== false && String(a.text || '').trim()).length;
+
+  return (
+    <>
+      <PageHeader
+        title="Announcements"
+        text={`${liveCount} live of ${list.length}. Manage the continuously scrolling ticker in the website header.`}
+      >
+        <Button variant="primary" icon={Plus} onClick={startNew}>
+          Add announcement
+        </Button>
+      </PageHeader>
+
+      <section className="adm-ann-preview-card" aria-label="Live header preview">
+        <div className="adm-ann-preview-label">Live header preview</div>
+        <div className="adm-ann-preview-bar">
+          <span className="announcement-trigger adm-ann-preview-trigger">
+            <Megaphone className="announcement-trigger-icon" aria-hidden="true" />
+            <span>Announcements</span>
+          </span>
+          <AnnouncementTicker announcements={list} interactive={false} />
+        </div>
+      </section>
+
+      {editing && (
+        <EditorForm
+          key={editing}
+          title={editing === 'new' ? 'New announcement' : 'Edit announcement'}
+          saveLabel="Save announcement"
+          onSubmit={handleSave}
+          onCancel={() => {
+            setEditing(null);
+            setFormError('');
+          }}
+        >
+          {formError && (
+            <div className="adm-wide p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+              {formError}
+            </div>
+          )}
+          <Field
+            label="Announcement text"
+            wide
+            required
+            rows={2}
+            maxLength={200}
+            placeholder="e.g. Aavishkar 2027 registrations are now open — register your team today!"
+            {...set('text')}
+          />
+          <Field
+            label="Badge / tag (optional)"
+            maxLength={20}
+            placeholder="e.g. NEW, FEST, WORKSHOP"
+            {...set('tag')}
+          />
+          <Field
+            label="Status"
+            options={[
+              ['active', 'Live (visible in header)'],
+              ['hidden', 'Hidden (draft)'],
+            ]}
+            {...set('status')}
+          />
+          <Field
+            label="Link (optional — internal path like /membership or https:// URL)"
+            wide
+            maxLength={400}
+            placeholder="e.g. /fest-registrations or https://www.cbit.ac.in/"
+            {...set('link')}
+          />
+        </EditorForm>
+      )}
+
+      <div className="adm-list">
+        {list.length === 0 && (
+          <p className="adm-empty">
+            No announcements yet. Click &ldquo;Add announcement&rdquo; to show updates in the header.
+          </p>
+        )}
+        {list.map((item, idx) => {
+          const isLive = item.active !== false;
+          return (
+            <div key={item.id} className={`adm-item${isLive ? '' : ' adm-ann-hidden'}`}>
+              <div className="adm-item-body">
+                <div className="adm-ann-order">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveItem(idx, -1)}
+                    aria-label={`Move "${item.text}" up`}
+                    title="Move up"
+                    className="adm-ann-move"
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === list.length - 1}
+                    onClick={() => moveItem(idx, 1)}
+                    aria-label={`Move "${item.text}" down`}
+                    title="Move down"
+                    className="adm-ann-move"
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </button>
+                </div>
+                <div>
+                  <h3>{item.text}</h3>
+                  <div>{item.link || 'No link attached'}</div>
+                  <div className="adm-ann-badges">
+                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
+                    <Badge tone={isLive ? 'ok' : undefined}>
+                      {isLive ? 'Live' : 'Hidden'}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+              <Actions>
+                <Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.text}`}>
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={Trash2}
+                  onClick={() => deleteItem(item.id)}
+                  aria-label={`Delete ${item.text}`}
+                >
+                  Delete
+                </Button>
+                <Button
+                  size="sm"
+                  icon={isLive ? EyeOff : Eye}
+                  onClick={() => toggleActive(item.id)}
+                >
+                  {isLive ? 'Hide from header' : 'Show in header'}
+                </Button>
+              </Actions>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }

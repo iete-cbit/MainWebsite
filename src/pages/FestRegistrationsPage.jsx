@@ -18,6 +18,7 @@ import { useStudentProfile } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
 import { computeFestPlanPricing } from '../utils/pricing';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { siteData } = useSiteData();
@@ -262,9 +263,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                   </div>
                 )}
 
-                <h2 className="font-display font-extrabold text-2xl text-iete-950">
-                  {selectedEvent.name}
-                </h2>
+                <ScrollRevealText as="h2" tone="navy" className="font-display font-extrabold text-2xl text-iete-950">
+                  {String(selectedEvent.name)}
+                </ScrollRevealText>
 
                 <PhotoGalleryStrip
                   images={selectedEvent.images || []}
@@ -300,9 +301,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
 
                 {rulesList.length > 0 && (
                   <div>
-                    <h3 className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
-                      Rules &amp; Guidelines
-                    </h3>
+                    <ScrollRevealText as="h3" tone="slate" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
+                      Rules & Guidelines
+                    </ScrollRevealText>
                     <ul className="space-y-2.5">
                       {rulesList.map((r) => (
                         <li key={r} className="flex items-start gap-2.5 text-sm text-slate-600">
@@ -364,7 +365,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         {/* Right: Clean Spacious Form */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
           <div>
-            <h2 className="font-display font-bold text-xl text-iete-950">Team Registration</h2>
+            <ScrollRevealText as="h2" tone="navy" className="font-display font-bold text-xl text-iete-950">
+              Team Registration
+            </ScrollRevealText>
             <p className="text-xs text-slate-500 mt-1">{selectedEvent.name}</p>
           </div>
 

@@ -235,6 +235,11 @@ html.has-intro {
   letter-spacing: 0.18em;
 }
 
+.welcome-title {
+  letter-spacing: 0.03em;
+  word-spacing: 0.04em;
+}
+
 .welcome-full h1 {
   animation: rise-in 800ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -271,5 +276,224 @@ html.has-intro {
   .intro-logo.is-loaded::before,
   .intro-logo.is-loaded::after {
     animation: none;
+  }
+}
+
+/* ---------------- Flagship DHYUTHI Showcase Section ---------------- */
+
+.dhyuthi-section {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(5.5rem, 12vw, 9.5rem) 1.5rem;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 50%, rgba(3, 4, 210, 0.38) 0%, transparent 70%),
+    linear-gradient(180deg, #04042e 0%, #05053a 50%, #04042a 100%);
+  border-top: 1px solid rgba(155, 166, 255, 0.22);
+  border-bottom: 1px solid rgba(155, 166, 255, 0.22);
+  isolation: isolate;
+}
+
+.dhyuthi-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(155, 166, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(155, 166, 255, 0.09) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, #000 18%, transparent 78%);
+}
+
+.dhyuthi-aura {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: min(56rem, 96vw);
+  height: clamp(14rem, 32vw, 24rem);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(124, 196, 255, 0.34) 0%,
+    rgba(47, 55, 230, 0.28) 38%,
+    rgba(3, 4, 210, 0) 74%
+  );
+  filter: blur(42px);
+  transform: translate(-50%, -50%);
+  animation: dhyuthi-glow 7s ease-in-out infinite alternate;
+}
+
+.dhyuthi-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 76rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(1.35rem, 3vw, 2.25rem);
+}
+
+.dhyuthi-rule {
+  position: relative;
+  width: min(34rem, 72vw);
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(124, 196, 255, 0.25) 20%,
+    rgba(124, 196, 255, 0.85) 50%,
+    rgba(124, 196, 255, 0.25) 80%,
+    transparent 100%
+  );
+}
+
+.dhyuthi-rule::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  background: #7cc4ff;
+  box-shadow: 0 0 12px rgba(124, 196, 255, 0.9);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.dhyuthi-wordmark-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.dhyuthi-ghost {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'Syne', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(3.3rem, 15.5vw, 13rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(155, 166, 255, 0.16);
+  user-select: none;
+  pointer-events: none;
+}
+
+.dhyuthi-title {
+  position: relative;
+  margin: 0;
+  font-family: 'Syne', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(2.45rem, 10.6vw, 8.75rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.13em;
+  /* Visual compensation so trailing letter-spacing never shifts the word off-center */
+  text-indent: 0.13em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-align: center;
+  color: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #f2f5ff 52%, #a8beff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 28px rgba(124, 196, 255, 0.35))
+    drop-shadow(0 12px 32px rgba(3, 4, 210, 0.45));
+}
+
+@keyframes dhyuthi-glow {
+  from {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dhyuthi-aura {
+    animation: none;
+  }
+}
+
+/* ---------------- Scroll-driven "Undissolve" Text Reveal ---------------- */
+
+@property --k {
+  syntax: '<number>';
+  initial-value: 0;
+  inherits: true;
+}
+
+.sr-svg-defs {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@supports (animation-timeline: view()) and (animation-range: entry 0% exit 0%) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sr-undissolve {
+      --k: calc(-1 * (var(--m, 10) + 1));
+      animation: sr-undissolve-k steps(calc(var(--n, 40) + var(--m, 10) + 1)) both;
+      animation-timeline: view();
+      animation-range: entry 5% cover 42%;
+      filter: var(--sr-filter);
+    }
+
+    .sr-undissolve--navy {
+      --sr-filter: url(#undissolve-navy);
+    }
+
+    .sr-undissolve--slate {
+      --sr-filter: url(#undissolve-slate);
+    }
+
+    .sr-undissolve--blue {
+      --sr-filter: url(#undissolve-blue);
+    }
+
+    .sr-undissolve--white {
+      --sr-filter: url(#undissolve-white);
+    }
+
+    .sr-undissolve-span {
+      display: inline;
+      background-image:
+        linear-gradient(#00f 0 0),
+        linear-gradient(
+          90deg,
+          red calc(var(--k) * 1ch),
+          #000 calc((var(--k) + var(--m, 10) + 1) * 1ch)
+        ),
+        linear-gradient(#000, #0f0);
+      background-clip: text, border-box, border-box;
+      -webkit-background-clip: text, border-box, border-box;
+      background-blend-mode: lighten;
+      color: transparent;
+    }
+  }
+}
+
+@keyframes sr-undissolve-k {
+  to {
+    --k: var(--n, 40);
   }
 }

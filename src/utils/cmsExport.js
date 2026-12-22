@@ -10,6 +10,7 @@ import {
   STUDENT_ALUMNI_DIRECTORY,
   FACULTY_BOARD,
   CAMPUS_GALLERY,
+  ANNOUNCEMENTS,
 } from '../data/siteData.js';
 
 export const INITIAL_CMS_STATE = {
@@ -24,6 +25,7 @@ export const INITIAL_CMS_STATE = {
   directory: STUDENT_ALUMNI_DIRECTORY,
   facultyBoard: FACULTY_BOARD,
   campusGallery: CAMPUS_GALLERY,
+  announcements: ANNOUNCEMENTS,
 };
 
 /** Fest event fields meant only for registered students (shown in their portal) and admins. */
@@ -69,6 +71,8 @@ export const STUDENT_ALUMNI_DIRECTORY = ${serialize(state.directory)};
 export const FACULTY_BOARD = ${serialize(state.facultyBoard)};
 
 export const CAMPUS_GALLERY = ${serialize(state.campusGallery)};
+
+export const ANNOUNCEMENTS = ${serialize(state.announcements)};
 `;
 }
 

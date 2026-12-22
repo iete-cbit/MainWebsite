@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, Clock, CheckCircle2, Rocket } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function WingDetailPage() {
   const { wingSlug } = useParams();
@@ -97,9 +98,13 @@ export default function WingDetailPage() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid lg:grid-cols-12 gap-12">
         <div className={`${showSidebar ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-12`}>
           <div className="space-y-4">
-            <h2 className="font-display font-bold text-2xl text-iete-950">Wing Overview</h2>
+            <ScrollRevealText as="h2" tone="navy" className="font-display font-bold text-2xl text-iete-950">
+              Wing Overview
+            </ScrollRevealText>
             {String(wing.overview ?? '').trim() && (
-              <p className="text-slate-600 leading-relaxed text-base">{wing.overview}</p>
+              <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base">
+                {String(wing.overview)}
+              </ScrollRevealText>
             )}
             {wingTools.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
@@ -119,7 +124,9 @@ export default function WingDetailPage() {
           </div>
 
           <div className="space-y-6">
-            <h2 className="font-display font-bold text-2xl text-iete-950">Wing Projects</h2>
+            <ScrollRevealText as="h2" tone="navy" className="font-display font-bold text-2xl text-iete-950">
+              Wing Projects
+            </ScrollRevealText>
             <div className="space-y-5">
               {wing.projects.map((proj) => {
                 const projStatus = String(proj.status ?? '').trim();
@@ -148,7 +155,9 @@ export default function WingDetailPage() {
                     )}
                     <h3 className="font-display font-bold text-xl text-iete-950">{proj.title}</h3>
                     {String(proj.summary ?? '').trim() && (
-                      <p className="text-sm text-slate-600 leading-relaxed">{proj.summary}</p>
+                      <ScrollRevealText as="p" tone="slate" className="text-sm text-slate-600 leading-relaxed">
+                        {String(proj.summary)}
+                      </ScrollRevealText>
                     )}
                     {projStack.length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-1">

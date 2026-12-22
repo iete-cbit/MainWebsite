@@ -30,6 +30,7 @@ import {
   KeyRound,
   Eye,
   EyeOff,
+  Megaphone,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
@@ -40,6 +41,7 @@ import {
   DirectoryAdmin,
   MembershipAdmin,
   SiteSettingsAdmin,
+  AnnouncementsAdmin,
 } from '../components/admin/AdminCommunityEditors';
 import {
   OrdersAdmin,
@@ -474,6 +476,11 @@ function Overview({ setActiveTab, showToast }) {
   ];
 
   const content = [
+    {
+      label: 'Announcements',
+      val: (siteData.announcements || []).filter((a) => a && a.active !== false).length,
+      tab: 'announcements',
+    },
     { label: 'Events', val: totalEvents, tab: 'events' },
     { label: 'Fest events', val: siteData.festEvents.length, tab: 'fest' },
     { label: 'Merch products', val: siteData.merchProducts.length, tab: 'merch' },
@@ -693,6 +700,7 @@ const NAV = [
   {
     group: 'Website content',
     items: [
+      { id: 'announcements', label: 'Announcements', icon: Megaphone },
       { id: 'events', label: 'Events', icon: Calendar },
       { id: 'fest', label: 'Fest arena', icon: Ticket },
       { id: 'merch', label: 'Merch store', icon: ShoppingBag },
@@ -884,6 +892,7 @@ export default function AdminPage() {
           {activeTab === 'members' && <MembersAdmin showToast={showToast} />}
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
+          {activeTab === 'announcements' && <AnnouncementsAdmin />}
           {activeTab === 'events' && <EventsAdmin />}
           {activeTab === 'fest' && <FestAdmin />}
           {activeTab === 'merch' && <MerchAdmin />}

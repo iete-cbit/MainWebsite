@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { GraduationCap, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import WelcomeSection from '../components/WelcomeSection';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function AboutPage() {
   const { siteData } = useSiteData();
@@ -15,19 +16,19 @@ export default function AboutPage() {
       <section className="py-20 sm:py-24">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-7 space-y-6">
-            <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
-              Bridging Academics &amp; Real Hardware Engineering
-            </h2>
-            <p className="text-slate-600 leading-relaxed text-base">
-              The <strong>Institution of Electronics and Telecommunication Engineers (IETE)</strong>{' '}
-              is India&apos;s leading recognized professional society dedicated to Electronics,
-              Telecommunications, and IT.
-            </p>
-            <p className="text-slate-600 leading-relaxed text-base">
-              At CBIT Hyderabad, the <strong>IETE Student Forum (ISF)</strong> empowers ECE and
-              allied undergraduates through project wings, practical bootcamps, technical seminars,
-              and direct alumni mentorship.
-            </p>
+            <ScrollRevealText
+              as="h2"
+              tone="navy"
+              className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950"
+            >
+              Bridging Academics & Real Hardware Engineering
+            </ScrollRevealText>
+            <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base">
+              The Institution of Electronics and Telecommunication Engineers (IETE) is India&apos;s leading recognized professional society dedicated to Electronics, Telecommunications, and IT.
+            </ScrollRevealText>
+            <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base">
+              At CBIT Hyderabad, the IETE Student Forum (ISF) empowers ECE and allied undergraduates through project wings, practical bootcamps, technical seminars, and direct alumni mentorship.
+            </ScrollRevealText>
 
             {(aboutConfig.highlights || []).filter((pt) => String(pt ?? '').trim()).length > 0 && (
               <ul className="space-y-3 pt-2">
@@ -107,12 +108,20 @@ export default function AboutPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+              <ScrollRevealText
+                as="p"
+                tone="blue"
+                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+              >
                 Advisory Board
-              </p>
-              <h2 className="font-display font-extrabold text-3xl text-iete-950">
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="h2"
+                tone="navy"
+                className="font-display font-extrabold text-3xl text-iete-950"
+              >
                 Faculty Mentors
-              </h2>
+              </ScrollRevealText>
             </div>
             <Link
               to="/chat-with-a-student"

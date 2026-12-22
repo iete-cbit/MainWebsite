@@ -4,17 +4,17 @@ import {
   Menu,
   X,
   ArrowUpRight,
-  MapPin,
   ChevronDown,
   User,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
+import AnnouncementBar from './AnnouncementBar';
 
 export default function Navbar() {
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { projectWings, eventDivisions } = siteData;
+  const { projectWings, eventDivisions, announcements } = siteData;
   const studentLabel = student?.authed
     ? student.studentAccount?.rollNo || student.profile?.rollNo || student.profile?.email || 'My Portal'
     : '';
@@ -41,13 +41,10 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 w-full">
-      {/* Quiet Institutional Utility Strip */}
+      {/* Top Announcements Utility Bar */}
       <div className="bg-iete-950 text-slate-300 text-xs border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-slate-300 truncate">
-            <MapPin className="w-3.5 h-3.5 text-iete-300 shrink-0" />
-            <span className="truncate">CBIT, Gandipet, Hyderabad · Dept. of ECE</span>
-          </span>
+          <AnnouncementBar announcements={announcements} />
 
           <div className="hidden sm:flex items-center gap-5 shrink-0">
             <Link

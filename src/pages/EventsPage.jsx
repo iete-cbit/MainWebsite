@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Clock, MapPin } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { formatEventDate, formatEventDuration, formatEventFeeBadge } from '../utils/eventDetails';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function EventsPage() {
   const { siteData } = useSiteData();
@@ -73,9 +74,9 @@ export default function EventsPage() {
       <section className="py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
-            <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
+            <ScrollRevealText as="h2" tone="navy" className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
               Event Calendar
-            </h2>
+            </ScrollRevealText>
             <div className="inline-flex bg-iete-50 p-1 rounded-lg border border-slate-200">
               {['All', 'Upcoming', 'Completed'].map((tab) => (
                 <button

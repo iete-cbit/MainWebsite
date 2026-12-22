@@ -24,7 +24,7 @@ export default function WelcomeSection({ fullScreen = false }) {
               {TAGLINE}
             </p>
           )}
-          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight max-w-3xl mb-4">
+          <h1 className="welcome-title font-display font-extrabold text-3xl sm:text-5xl max-w-4xl mb-4">
             {chapterTitle}
           </h1>
           <p className="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">

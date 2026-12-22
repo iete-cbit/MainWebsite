@@ -20,6 +20,9 @@ function withDefaults(content = {}) {
     ...INITIAL_CMS_STATE,
     ...content,
     campusGallery: content.campusGallery || INITIAL_CMS_STATE.campusGallery,
+    announcements: Array.isArray(content.announcements)
+      ? content.announcements
+      : INITIAL_CMS_STATE.announcements,
     aboutConfig: {
       ...INITIAL_CMS_STATE.aboutConfig,
       ...(content.aboutConfig || {}),

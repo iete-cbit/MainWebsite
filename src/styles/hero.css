@@ -181,7 +181,8 @@
   transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
 }
 
-.sym-nav-btn:hover {
+.sym-nav-btn:hover,
+.sym-nav-btn.is-paused {
   border-color: #0304d2;
   background-color: #eef1ff;
   color: #0304d2;

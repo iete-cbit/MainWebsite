@@ -27,6 +27,7 @@ import {
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import CollegePicker from '../components/CollegePicker';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -1824,7 +1825,9 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {/* Membership History (if renewed) */}
         {showMembership && olderMemberships.length > 0 && (
           <section className="mp-card mp-no-print">
-            <h2 className="mp-card-title">Past Membership Records</h2>
+            <ScrollRevealText as="h2" tone="navy" className="mp-card-title">
+              Past Membership Records
+            </ScrollRevealText>
             <div className="mp-list">
               {olderMemberships.map((rec) => (
                 <div key={rec.id} className="mp-list-row">
@@ -2132,11 +2135,12 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {!isMember && data.isCbitStudent && (
           <div className="mp-join-banner mp-no-print">
             <div>
-              <h3 className="mp-join-title">Not an IETE-ISF member yet?</h3>
-              <p className="mp-join-desc">
-                Get free or discounted entry to future CBIT IETE fest events, priority access to
-                VLSI/IoT lab hardware, and an official student membership ID.
-              </p>
+              <ScrollRevealText as="h3" tone="navy" className="mp-join-title">
+                Not an IETE-ISF member yet?
+              </ScrollRevealText>
+              <ScrollRevealText as="p" tone="slate" className="mp-join-desc">
+                Get free or discounted entry to future CBIT IETE fest events, priority access to VLSI/IoT lab hardware, and an official student membership ID.
+              </ScrollRevealText>
             </div>
             <Link to="/membership" className="mp-btn mp-btn-primary">
               Explore Membership <ArrowRight size={15} />

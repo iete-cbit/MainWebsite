@@ -5,6 +5,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function HomePage() {
   const { siteData } = useSiteData();
@@ -45,17 +46,27 @@ export default function HomePage() {
       <section className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-5">
-            <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold">
+            <ScrollRevealText
+              as="p"
+              tone="blue"
+              className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
+            >
               About the Chapter
-            </p>
-            <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950 leading-tight">
-              Advancing Core Electronics &amp; Communication Engineering at CBIT
-            </h2>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
-              Operating under the Department of ECE at Chaitanya Bharathi Institute of Technology,
-              the IETE Student Forum connects undergraduates with specialized project wings,
-              hands-on workshops, fest arenas, and senior alumni mentorship.
-            </p>
+            </ScrollRevealText>
+            <ScrollRevealText
+              as="h2"
+              tone="navy"
+              className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950 leading-tight"
+            >
+              Advancing Core Electronics & Communication Engineering at CBIT
+            </ScrollRevealText>
+            <ScrollRevealText
+              as="p"
+              tone="slate"
+              className="text-slate-600 text-base sm:text-lg leading-relaxed"
+            >
+              Operating under the Department of ECE at Chaitanya Bharathi Institute of Technology, the IETE Student Forum connects undergraduates with specialized project wings, hands-on workshops, fest arenas, and senior alumni mentorship.
+            </ScrollRevealText>
             <div className="flex flex-wrap items-center gap-6 pt-2">
               <Link
                 to="/about"
@@ -95,17 +106,67 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 2b. IETE Membership Overview */}
+      <section className="py-16 sm:py-20 bg-white border-t border-slate-100">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-2xl bg-iete-50 border border-slate-200/80 p-8 sm:p-12 grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-4 space-y-3">
+              <ScrollRevealText
+                as="p"
+                tone="blue"
+                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
+              >
+                IETE Membership
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="h2"
+                tone="navy"
+                className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950 leading-tight"
+              >
+                Grow Beyond the Classroom
+              </ScrollRevealText>
+              <div className="pt-2">
+                <Link
+                  to="/membership"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
+                >
+                  Explore Membership <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-8">
+              <ScrollRevealText
+                as="p"
+                tone="slate"
+                className="text-slate-600 text-base sm:text-lg leading-relaxed"
+              >
+                IETE membership provides students with an opportunity to become part of a professional community dedicated to Electronics, Telecommunications and emerging technologies. It offers a platform to enhance technical knowledge, explore innovative ideas, participate in workshops and technical events, connect with industry professionals, and develop valuable skills beyond academics. Through IETE, students can expand their technical exposure, collaborate with like-minded individuals and take meaningful steps towards their professional growth.
+              </ScrollRevealText>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* 3. Project Wings (Spacious 3x2 Showcase) */}
       <section className="py-20 sm:py-28 bg-iete-50 border-y border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
             <div>
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                Projects &amp; Labs
-              </p>
-              <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950">
+              <ScrollRevealText
+                as="p"
+                tone="blue"
+                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+              >
+                Projects & Labs
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="h2"
+                tone="navy"
+                className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
+              >
                 Technical Wings
-              </h2>
+              </ScrollRevealText>
             </div>
             <Link
               to="/projects"
@@ -146,24 +207,24 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Events & Direct Fest Registrations */}
+      {/* 4. Events */}
       <section className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
-            <div>
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                Events &amp; Fest Arena
-              </p>
-              <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950">
-                Hackathons, Workshops &amp; Conferences
-              </h2>
-            </div>
-            <Link
-              to="/fest-registrations"
-              className="text-sm font-semibold text-iete-600 hover:underline inline-flex items-center gap-1.5"
+          <div className="mb-12">
+            <ScrollRevealText
+              as="p"
+              tone="blue"
+              className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
             >
-              Direct Fest Registrations <ArrowRight className="w-4 h-4" />
-            </Link>
+              Events
+            </ScrollRevealText>
+            <ScrollRevealText
+              as="h2"
+              tone="navy"
+              className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
+            >
+              Hackathons, Workshops & Conferences
+            </ScrollRevealText>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -188,18 +249,42 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 4b. DHYUTHI */}
+      <section className="dhyuthi-section" aria-label="DHYUTHI">
+        <div className="dhyuthi-grid" aria-hidden="true" />
+        <div className="dhyuthi-aura" aria-hidden="true" />
+        <div className="dhyuthi-stage">
+          <div className="dhyuthi-rule dhyuthi-rule--top" aria-hidden="true" />
+          <div className="dhyuthi-wordmark-wrap">
+            <span className="dhyuthi-ghost" aria-hidden="true">
+              DHYUTHI
+            </span>
+            <h2 className="dhyuthi-title">DHYUTHI</h2>
+          </div>
+          <div className="dhyuthi-rule dhyuthi-rule--bottom" aria-hidden="true" />
+        </div>
+      </section>
+
       {/* 5. Campus Moments Multi-Photo Gallery */}
       {campusGallery.length > 0 && (
         <section className="py-20 sm:py-24 bg-iete-50 border-y border-slate-100">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
-                <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+                <ScrollRevealText
+                  as="p"
+                  tone="blue"
+                  className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+                >
                   Life at CBIT IETE
-                </p>
-                <h2 className="font-display font-extrabold text-3xl text-iete-950">
-                  Campus Labs &amp; Event Moments
-                </h2>
+                </ScrollRevealText>
+                <ScrollRevealText
+                  as="h2"
+                  tone="navy"
+                  className="font-display font-extrabold text-3xl text-iete-950"
+                >
+                  Campus Labs & Event Moments
+                </ScrollRevealText>
               </div>
               <Link
                 to="/events"
@@ -221,12 +306,20 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
+              <ScrollRevealText
+                as="p"
+                tone="blue"
+                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+              >
                 Official Apparel
-              </p>
-              <h2 className="font-display font-extrabold text-3xl text-iete-950">
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="h2"
+                tone="navy"
+                className="font-display font-extrabold text-3xl text-iete-950"
+              >
                 Club Merch Store
-              </h2>
+              </ScrollRevealText>
             </div>
             <Link
               to="/merch"
@@ -267,16 +360,27 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="max-w-xl">
-              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                Core &amp; Alumni Network
-              </p>
-              <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950">
+              <ScrollRevealText
+                as="p"
+                tone="blue"
+                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+              >
+                Core & Alumni Network
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="h2"
+                tone="navy"
+                className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
+              >
                 Chat with a CBIT Student or Alumni
-              </h2>
-              <p className="text-slate-600 mt-3 text-base">
-                Connect directly via LinkedIn or Instagram for career advice, core placements, and
-                wing guidance.
-              </p>
+              </ScrollRevealText>
+              <ScrollRevealText
+                as="p"
+                tone="slate"
+                className="text-slate-600 mt-3 text-base"
+              >
+                Connect directly via LinkedIn or Instagram for career advice, core placements, and wing guidance.
+              </ScrollRevealText>
             </div>
             <Link
               to="/chat-with-a-student"

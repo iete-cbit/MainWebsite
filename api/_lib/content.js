@@ -9,6 +9,9 @@ export function mergeWithDefaults(content = {}) {
   return {
     ...INITIAL_CMS_STATE,
     ...content,
+    announcements: Array.isArray(content.announcements)
+      ? content.announcements
+      : INITIAL_CMS_STATE.announcements,
     aboutConfig: {
       ...INITIAL_CMS_STATE.aboutConfig,
       ...(content.aboutConfig || {}),

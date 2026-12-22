@@ -6,6 +6,7 @@ import CartDrawer from './components/CartDrawer';
 import ChatTab from './components/ChatTab';
 import RazorpayModal from './components/RazorpayModal';
 import IntroScreen from './components/IntroScreen';
+import ScrollRevealFilters from './components/ScrollRevealFilters';
 import { SiteDataProvider } from './context/SiteDataContext';
 
 import HomePage from './pages/HomePage';
@@ -102,6 +103,7 @@ export default function App() {
     <SiteDataProvider>
       <div className="min-h-screen flex flex-col bg-white text-iete-950">
         <ScrollToTop />
+        {!isAdminRoute && <ScrollRevealFilters />}
         {openedOnHome && <IntroScreen />}
         {!isAdminRoute && <Navbar />}
 

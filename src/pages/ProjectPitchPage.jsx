@@ -20,6 +20,7 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
+import ScrollRevealText from '../components/ScrollRevealText';
 
 const MAX_FILES = 5;
 const MAX_LINKS = 8;
@@ -776,7 +777,9 @@ export default function ProjectPitchPage() {
                 </div>
 
                 <div className="pp-tips-card">
-                  <h3 className="pp-tips-title">What happens next</h3>
+                  <ScrollRevealText as="h3" tone="navy" className="pp-tips-title">
+                    What happens next
+                  </ScrollRevealText>
                   <ul className="pp-tips-list">
                     <li>
                       <CheckCircle2 size={15} color="#0304d2" style={{ flexShrink: 0, marginTop: '0.1rem' }} />

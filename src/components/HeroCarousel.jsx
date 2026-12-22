@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 
 const SLIDE_MS = 4200; // how long each slide stays; the progress bar under the photos uses it too
 const SWIPE_PX = 40;
@@ -51,7 +51,9 @@ export default function HeroCarousel({ slides }) {
   const [{ active, turn, dir, back }, setSlide] = useState({ active: 0, turn: 0, dir: 1, back: 2 });
   const [seen, setSeen] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
+  const [paused, setPaused] = useState(false);
   const reducedMotion = useReducedMotion();
+  const isPlaying = onScreen && !paused;
   const heroRef = useRef(null);
   const stageRef = useRef(null);
   const touchStartX = useRef(null);
@@ -87,10 +89,10 @@ export default function HeroCarousel({ slides }) {
 
   // Move on by itself; every change (also a click or swipe) restarts the wait
   useEffect(() => {
-    if (count <= 1 || !onScreen) return undefined;
+    if (count <= 1 || !isPlaying) return undefined;
     const timer = setTimeout(() => step(1), SLIDE_MS);
     return () => clearTimeout(timer);
-  }, [count, current, onScreen, reducedMotion]);
+  }, [count, current, isPlaying, reducedMotion]);
 
   // The box turns along with the finger while swiping
   const handleTouchMove = (e) => {
@@ -118,7 +120,7 @@ export default function HeroCarousel({ slides }) {
   return (
     <section
       ref={heroRef}
-      className={`sym-hero${seen ? ' is-seen' : ''}${onScreen ? ' is-playing' : ''}`}
+      className={`sym-hero${seen ? ' is-seen' : ''}${isPlaying ? ' is-playing' : ''}`}
       aria-label="Featured highlights"
       style={{ '--slide-time': `${SLIDE_MS}ms` }}
     >
@@ -179,6 +181,16 @@ export default function HeroCarousel({ slides }) {
               </div>
               <button type="button" onClick={() => step(1)} aria-label="Next slide" className="sym-nav-btn">
                 <ChevronRight className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaused((p) => !p)}
+                aria-label={paused ? 'Resume carousel' : 'Pause carousel'}
+                aria-pressed={paused}
+                title={paused ? 'Play' : 'Pause'}
+                className={`sym-nav-btn${paused ? ' is-paused' : ''}`}
+              >
+                {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               </button>
             </div>
           )}
