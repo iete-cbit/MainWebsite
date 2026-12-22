@@ -1,15 +1,70 @@
 import React, { useState } from 'react';
-import { Search, Star, Check, ShoppingCart, ShieldCheck, X } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { Search, Star, Check, ShoppingCart, ShieldCheck, X, Lock, Award, LogIn } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { computePlanDiscount } from '../utils/pricing';
 
-const CATEGORIES = ['All', 'Hoodies & Sweatshirts', 'T-Shirts & Polos', 'Accessories & Kits'];
+const SECTIONS = {
+  merch: { key: 'merchProducts', label: 'Merch', path: '/vault', search: 'Search hoodies, varsity jackets, tees...' },
+  ids: { key: 'vaultIds', label: 'IDs', path: '/vault/ids', search: 'Search ID cards, lanyards, holders...' },
+};
 
-export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
+/** Who may buy: shown above the products, so nobody fills a bag they cannot check out. */
+function AccessNote({ student, section }) {
+  if (student.loading) return null;
+  const next = encodeURIComponent(SECTIONS[section].path);
+  if (!student.authed) {
+    return (
+      <div className="vault-note">
+        <Lock aria-hidden="true" />
+        <div>
+          <strong>The IETE Vault is for the Executive Board.</strong> The Executive Board is chosen through
+          interviews after the membership drive. Sign in to see whether you can buy.
+        </div>
+        <Link to={`/login?next=${next}`} className="vault-note-btn">
+          <LogIn aria-hidden="true" /> Sign in
+        </Link>
+      </div>
+    );
+  }
+  if (!student.isExecutiveBoard) {
+    return (
+      <div className="vault-note">
+        <Lock aria-hidden="true" />
+        <div>
+          <strong>Only Executive Board members can buy from the Vault.</strong>{' '}
+          {student.interview?.slotAt
+            ? 'Your interview result will appear in your Student Portal.'
+            : 'Apply for IETE-ISF membership; applicants are interviewed for the Executive Board.'}
+        </div>
+        <Link to={student.interview?.slotAt ? '/login' : '/membership'} className="vault-note-btn">
+          {student.interview?.slotAt ? 'My portal' : 'Membership'}
+        </Link>
+      </div>
+    );
+  }
+  const role = student.interview?.ebRole;
+  return (
+    <div className="vault-note is-eb">
+      <Award aria-hidden="true" />
+      <div>
+        <strong>You're on the Executive Board{role ? ` as ${role}` : ''}.</strong>{' '}
+        {section === 'ids'
+          ? 'ID cards are printed with the name, roll number and post on your Executive Board record.'
+          : 'Order what you need and collect it from the ECE Block desk.'}
+      </div>
+    </div>
+  );
+}
+
+export default function VaultPage({ section = 'merch', cartCount, onAddToCart, onOpenCart }) {
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { merchProducts } = siteData;
+  const cfg = SECTIONS[section] || SECTIONS.merch;
+  const merchProducts = siteData[cfg.key] || [];
+  const canBuy = Boolean(student.authed && student.isExecutiveBoard);
+  const CATEGORIES = ['All', ...new Set(merchProducts.map((p) => p.category).filter(Boolean))];
 
   const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
   const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
@@ -26,12 +81,14 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
   const openQuickView = (product) => {
     setActiveProduct(product);
     setActivePhotoIdx(0);
-    setSelectedSize(product.sizes.includes('M') ? 'M' : product.sizes[0]);
-    setSelectedColor(product.colors[0]);
+    const sizes = product.sizes || [];
+    setSelectedSize(sizes.includes('M') ? 'M' : sizes[0] || '');
+    setSelectedColor((product.colors || [])[0] || '');
   };
 
   const handleQuickAdd = (product, size, color) => {
-    onAddToCart(product, size || product.sizes[0], color || product.colors[0]);
+    if (!canBuy) return;
+    onAddToCart(product, size || (product.sizes || [])[0] || '', color || (product.colors || [])[0] || '');
     setAddedToast(product.title);
     setTimeout(() => setAddedToast(''), 2500);
   };
@@ -41,7 +98,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
     const matchSearch =
       !search.trim() ||
       p.title.toLowerCase().includes(search.toLowerCase()) ||
-      p.category.toLowerCase().includes(search.toLowerCase());
+      String(p.category || '').toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
 
@@ -51,20 +108,30 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
 
   return (
     <div className="bg-iete-50 min-h-screen">
-      {/* Amazon-style Search Bar */}
+      {/* Vault title, Merch / IDs switch and search */}
       <div className="bg-iete-950 text-white py-4">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-stretch md:items-center gap-4 justify-between">
-          <h1 className="font-display font-extrabold text-lg shrink-0">
-            CBIT IETE <span className="text-iete-300">Merch</span>
-          </h1>
+          <div className="flex items-center justify-between md:justify-start gap-5 shrink-0">
+            <h1 className="font-display font-extrabold text-lg">
+              IETE <span className="text-iete-300">Vault</span>
+            </h1>
+            <nav className="vault-switch" aria-label="IETE Vault sections">
+              {Object.entries(SECTIONS).map(([id, s]) => (
+                <NavLink key={id} to={s.path} end className={({ isActive }) => `vault-switch-tab${isActive ? ' is-active' : ''}`}>
+                  {s.label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
 
           <div className="flex-1 max-w-xl flex rounded-lg overflow-hidden bg-white">
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search hoodies, varsity jackets, tees..."
-              className="flex-1 px-4 py-2 text-sm text-iete-950 focus:outline-none"
+              placeholder={cfg.search}
+              aria-label={cfg.search}
+              className="flex-1 min-w-0 px-4 py-2 text-sm text-iete-950 focus:outline-none"
             />
             <div className="bg-iete-300 text-iete-950 px-4 flex items-center justify-center">
               <Search className="w-4 h-4" />
@@ -103,7 +170,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
         </div>
       </div>
 
-      {cartCount > 0 && (
+      {canBuy && cartCount > 0 && (
         <div className="fixed bottom-5 right-5 z-40 bg-iete-950 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-xs">
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{addedToast ? 'Added to bag' : `${cartCount} ${cartCount === 1 ? 'item' : 'items'} in your bag`}</span>
@@ -115,6 +182,12 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
 
       {/* Spacious Product Grid */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <AccessNote student={student} section={section} />
+        {products.length === 0 && (
+          <p className="text-center text-sm text-slate-500 py-16">
+            {merchProducts.length ? 'Nothing matches your search.' : `Nothing in ${cfg.label} yet. Check back soon.`}
+          </p>
+        )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-7">
           {products.map((prod) => {
             const mem = activePlanId
@@ -152,6 +225,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                     {prod.title}
                   </h2>
 
+                  {Number(prod.reviews) > 0 && (
                   <div className="flex items-center gap-1.5">
                     <div className="flex text-iete-500">
                       {[...Array(5)].map((_, idx) => (
@@ -165,6 +239,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                     </div>
                     <span className="text-xs text-iete-600 font-medium">({prod.reviews})</span>
                   </div>
+                  )}
 
                   <div className="flex items-baseline gap-2 pt-1">
                     <span className="font-display font-extrabold text-2xl text-iete-950">
@@ -189,12 +264,22 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                     >
                       Quick View
                     </button>
-                    <button
-                      onClick={() => handleQuickAdd(prod, prod.sizes[0], prod.colors[0])}
-                      className="py-2 rounded-full bg-iete-600 hover:bg-iete-700 text-xs font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" /> Add
-                    </button>
+                    {canBuy ? (
+                      <button
+                        onClick={() => handleQuickAdd(prod)}
+                        className="py-2 rounded-full bg-iete-600 hover:bg-iete-700 text-xs font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" /> Add
+                      </button>
+                    ) : (
+                      <button
+                        disabled
+                        title="Only Executive Board members can buy"
+                        className="py-2 rounded-full bg-slate-100 text-xs font-bold text-slate-500 flex items-center justify-center gap-1 cursor-not-allowed"
+                      >
+                        <Lock className="w-3.5 h-3.5" /> EB only
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -286,7 +371,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                   Color: {selectedColor}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {activeProduct.colors.map((c) => (
+                  {(activeProduct.colors || []).map((c) => (
                     <button
                       key={c}
                       onClick={() => setSelectedColor(c)}
@@ -305,7 +390,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                   Size: {selectedSize}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {activeProduct.sizes.map((s) => (
+                  {(activeProduct.sizes || []).map((s) => (
                     <button
                       key={s}
                       onClick={() => setSelectedSize(s)}
@@ -330,6 +415,11 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                 </ul>
               )}
 
+              {!canBuy ? (
+                <div className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
+                  <Lock className="w-4 h-4 shrink-0" /> Only Executive Board members can buy from the IETE Vault.
+                </div>
+              ) : (
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   onClick={() => {
@@ -351,6 +441,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                   Buy Now
                 </button>
               </div>
+              )}
 
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />

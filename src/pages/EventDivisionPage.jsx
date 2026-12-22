@@ -150,7 +150,7 @@ export default function EventDivisionPage() {
             <>
               <div className={`${divisionHighlights.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
                 {String(division.description ?? '').trim() && (
-                  <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base mb-8">
+                  <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="text-slate-600 leading-relaxed text-base mb-8">
                     {String(division.description)}
                   </ScrollRevealText>
                 )}
@@ -441,7 +441,7 @@ export default function EventDivisionPage() {
               {divisionHighlights.length > 0 && (
                 <aside className="lg:col-span-4">
                   <div className="rounded-2xl bg-iete-50 border border-slate-200 p-7 space-y-4">
-                    <ScrollRevealText as="h3" tone="navy" className="font-display font-bold text-base text-iete-950">
+                    <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="font-display font-bold text-base text-iete-950">
                       Division Highlights
                     </ScrollRevealText>
                     <ul className="space-y-3">

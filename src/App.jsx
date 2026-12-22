@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
@@ -18,7 +18,7 @@ import ProjectPitchPage from './pages/ProjectPitchPage';
 import EventsPage from './pages/EventsPage';
 import EventDivisionPage from './pages/EventDivisionPage';
 import FestRegistrationsPage from './pages/FestRegistrationsPage';
-import MerchPage from './pages/MerchPage';
+import VaultPage from './pages/VaultPage';
 import ChatStudentPage from './pages/ChatStudentPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
@@ -125,16 +125,22 @@ export default function App() {
               path="/fest-registrations"
               element={<FestRegistrationsPage onOpenSimulator={setRazorpaySession} />}
             />
-            <Route
-              path="/merch"
-              element={
-                <MerchPage
-                  cartCount={cartCount}
-                  onAddToCart={handleAddToCart}
-                  onOpenCart={() => setCartOpen(true)}
-                />
-              }
-            />
+            {[['/vault', 'merch'], ['/vault/ids', 'ids']].map(([routePath, section]) => (
+              <Route
+                key={routePath}
+                path={routePath}
+                element={
+                  <VaultPage
+                    key={section}
+                    section={section}
+                    cartCount={cartCount}
+                    onAddToCart={handleAddToCart}
+                    onOpenCart={() => setCartOpen(true)}
+                  />
+                }
+              />
+            ))}
+            <Route path="/merch" element={<Navigate to="/vault" replace />} />
             <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
             {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
               <Route

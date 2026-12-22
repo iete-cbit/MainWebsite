@@ -30,7 +30,7 @@ export const HERO_SLIDES = [
     subtitle:
       'From 24-hour hardware hackathons and KiCad workshops to technical colloquia and direct fest registrations—all inside one unified portal.',
     primaryCta: { label: 'Explore Events & Divisions', to: '/events' },
-    secondaryCta: { label: 'Visit Club Merch Store', to: '/merch' },
+    secondaryCta: { label: 'Visit the IETE Vault', to: '/vault' },
     image: '/images/campus-auditorium-seminar.jpg',
     caption: 'Guest Lectures & IETE Students’ Day Symposia',
   },
@@ -667,6 +667,49 @@ export const MERCH_PRODUCTS = [
   },
 ];
 
+// IETE Vault → IDs: only Executive Board members can buy these (printed with their name, roll number and post)
+export const VAULT_IDS = [
+  {
+    id: 'id-eb-card',
+    title: 'IETE-ISF Executive Board ID Card',
+    category: 'ID Cards',
+    price: 150,
+    mrp: 150,
+    rating: 5,
+    reviews: 0,
+    badge: 'Executive Board',
+    pickup: 'Printed and handed over at the ECE Block desk',
+    colors: ['Standard'],
+    sizes: ['One Size'],
+    image: '/images/vault-id-card.svg',
+    images: ['/images/vault-id-card.svg'],
+    highlights: [
+      'Printed PVC card with your photo, name, roll number and EB post',
+      'Official CBIT IETE Student Forum crest',
+      'Needed at chapter events, fests and the ECE Block desk',
+    ],
+  },
+  {
+    id: 'id-eb-lanyard',
+    title: 'EB Lanyard with Card Holder',
+    category: 'Lanyards & Holders',
+    price: 120,
+    mrp: 120,
+    rating: 5,
+    reviews: 0,
+    badge: 'Executive Board',
+    pickup: 'FREE Campus Pickup · ECE Block',
+    colors: ['IETE Royal Blue', 'Midnight Navy'],
+    sizes: ['One Size'],
+    image: '/images/vault-lanyard.svg',
+    images: ['/images/vault-lanyard.svg'],
+    highlights: [
+      'Woven lanyard printed with IETE-ISF CBIT',
+      'Clear hard card holder that fits the EB ID card',
+    ],
+  },
+];
+
 // Core Committee & Alumni Connect Directory (editable starter roster for the website)
 export const STUDENT_ALUMNI_DIRECTORY = [
   {
@@ -891,5 +934,81 @@ export const ANNOUNCEMENTS = [
     text: 'Industry Colloquium: Next-Gen 5G, Embedded & Core Careers · 06 Feb 2027',
     link: '/events/conferences',
     active: true,
+  },
+];
+
+export const DHYUTHI_EVENTS = [
+  {
+    id: 'quiz-zap',
+    title: 'Quiz Zap',
+    tag: 'DHYUTHI Event · Rapid-Fire Quiz',
+    description:
+      'A fast-paced technical quiz competition featuring multiple-choice questions. Participants must answer each question within a specified time limit, testing their technical knowledge, accuracy, and quick thinking.',
+    link: '/fest-registrations',
+    linkLabel: 'Register Now',
+    images: [
+      '/images/campus-auditorium-seminar.jpg',
+      '/images/hero-electronics-lab.jpg',
+      '/images/vlsi-semiconductor-clean.jpg',
+      '/images/pcb-hardware-workshop.jpg',
+    ],
+  },
+  {
+    id: 'shark-on-trial',
+    title: 'Shark on Trial',
+    tag: 'DHYUTHI Event · Pitch & Defense',
+    description:
+      'Inspired by the popular television show Shark Tank, this event challenges participants to present their innovative business ideas or startup concepts before a panel of judges (Sharks). Participants must pitch their ideas, demonstrate their potential, and convince the judges of their value.',
+    link: '/fest-registrations',
+    linkLabel: 'Register Now',
+    images: [
+      '/images/campus-auditorium-seminar.jpg',
+      '/images/merch-tech-bundle.jpg',
+      '/images/iot-robotics-showcase.jpg',
+    ],
+  },
+  {
+    id: 'rover-rumble',
+    title: 'Rover Rumble',
+    tag: 'DHYUTHI Event · Robotics Arena',
+    description:
+      'A robotics challenge where participants build and operate their own rovers. The objective is to navigate the rover through a designated track, from the starting point to the finish line, overcoming various obstacles and unexpected path variations along the way.',
+    link: '/fest-registrations',
+    linkLabel: 'Register Now',
+    images: [
+      '/images/iot-robotics-showcase.jpg',
+      '/images/pcb-hardware-workshop.jpg',
+      '/images/hero-electronics-lab.jpg',
+      '/images/vlsi-semiconductor-clean.jpg',
+    ],
+  },
+  {
+    id: 'snakes-and-seedi',
+    title: 'Snakes & Seedi',
+    tag: 'DHYUTHI Event · Strategy & Luck',
+    description:
+      'Inspired by the classic Snakes and Ladders game, this event combines board-game mechanics with interactive challenges. Participants encounter different tasks when landing on snakes or ladders. They must successfully complete these tasks while progressing across the board to reach the finish line.',
+    link: '/fest-registrations',
+    linkLabel: 'Register Now',
+    images: [
+      '/images/merch-varsity-jacket.jpg',
+      '/images/merch-tshirt-royal.jpg',
+      '/images/campus-auditorium-seminar.jpg',
+    ],
+  },
+  {
+    id: 'escape-rooms',
+    title: 'Escape Rooms',
+    tag: 'DHYUTHI Event · Puzzle Breakout',
+    description:
+      'An immersive problem-solving event where participants enter a specially designed, themed dark room filled with puzzles, games, and hidden challenges. They must work together to solve the challenges, uncover clues, and unlock the final door to successfully escape the room.',
+    link: '/fest-registrations',
+    linkLabel: 'Register Now',
+    images: [
+      '/images/hero-electronics-lab.jpg',
+      '/images/vlsi-semiconductor-clean.jpg',
+      '/images/pcb-hardware-workshop.jpg',
+      '/images/iot-robotics-showcase.jpg',
+    ],
   },
 ];

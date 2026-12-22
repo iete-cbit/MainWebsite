@@ -641,8 +641,39 @@ export function FestAdmin() {
   );
 }
 
-export function MerchAdmin() {
+const VAULT_SECTIONS = {
+  merchProducts: {
+    title: 'Vault: Merch',
+    text: 'Clothing and kits in the IETE Vault. Only Executive Board members can buy. Orders are under Vault orders.',
+    categories: ['Hoodies & Sweatshirts', 'T-Shirts & Polos', 'Accessories & Kits'],
+    idPrefix: 'merch',
+    image: '/images/merch-hoodie-black.jpg',
+    colors: 'Carbon Black, Royal Cobalt',
+    sizes: 'S, M, L, XL, XXL',
+    highlights: 'Heavyweight combed cotton fleece\nOfficial CBIT IETE emblem',
+    badge: 'New Club Drop',
+    price: 999,
+    mrp: 1399,
+  },
+  vaultIds: {
+    title: 'Vault: IDs',
+    text: 'ID cards, lanyards and holders for the Executive Board. Orders carry the member\'s name, roll number and post for printing. Orders are under Vault orders.',
+    categories: ['ID Cards', 'Lanyards & Holders'],
+    idPrefix: 'id',
+    image: '/images/vault-id-card.svg',
+    colors: 'Standard',
+    sizes: 'One Size',
+    highlights: 'Printed with your name, roll number and EB post',
+    badge: 'Executive Board',
+    price: 150,
+    mrp: 150,
+  },
+};
+
+export function MerchAdmin({ section = 'merchProducts' }) {
+  const cfg = VAULT_SECTIONS[section] || VAULT_SECTIONS.merchProducts;
   const { siteData, updateSection } = useSiteData();
+  const products = siteData[section] || [];
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     id: '',
@@ -665,20 +696,20 @@ export function MerchAdmin() {
   const startNew = () => {
     setEditing('new');
     setForm({
-      id: `merch-${Date.now()}`,
+      id: `${cfg.idPrefix}-${Date.now()}`,
       title: '',
-      category: 'Hoodies & Sweatshirts',
-      price: 999,
-      mrp: 1399,
+      category: cfg.categories[0],
+      price: cfg.price,
+      mrp: cfg.mrp,
       rating: 4.8,
       reviews: 12,
-      badge: 'New Club Drop',
+      badge: cfg.badge,
       pickup: 'FREE Campus Pickup · ECE Block',
-      colorsText: 'Carbon Black, Royal Cobalt',
-      sizesText: 'S, M, L, XL, XXL',
-      image: '/images/merch-hoodie-black.jpg',
-      images: ['/images/merch-hoodie-black.jpg'],
-      highlightsText: 'Heavyweight combed cotton fleece\nOfficial CBIT IETE emblem',
+      colorsText: cfg.colors,
+      sizesText: cfg.sizes,
+      image: cfg.image,
+      images: [cfg.image],
+      highlightsText: cfg.highlights,
       planDiscounts: {},
     });
   };
@@ -687,10 +718,10 @@ export function MerchAdmin() {
     setEditing(prod.id);
     setForm({
       ...prod,
-      colorsText: prod.colors.join(', '),
-      sizesText: prod.sizes.join(', '),
+      colorsText: (prod.colors || []).join(', '),
+      sizesText: (prod.sizes || []).join(', '),
       images: prod.images?.length ? prod.images : prod.image ? [prod.image] : [],
-      highlightsText: prod.highlights.join('\n'),
+      highlightsText: (prod.highlights || []).join('\n'),
       planDiscounts: prod.planDiscounts || {},
     });
   };
@@ -698,7 +729,7 @@ export function MerchAdmin() {
   const handleSave = (e) => {
     e.preventDefault();
     const gallery =
-      form.images?.length > 0 ? form.images : [form.image || '/images/merch-hoodie-black.jpg'];
+      form.images?.length > 0 ? form.images : [form.image || cfg.image];
     const sellPrice = Number(form.price) || 499;
     const mergedDiscounts = {
       ...(form.planDiscounts || {}),
@@ -721,20 +752,20 @@ export function MerchAdmin() {
       pickup: form.pickup,
       image: gallery[0],
       images: gallery,
-      colors: form.colorsText
-        .split(',')
-        .map((c) => c.trim())
-        .filter(Boolean),
-      sizes: form.sizesText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      colors: (() => {
+        const list = form.colorsText.split(',').map((c) => c.trim()).filter(Boolean);
+        return list.length ? list : ['Standard'];
+      })(),
+      sizes: (() => {
+        const list = form.sizesText.split(',').map((x) => x.trim()).filter(Boolean);
+        return list.length ? list : ['One Size'];
+      })(),
       highlights: form.highlightsText
         .split('\n')
         .map((h) => h.trim())
         .filter(Boolean),
     };
-    updateSection('merchProducts', (prev) =>
+    updateSection(section, (prev = []) =>
       editing === 'new'
         ? [record, ...prev]
         : prev.map((p) => (p.id === editing ? record : p))
@@ -743,14 +774,14 @@ export function MerchAdmin() {
   };
 
   const deleteProduct = (id) => {
-    updateSection('merchProducts', (prev) => prev.filter((p) => p.id !== id));
+    updateSection(section, (prev = []) => prev.filter((p) => p.id !== id));
   };
 
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   return (
     <>
-      <PageHeader title="Merch store" text="Products shown in the Merch store. Orders are under Merch orders.">
+      <PageHeader title={cfg.title} text={cfg.text}>
         <Button variant="primary" icon={Plus} onClick={startNew}>Add product</Button>
       </PageHeader>
 
@@ -765,7 +796,7 @@ export function MerchAdmin() {
           <Field label="Product title" wide required {...set('title')} />
           <Field
             label="Category"
-            options={['Hoodies & Sweatshirts', 'T-Shirts & Polos', 'Accessories & Kits']}
+            options={[...new Set([...cfg.categories, form.category].filter(Boolean))]}
             {...set('category')}
           />
           <Field label="Badge" placeholder="e.g. Limited Drop" {...set('badge')} />
@@ -793,8 +824,8 @@ export function MerchAdmin() {
       )}
 
       <div className="adm-list">
-        {siteData.merchProducts.length === 0 && <p className="adm-empty">No products yet.</p>}
-        {siteData.merchProducts.map((prod) => (
+        {products.length === 0 && <p className="adm-empty">No products yet.</p>}
+        {products.map((prod) => (
           <div key={prod.id} className="adm-item">
             <div className="adm-item-body">
               <img src={prod.image} alt="" />

@@ -435,3 +435,23 @@ export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, e
     ),
   });
 }
+
+/** Tells an applicant when their Executive Board interview is and where to join it. */
+export async function sendInterviewInviteEmail(rec, { when, minutes, round, portalUrl }) {
+  const to = String(rec?.customer?.email || '').trim();
+  if (!brevoConfigured() || !to) return false;
+  const name = rec.customer?.name || 'Student';
+  return sendSafe({
+    to,
+    subject: `Your CBIT IETE-ISF Executive Board interview: ${when}`,
+    textContent: `Hi ${name},\n\nThank you for applying to IETE-ISF, CBIT. Your Executive Board interview (${round}) is a live video call.\n\nWhen: ${when} (India time)\nLength: about ${minutes} minutes\n\nHow to join: sign in to the Student Portal (${portalUrl}) with this email. A "Join interview" button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.\n\nIf you cannot make this time, reply to this email.`,
+    htmlContent: emailShell(
+      'Your Executive Board Interview',
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, thank you for applying to IETE-ISF, CBIT. Your Executive Board interview is a <strong>live video call</strong>.</p>${detailRows([
+        ['Round', round],
+        ['When (India time)', when],
+        ['Length', `About ${minutes} minutes`],
+      ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <a href="${escapeHtml(portalUrl)}" style="color:#0304d2;font-weight:600;">Student Portal</a> with this email. A <strong>Join interview</strong> button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.</p><p style="font-size:13px;color:#475569;margin:10px 0 0;">If you cannot make this time, reply to this email.</p>`
+    ),
+  });
+}

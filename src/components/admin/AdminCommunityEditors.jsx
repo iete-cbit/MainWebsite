@@ -886,3 +886,241 @@ export function AnnouncementsAdmin() {
     </>
   );
 }
+
+export function DhyuthiAdmin() {
+  const { siteData, updateSection } = useSiteData();
+  const list = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
+  const [editing, setEditing] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [form, setForm] = useState({
+    id: '',
+    title: '',
+    tag: '',
+    description: '',
+    link: '',
+    linkLabel: 'Register Now',
+    images: [],
+  });
+
+  const startNew = () => {
+    setFormError('');
+    setEditing('new');
+    setForm({
+      id: `dhy-${Date.now()}`,
+      title: '',
+      tag: 'DHYUTHI Event',
+      description: '',
+      link: '/fest-registrations',
+      linkLabel: 'Register Now',
+      images: [],
+    });
+  };
+
+  const startEdit = (item) => {
+    setFormError('');
+    setEditing(item.id);
+    setForm({
+      id: item.id,
+      title: item.title || '',
+      tag: item.tag || '',
+      description: item.description || '',
+      link: item.link || '',
+      linkLabel: item.linkLabel || 'Register Now',
+      images: Array.isArray(item.images) ? item.images : [],
+    });
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const title = form.title.trim();
+    const description = form.description.trim();
+    if (!title) {
+      setFormError('Please enter an event title.');
+      return;
+    }
+    if (!description) {
+      setFormError('Please enter an event description.');
+      return;
+    }
+    const cleanLink = safeAnnouncementLink(form.link);
+    if (cleanLink === null) {
+      setFormError('Enter an internal path starting with / (e.g. /fest-registrations) or a valid https:// URL.');
+      return;
+    }
+    const record = {
+      id: form.id,
+      title,
+      tag: form.tag.trim(),
+      description,
+      link: cleanLink,
+      linkLabel: form.linkLabel.trim() || 'Register Now',
+      images: (form.images || []).filter(Boolean),
+    };
+    updateSection('dhyuthiEvents', (prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      return editing === 'new'
+        ? [...current, record]
+        : current.map((ev) => (ev.id === editing ? record : ev));
+    });
+    setEditing(null);
+    setFormError('');
+  };
+
+  const moveItem = (idx, delta) => {
+    updateSection('dhyuthiEvents', (prev) => {
+      const current = [...(Array.isArray(prev) ? prev : [])];
+      const target = idx + delta;
+      if (target < 0 || target >= current.length) return current;
+      const [moved] = current.splice(idx, 1);
+      current.splice(target, 0, moved);
+      return current;
+    });
+  };
+
+  const deleteItem = (id) => {
+    updateSection('dhyuthiEvents', (prev) =>
+      (Array.isArray(prev) ? prev : []).filter((ev) => ev.id !== id)
+    );
+    if (editing === id) setEditing(null);
+  };
+
+  const set = (key) => ({
+    value: form[key],
+    onChange: (v) => {
+      if (formError) setFormError('');
+      setForm({ ...form, [key]: v });
+    },
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="DHYUTHI events"
+        text={`${list.length} event${list.length === 1 ? '' : 's'} shown inside the DHYUTHI showcase on the Home page. Changes save live automatically.`}
+      >
+        <Button variant="primary" icon={Plus} onClick={startNew}>
+          Add DHYUTHI event
+        </Button>
+      </PageHeader>
+
+      {editing && (
+        <EditorForm
+          key={editing}
+          title={editing === 'new' ? 'New DHYUTHI event' : `Edit ${form.title || 'event'}`}
+          saveLabel="Save event"
+          onSubmit={handleSave}
+          onCancel={() => {
+            setEditing(null);
+            setFormError('');
+          }}
+        >
+          {formError && (
+            <div className="adm-wide p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+              {formError}
+            </div>
+          )}
+          <Field
+            label="Event title"
+            required
+            maxLength={80}
+            placeholder="e.g. Quiz Zap"
+            {...set('title')}
+          />
+          <Field
+            label="Subtitle / tag (optional)"
+            maxLength={60}
+            placeholder="e.g. DHYUTHI Event · Rapid-Fire Quiz"
+            {...set('tag')}
+          />
+          <Field
+            label="Description"
+            wide
+            required
+            rows={4}
+            maxLength={800}
+            placeholder="Describe the event format and challenge..."
+            {...set('description')}
+          />
+          <Field
+            label="Redirect link (optional — /path or https:// URL)"
+            maxLength={400}
+            placeholder="e.g. /fest-registrations or https://forms.gle/..."
+            {...set('link')}
+          />
+          <Field
+            label="Redirect button label (optional)"
+            maxLength={40}
+            placeholder="e.g. Register Now, Learn More"
+            {...set('linkLabel')}
+          />
+          <div className="adm-wide">
+            <MultiImagePickerField
+              label="Event photos (first 3 fan out in the card stack; extra photos show +MORE)"
+              images={form.images || []}
+              onChange={(imgs) => setForm({ ...form, images: imgs })}
+            />
+          </div>
+        </EditorForm>
+      )}
+
+      <div className="adm-list">
+        {list.length === 0 && (
+          <p className="adm-empty">
+            No DHYUTHI events yet. Click &ldquo;Add DHYUTHI event&rdquo; to post one.
+          </p>
+        )}
+        {list.map((item, idx) => {
+          const imgs = (Array.isArray(item.images) ? item.images : []).filter(Boolean);
+          return (
+            <div key={item.id || idx} className="adm-item">
+              <div className="adm-item-body">
+                <div className="adm-ann-order">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveItem(idx, -1)}
+                    aria-label={`Move "${item.title}" up`}
+                    title="Move up"
+                    className="adm-ann-move"
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === list.length - 1}
+                    onClick={() => moveItem(idx, 1)}
+                    aria-label={`Move "${item.title}" down`}
+                    title="Move down"
+                    className="adm-ann-move"
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </button>
+                </div>
+                {imgs[0] && <img src={imgs[0]} alt="" />}
+                <div>
+                  <h3>
+                    {String(idx + 1).padStart(2, '0')} · {item.title}
+                  </h3>
+                  <div>
+                    {item.link
+                      ? `${item.linkLabel || 'Register Now'} → ${item.link}`
+                      : 'No redirect link'}
+                  </div>
+                  <div className="adm-ann-badges">
+                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
+                    <Badge>{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</Badge>
+                  </div>
+                </div>
+              </div>
+              <EditDelete
+                name={item.title}
+                onEdit={() => startEdit(item)}
+                onDelete={() => deleteItem(item.id)}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}

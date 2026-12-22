@@ -27,6 +27,7 @@ import {
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
+import { studentInterview } from './_lib/interviews.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
 
 function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
@@ -179,13 +180,14 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch] = await Promise.all([
+    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview] = await Promise.all([
       getPublished(),
       getStudentByEmail(session.email),
       hgetall(KINDS.activeMember),
       hgetall(KINDS.membership),
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
+      studentInterview(session.email),
     ]);
 
     const currentRollNo = studentAccount?.rollNo || session.rollNo || '';
@@ -485,6 +487,8 @@ export default route(async (req, res) => {
         hasAccount: Boolean(studentAccount),
       },
       profile,
+      interview,
+      isExecutiveBoard: interview?.result === 'selected',
       activeMembership: primary,
       memberships,
       festRegistrations,

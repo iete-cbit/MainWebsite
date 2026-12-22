@@ -494,10 +494,10 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section className="mem-section">
         <div className="mem-container">
           <div className="mem-section-head">
-            <ScrollRevealText as="span" tone="blue" className="mem-section-kicker">
+            <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
               What You Gain
             </ScrollRevealText>
-            <ScrollRevealText as="h2" tone="navy" className="mem-section-title">
+            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
               Benefits of IETE Membership
             </ScrollRevealText>
           </div>
@@ -530,10 +530,10 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section id="apply" className="mem-section mem-section-soft">
         <div className="mem-container">
           <div className="mem-section-head">
-            <ScrollRevealText as="span" tone="blue" className="mem-section-kicker">
+            <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
               Enrollment
             </ScrollRevealText>
-            <ScrollRevealText as="h2" tone="navy" className="mem-section-title">
+            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
               {receipt
                 ? 'Application Confirmed'
                 : !student.authed

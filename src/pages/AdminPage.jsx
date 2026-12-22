@@ -31,17 +31,22 @@ import {
   Eye,
   EyeOff,
   Megaphone,
+  Sparkles,
+  Video,
+  IdCard,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
 import { generateSiteDataModule, downloadTextFile } from '../utils/cmsExport';
 import { EventsAdmin, FestAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
+import { InterviewsAdmin } from '../components/admin/AdminInterviews';
 import {
   WingsAdmin,
   DirectoryAdmin,
   MembershipAdmin,
   SiteSettingsAdmin,
   AnnouncementsAdmin,
+  DhyuthiAdmin,
 } from '../components/admin/AdminCommunityEditors';
 import {
   OrdersAdmin,
@@ -481,9 +486,15 @@ function Overview({ setActiveTab, showToast }) {
       val: (siteData.announcements || []).filter((a) => a && a.active !== false).length,
       tab: 'announcements',
     },
+    {
+      label: 'DHYUTHI events',
+      val: (siteData.dhyuthiEvents || []).length,
+      tab: 'dhyuthi',
+    },
     { label: 'Events', val: totalEvents, tab: 'events' },
     { label: 'Fest events', val: siteData.festEvents.length, tab: 'fest' },
-    { label: 'Merch products', val: siteData.merchProducts.length, tab: 'merch' },
+    { label: 'Vault merch', val: siteData.merchProducts.length, tab: 'merch' },
+    { label: 'Vault IDs', val: (siteData.vaultIds || []).length, tab: 'vault-ids' },
     { label: 'Project wings', val: siteData.projectWings.length, tab: 'wings' },
     { label: 'Wing projects', val: totalProjects, tab: 'wings' },
     { label: 'Directory people', val: siteData.directory.length, tab: 'directory' },
@@ -691,8 +702,9 @@ const NAV = [
     group: 'Activity',
     items: [
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'orders', label: 'Merch orders', icon: Package },
+      { id: 'orders', label: 'Vault orders', icon: Package },
       { id: 'members', label: 'ISF members', icon: Users },
+      { id: 'interviews', label: 'Interviews & EB', icon: Video },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
     ],
@@ -701,9 +713,11 @@ const NAV = [
     group: 'Website content',
     items: [
       { id: 'announcements', label: 'Announcements', icon: Megaphone },
+      { id: 'dhyuthi', label: 'DHYUTHI events', icon: Sparkles },
       { id: 'events', label: 'Events', icon: Calendar },
       { id: 'fest', label: 'Fest arena', icon: Ticket },
-      { id: 'merch', label: 'Merch store', icon: ShoppingBag },
+      { id: 'merch', label: 'Vault: Merch', icon: ShoppingBag },
+      { id: 'vault-ids', label: 'Vault: IDs', icon: IdCard },
       { id: 'wings', label: 'Project wings', icon: Cpu },
       { id: 'directory', label: 'Student chat directory', icon: MessageCircle },
       { id: 'membership', label: 'Membership plans', icon: CreditCard },
@@ -893,9 +907,12 @@ export default function AdminPage() {
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
           {activeTab === 'announcements' && <AnnouncementsAdmin />}
+          {activeTab === 'dhyuthi' && <DhyuthiAdmin />}
           {activeTab === 'events' && <EventsAdmin />}
           {activeTab === 'fest' && <FestAdmin />}
-          {activeTab === 'merch' && <MerchAdmin />}
+          {activeTab === 'interviews' && <InterviewsAdmin showToast={showToast} />}
+          {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
+          {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}
           {activeTab === 'wings' && <WingsAdmin />}
           {activeTab === 'directory' && <DirectoryAdmin />}
           {activeTab === 'membership' && <MembershipAdmin />}

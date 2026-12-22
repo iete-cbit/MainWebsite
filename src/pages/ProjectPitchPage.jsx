@@ -777,7 +777,7 @@ export default function ProjectPitchPage() {
                 </div>
 
                 <div className="pp-tips-card">
-                  <ScrollRevealText as="h3" tone="navy" className="pp-tips-title">
+                  <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="pp-tips-title">
                     What happens next
                   </ScrollRevealText>
                   <ul className="pp-tips-list">

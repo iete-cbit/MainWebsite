@@ -23,6 +23,8 @@ import {
   Receipt,
   X,
   FileDown,
+  Video,
+  Lock,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
@@ -1347,6 +1349,120 @@ function SavedProfileEditor({ profile, onUpdated }) {
 
 /* ------------------------------------------------------------------ Unified Dashboard */
 
+function fmtInterviewTime(iso) {
+  return new Date(iso).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Puts the student's name into the video room, so the panel sees who joined. */
+function callLinkFor(link, name) {
+  try {
+    const u = new URL(link);
+    if (u.hostname === 'meet.jit.si' && !u.hash && name) {
+      u.hash = `userInfo.displayName=${encodeURIComponent(JSON.stringify(name))}`;
+    }
+    return u.toString();
+  } catch {
+    return link;
+  }
+}
+
+/** The Executive Board interview: when it is, the Join button, and later the result. */
+function InterviewCard({ interview, name }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20000);
+    return () => clearInterval(timer);
+  }, []);
+  const { slotAt, minutes, status, joinUrl, result, ebRole, round } = interview;
+
+  if (result === 'selected') {
+    return (
+      <section className="mp-card mp-iv-card is-eb mp-no-print">
+        <h2 className="mp-card-title">
+          <Award size={19} color="#047857" /> You're on the Executive Board{ebRole ? `: ${ebRole}` : ''}
+        </h2>
+        <p className="mp-iv-text">
+          Congratulations! You were selected for the IETE-ISF Executive Board ({round}). The IETE Vault is now
+          open to you for merch and your Executive Board ID card.
+        </p>
+        <Link to="/vault" className="mp-btn mp-btn-primary">
+          Open the IETE Vault <ArrowRight size={15} />
+        </Link>
+      </section>
+    );
+  }
+  if (result === 'not_selected') {
+    return (
+      <section className="mp-card mp-iv-card mp-no-print">
+        <h2 className="mp-card-title">
+          <Award size={19} color="#0304d2" /> Executive Board interview result
+        </h2>
+        <p className="mp-iv-text">
+          Thank you for interviewing. You were not selected for the Executive Board in the {round} round. You can
+          still take part in the chapter's wings, events and fests.
+        </p>
+      </section>
+    );
+  }
+
+  const start = new Date(slotAt).getTime();
+  const opens = start - 10 * 60 * 1000;
+  const closes = start + ((minutes || 15) + 30) * 60 * 1000;
+  const canJoin = Boolean(joinUrl) && now >= opens && now <= closes;
+
+  return (
+    <section className="mp-card mp-iv-card mp-no-print">
+      <h2 className="mp-card-title">
+        <Video size={19} color="#0304d2" /> Executive Board interview
+      </h2>
+      {status === 'scheduled' ? (
+        <>
+          <div className="mp-iv-time">{fmtInterviewTime(slotAt)}</div>
+          <p className="mp-iv-text">
+            A live video call with the interview panel, about {minutes || 15} minutes (India time).
+          </p>
+          {canJoin ? (
+            <a href={callLinkFor(joinUrl, name)} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-primary">
+              <Video size={16} /> Join interview
+            </a>
+          ) : now < opens ? (
+            <button type="button" disabled className="mp-btn mp-btn-light mp-iv-wait">
+              <Lock size={15} /> Join opens at{' '}
+              {new Date(opens).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+            </button>
+          ) : (
+            <div className="mp-alert mp-alert-error">
+              Your interview time has passed. If you missed it, contact the IETE team at the ECE Block for another time.
+            </div>
+          )}
+          <ul className="mp-iv-tips">
+            <li>Use a phone or laptop with a camera and microphone, from a quiet place.</li>
+            <li>The call opens in a new tab. On a phone it may offer the Jitsi Meet app; joining in the browser works too.</li>
+            <li>If it says you are waiting, stay on: the panel lets you in when they are ready.</li>
+          </ul>
+        </>
+      ) : status === 'no_show' ? (
+        <div className="mp-alert mp-alert-error">
+          You did not join your interview on {fmtInterviewTime(slotAt)}. Contact the IETE team at the ECE Block if
+          you would like another time.
+        </div>
+      ) : (
+        <p className="mp-iv-text">
+          Your interview is done. Thank you! Your result will appear here once the panel publishes it.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function MemberPortalPage({ cartCount, onOpenCart }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -1470,10 +1586,12 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               </p>
             </div>
             <div className="mp-hero-actions">
-              <button type="button" onClick={onOpenCart} className="mp-btn mp-btn-light">
-                <ShoppingBag size={16} /> Merch Bag
-                {cartCount > 0 && <span className="mp-bag-count">{cartCount}</span>}
-              </button>
+              {data.isExecutiveBoard && (
+                <button type="button" onClick={onOpenCart} className="mp-btn mp-btn-light">
+                  <ShoppingBag size={16} /> Vault Bag
+                  {cartCount > 0 && <span className="mp-bag-count">{cartCount}</span>}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -1541,6 +1659,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             Payment History <span className="mp-tab-count">{paymentsList.length}</span>
           </button>
         </div>
+
+        {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} name={p.name} />}
 
         {/* Non-members see Event Passes FIRST so their slots, WhatsApp & QR are front and center */}
         {!isMember && showEvents && (
@@ -1825,7 +1945,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {/* Membership History (if renewed) */}
         {showMembership && olderMemberships.length > 0 && (
           <section className="mp-card mp-no-print">
-            <ScrollRevealText as="h2" tone="navy" className="mp-card-title">
+            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mp-card-title">
               Past Membership Records
             </ScrollRevealText>
             <div className="mp-list">
@@ -1937,8 +2057,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             {ordersList.length === 0 ? (
               <div className="mp-empty">
                 No merch orders yet.{' '}
-                <Link to="/merch" className="mp-text-btn">
-                  Visit the merch store →
+                <Link to="/vault" className="mp-text-btn">
+                  Visit the IETE Vault →
                 </Link>
               </div>
             ) : (
@@ -2135,10 +2255,10 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {!isMember && data.isCbitStudent && (
           <div className="mp-join-banner mp-no-print">
             <div>
-              <ScrollRevealText as="h3" tone="navy" className="mp-join-title">
+              <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="mp-join-title">
                 Not an IETE-ISF member yet?
               </ScrollRevealText>
-              <ScrollRevealText as="p" tone="slate" className="mp-join-desc">
+              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="mp-join-desc">
                 Get free or discounted entry to future CBIT IETE fest events, priority access to VLSI/IoT lab hardware, and an official student membership ID.
               </ScrollRevealText>
             </div>

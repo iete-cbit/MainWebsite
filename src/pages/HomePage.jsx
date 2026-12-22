@@ -6,6 +6,8 @@ import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
 import ScrollRevealText from '../components/ScrollRevealText';
+import ScrollRevealImage from '../components/ScrollRevealImage';
+import ScrollRevealLink from '../components/ScrollRevealLink';
 import DhyuthiShowcase from '../components/DhyuthiShowcase';
 
 export default function HomePage() {
@@ -49,6 +51,7 @@ export default function HomePage() {
           <div className="lg:col-span-7 space-y-5">
             <ScrollRevealText
               as="p"
+              variant="unblur-fade"
               tone="blue"
               className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
             >
@@ -56,6 +59,7 @@ export default function HomePage() {
             </ScrollRevealText>
             <ScrollRevealText
               as="h2"
+              variant="undissolve"
               tone="navy"
               className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950 leading-tight"
             >
@@ -63,33 +67,43 @@ export default function HomePage() {
             </ScrollRevealText>
             <ScrollRevealText
               as="p"
+              variant="unblur-grow"
               tone="slate"
               className="text-slate-600 text-base sm:text-lg leading-relaxed"
             >
               Operating under the Department of ECE at Chaitanya Bharathi Institute of Technology, the IETE Student Forum connects undergraduates with specialized project wings, hands-on workshops, fest arenas, and senior alumni mentorship.
             </ScrollRevealText>
             <div className="flex flex-wrap items-center gap-6 pt-2">
-              <Link
+              <ScrollRevealLink
                 to="/about"
+                tone="blue"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
+                icon={<ArrowRight className="w-4 h-4" />}
               >
-                About CBIT IETE <ArrowRight className="w-4 h-4" />
-              </Link>
+                About CBIT IETE
+              </ScrollRevealLink>
             </div>
           </div>
 
           <div className="lg:col-span-5">
             <div className="rounded-2xl bg-iete-50 border border-slate-200/80 p-8 flex items-center gap-5">
-              <img
-                src="/IETE_Logo.png"
-                alt="IETE Crest"
-                className="w-16 h-16 object-contain shrink-0"
-              />
+              <ScrollRevealImage className="w-16 h-16 shrink-0">
+                <img
+                  src="/IETE_Logo.png"
+                  alt="IETE Crest"
+                  className="w-16 h-16 object-contain"
+                />
+              </ScrollRevealImage>
               {(String(aboutConfig.mottoSanskrit ?? '').trim() || String(aboutConfig.mottoEnglish ?? '').trim()) && (
                 <div>
-                  <p className="text-[11px] font-mono-tech uppercase tracking-wider text-iete-600 font-semibold">
+                  <ScrollRevealText
+                    as="p"
+                    variant="unblur-fade"
+                    tone="blue"
+                    className="text-[11px] font-mono-tech uppercase tracking-wider text-iete-600 font-semibold"
+                  >
                     Official IETE Motto
-                  </p>
+                  </ScrollRevealText>
                   {String(aboutConfig.mottoSanskrit ?? '').trim() && (
                     <p className="font-display font-bold text-2xl text-iete-950 mt-1">
                       {aboutConfig.mottoSanskrit}
@@ -114,6 +128,7 @@ export default function HomePage() {
             <div className="lg:col-span-4 space-y-3">
               <ScrollRevealText
                 as="p"
+                variant="unblur-fade"
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
               >
@@ -121,24 +136,28 @@ export default function HomePage() {
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
+                variant="undissolve"
                 tone="navy"
                 className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950 leading-tight"
               >
                 Grow Beyond the Classroom
               </ScrollRevealText>
               <div className="pt-2">
-                <Link
+                <ScrollRevealLink
                   to="/membership"
+                  tone="blue"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
+                  icon={<ArrowRight className="w-4 h-4" />}
                 >
-                  Explore Membership <ArrowRight className="w-4 h-4" />
-                </Link>
+                  Explore Membership
+                </ScrollRevealLink>
               </div>
             </div>
 
             <div className="lg:col-span-8">
               <ScrollRevealText
                 as="p"
+                variant="unblur-grow"
                 tone="slate"
                 className="text-slate-600 text-base sm:text-lg leading-relaxed"
               >
@@ -156,6 +175,7 @@ export default function HomePage() {
             <div>
               <ScrollRevealText
                 as="p"
+                variant="unblur-fade"
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
@@ -163,18 +183,21 @@ export default function HomePage() {
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
+                variant="undissolve"
                 tone="navy"
                 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
               >
                 Technical Wings
               </ScrollRevealText>
             </div>
-            <Link
+            <ScrollRevealLink
               to="/projects"
-              className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
+              tone="blue"
+              className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
+              icon={<ArrowRight className="w-4 h-4" />}
             >
-              View All Wings <ArrowRight className="w-4 h-4" />
-            </Link>
+              View All Wings
+            </ScrollRevealLink>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -184,13 +207,13 @@ export default function HomePage() {
                 to={`/projects/${wing.slug}`}
                 className="group bg-white rounded-xl overflow-hidden border border-slate-200/80 hover:shadow-lg transition-all duration-300 flex flex-col"
               >
-                <div className="h-48 overflow-hidden bg-iete-950">
+                <ScrollRevealImage className="h-48 overflow-hidden bg-iete-950">
                   <img
                     src={wing.image}
                     alt={wing.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                </div>
+                </ScrollRevealImage>
                 <div className="p-6 flex-1 flex flex-col">
                   <h3 className="font-display font-bold text-lg text-iete-950 group-hover:text-iete-600 transition-colors mb-2">
                     {wing.name}
@@ -214,6 +237,7 @@ export default function HomePage() {
           <div className="mb-12">
             <ScrollRevealText
               as="p"
+              variant="unblur-fade"
               tone="blue"
               className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
             >
@@ -221,6 +245,7 @@ export default function HomePage() {
             </ScrollRevealText>
             <ScrollRevealText
               as="h2"
+              variant="undissolve"
               tone="navy"
               className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
             >
@@ -261,6 +286,7 @@ export default function HomePage() {
               <div>
                 <ScrollRevealText
                   as="p"
+                  variant="unblur-fade"
                   tone="blue"
                   className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
                 >
@@ -268,23 +294,28 @@ export default function HomePage() {
                 </ScrollRevealText>
                 <ScrollRevealText
                   as="h2"
+                  variant="undissolve"
                   tone="navy"
                   className="font-display font-extrabold text-3xl text-iete-950"
                 >
                   Campus Labs & Event Moments
                 </ScrollRevealText>
               </div>
-              <Link
+              <ScrollRevealLink
                 to="/events"
-                className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
+                tone="blue"
+                className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
+                icon={<ArrowRight className="w-4 h-4" />}
               >
-                Explore Events <ArrowRight className="w-4 h-4" />
-              </Link>
+                Explore Events
+              </ScrollRevealLink>
             </div>
-            <PhotoGalleryStrip
-              images={campusGallery.map((g) => g.image)}
-              title="CBIT IETE Campus Moments"
-            />
+            <ScrollRevealImage>
+              <PhotoGalleryStrip
+                images={campusGallery.map((g) => g.image)}
+                title="CBIT IETE Campus Moments"
+              />
+            </ScrollRevealImage>
           </div>
         </section>
       )}
@@ -296,41 +327,45 @@ export default function HomePage() {
             <div>
               <ScrollRevealText
                 as="p"
+                variant="unblur-fade"
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
-                Official Apparel
+                Executive Board Store
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
+                variant="undissolve"
                 tone="navy"
                 className="font-display font-extrabold text-3xl text-iete-950"
               >
-                Club Merch Store
+                IETE Vault
               </ScrollRevealText>
             </div>
-            <Link
-              to="/merch"
-              className="text-sm font-semibold text-iete-600 hover:text-iete-600 inline-flex items-center gap-1.5"
+            <ScrollRevealLink
+              to="/vault"
+              tone="blue"
+              className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
+              icon={<ArrowRight className="w-4 h-4" />}
             >
-              Shop All Merch <ArrowRight className="w-4 h-4" />
-            </Link>
+              Open the Vault
+            </ScrollRevealLink>
           </div>
 
           <div className="grid sm:grid-cols-3 gap-8">
             {merchProducts.slice(0, 3).map((prod) => (
               <Link
                 key={prod.id}
-                to="/merch"
+                to="/vault"
                 className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all"
               >
-                <div className="aspect-square bg-iete-50 overflow-hidden">
+                <ScrollRevealImage className="aspect-square bg-iete-50 overflow-hidden">
                   <img
                     src={prod.image}
                     alt={prod.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                </div>
+                </ScrollRevealImage>
                 <div className="p-5">
                   <h3 className="font-display font-bold text-base text-iete-950 line-clamp-1 mb-1">
                     {prod.title}
@@ -350,6 +385,7 @@ export default function HomePage() {
             <div className="max-w-xl">
               <ScrollRevealText
                 as="p"
+                variant="unblur-fade"
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
@@ -357,6 +393,7 @@ export default function HomePage() {
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
+                variant="undissolve"
                 tone="navy"
                 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
               >
@@ -364,6 +401,7 @@ export default function HomePage() {
               </ScrollRevealText>
               <ScrollRevealText
                 as="p"
+                variant="unblur-grow"
                 tone="slate"
                 className="text-slate-600 mt-3 text-base"
               >
@@ -436,12 +474,13 @@ export default function HomePage() {
                         </a>
                       )}
                     </div>
-                    <Link
+                    <ScrollRevealLink
                       to="/chat-with-a-student"
+                      tone="blue"
                       className="text-xs font-semibold text-iete-600 hover:text-iete-950"
                     >
                       Connect →
-                    </Link>
+                    </ScrollRevealLink>
                   </div>
                 </div>
               );

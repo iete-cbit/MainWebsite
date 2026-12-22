@@ -35,6 +35,35 @@ import {
   deletePitchFile,
 } from './_lib/gdrive.js';
 import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
+import {
+  getSettings as getInterviewSettings,
+  saveSettings as saveInterviewSettings,
+  loadBoard,
+  boardView,
+  scheduleMany,
+  scheduleOne,
+  updateRow,
+  saveScore,
+  removeScore,
+  selectTop,
+  addManualMember,
+  getBoardRow,
+  formatSlotIST,
+} from './_lib/interviews.js';
+import { sendInterviewInviteEmail, brevoConfigured } from './_lib/brevo.js';
+
+/** The interview board as the admin screen shows it. */
+async function interviewBoard() {
+  const settings = await getInterviewSettings();
+  const rows = await loadBoard(settings);
+  return { settings, candidates: boardView(rows, settings), email: brevoConfigured() };
+}
+
+function portalUrl(req) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
+  const proto = req.headers['x-forwarded-proto'] || (String(host).startsWith('localhost') ? 'http' : 'https');
+  return `${String(proto).split(',')[0]}://${String(host).split(',')[0]}/login`;
+}
 
 const PATCHABLE = {
   merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', contactEmail: 'email' },
@@ -249,6 +278,10 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { records: list });
   }
 
+  if (action === 'interviews' && req.method === 'GET') {
+    return sendJson(res, 200, await interviewBoard());
+  }
+
   if (action === 'kyc-file' && req.method === 'GET') {
     const { id, slot } = getQuery(req);
     if (!['passport', 'aadhaarFront', 'aadhaarBack'].includes(slot)) {
@@ -285,6 +318,55 @@ export default route(async (req, res) => {
 
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
   const body = await readBody(req);
+
+  if (String(action || '').startsWith('interview-')) {
+    const settings = await getInterviewSettings();
+    const job = action.slice('interview-'.length);
+    if (job === 'settings') {
+      await saveInterviewSettings(body.settings || {});
+    } else if (job === 'schedule') {
+      if (Array.isArray(body.ids)) await scheduleMany(settings, body);
+      else await scheduleOne(settings, body);
+    } else if (job === 'update') {
+      await updateRow(settings, body);
+    } else if (job === 'score') {
+      await saveScore(settings, body);
+    } else if (job === 'remove-score') {
+      await removeScore(settings, body);
+    } else if (job === 'select-top') {
+      const out = await selectTop(settings, body.seats);
+      return sendJson(res, 200, { ...(await interviewBoard()), ...out });
+    } else if (job === 'add-eb') {
+      await addManualMember(settings, body);
+    } else if (job === 'notify') {
+      if (!brevoConfigured()) {
+        throw httpError(503, 'Email is not set up on the server (BREVO_API_KEY), so invitations cannot be sent. Tell students their time another way; they can still join from their portal.');
+      }
+      const rows = Array.isArray(body.ids) && body.ids.length
+        ? await Promise.all(body.ids.map((id) => getBoardRow(settings, id)))
+        : (await loadBoard(settings)).filter((r) => r.status === 'scheduled' && r.slotAt && !r.notifiedAt);
+      let sent = 0;
+      for (const row of rows) {
+        if (!row.slotAt || row.status !== 'scheduled') continue;
+        const ok = await sendInterviewInviteEmail(row, {
+          when: formatSlotIST(row.slotAt),
+          minutes: row.minutes || settings.minutes,
+          round: settings.round,
+          portalUrl: portalUrl(req),
+        });
+        if (ok) {
+          delete row.unsaved;
+          row.notifiedAt = new Date().toISOString();
+          await saveRecord(row);
+          sent++;
+        }
+      }
+      return sendJson(res, 200, { ...(await interviewBoard()), sent });
+    } else {
+      throw httpError(400, 'Unknown interview action.');
+    }
+    return sendJson(res, 200, await interviewBoard());
+  }
 
   if (action === 'delete-aadhaar') {
     const rec = await getRecord('membership', body.id);

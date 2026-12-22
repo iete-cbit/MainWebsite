@@ -7,10 +7,12 @@ import {
   EVENT_DIVISIONS,
   FEST_EVENTS,
   MERCH_PRODUCTS,
+  VAULT_IDS,
   STUDENT_ALUMNI_DIRECTORY,
   FACULTY_BOARD,
   CAMPUS_GALLERY,
   ANNOUNCEMENTS,
+  DHYUTHI_EVENTS,
 } from '../data/siteData.js';
 
 export const INITIAL_CMS_STATE = {
@@ -22,10 +24,12 @@ export const INITIAL_CMS_STATE = {
   eventDivisions: EVENT_DIVISIONS,
   festEvents: FEST_EVENTS,
   merchProducts: MERCH_PRODUCTS,
+  vaultIds: VAULT_IDS,
   directory: STUDENT_ALUMNI_DIRECTORY,
   facultyBoard: FACULTY_BOARD,
   campusGallery: CAMPUS_GALLERY,
   announcements: ANNOUNCEMENTS,
+  dhyuthiEvents: DHYUTHI_EVENTS,
 };
 
 /** Fest event fields meant only for registered students (shown in their portal) and admins. */
@@ -66,6 +70,8 @@ export const FEST_EVENTS = ${serialize(state.festEvents)};
 
 export const MERCH_PRODUCTS = ${serialize(state.merchProducts)};
 
+export const VAULT_IDS = ${serialize(state.vaultIds)};
+
 export const STUDENT_ALUMNI_DIRECTORY = ${serialize(state.directory)};
 
 export const FACULTY_BOARD = ${serialize(state.facultyBoard)};
@@ -73,6 +79,8 @@ export const FACULTY_BOARD = ${serialize(state.facultyBoard)};
 export const CAMPUS_GALLERY = ${serialize(state.campusGallery)};
 
 export const ANNOUNCEMENTS = ${serialize(state.announcements)};
+
+export const DHYUTHI_EVENTS = ${serialize(state.dhyuthiEvents)};
 `;
 }
 

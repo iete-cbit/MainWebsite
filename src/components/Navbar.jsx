@@ -180,9 +180,33 @@ export default function Navbar() {
               Fest Registrations
             </NavLink>
 
-            <NavLink to="/merch" className={navLinkClass}>
-              Merch
-            </NavLink>
+            <div
+              className="relative"
+              onMouseEnter={() => setOpenDropdown('vault')}
+              onMouseLeave={() => setOpenDropdown(null)}
+            >
+              <NavLink to="/vault" className={navLinkClass}>
+                IETE Vault <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+              </NavLink>
+              {openDropdown === 'vault' && (
+                <div className="absolute right-0 top-full pt-2 w-48 z-50">
+                  <div className="bg-white rounded-xl shadow-lg border border-slate-200 p-2">
+                    <Link
+                      to="/vault"
+                      className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
+                    >
+                      Merch
+                    </Link>
+                    <Link
+                      to="/vault/ids"
+                      className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
+                    >
+                      IDs
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Mobile Toggle */}
@@ -218,8 +242,11 @@ export default function Navbar() {
             <Link to="/fest-registrations" className="block py-2 text-sm font-medium text-slate-800">
               Fest Registrations
             </Link>
-            <Link to="/merch" className="block py-2 text-sm font-medium text-slate-800">
-              Merch
+            <Link to="/vault" className="block py-2 text-sm font-medium text-slate-800">
+              IETE Vault — Merch
+            </Link>
+            <Link to="/vault/ids" className="block py-2 text-sm font-medium text-slate-800">
+              IETE Vault — IDs
             </Link>
             <Link
               to="/login"

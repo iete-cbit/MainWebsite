@@ -263,7 +263,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                   </div>
                 )}
 
-                <ScrollRevealText as="h2" tone="navy" className="font-display font-extrabold text-2xl text-iete-950">
+                <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl text-iete-950">
                   {String(selectedEvent.name)}
                 </ScrollRevealText>
 
@@ -301,7 +301,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
 
                 {rulesList.length > 0 && (
                   <div>
-                    <ScrollRevealText as="h3" tone="slate" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
+                    <ScrollRevealText as="h3" variant="unblur-fade" tone="slate" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
                       Rules & Guidelines
                     </ScrollRevealText>
                     <ul className="space-y-2.5">
@@ -365,7 +365,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         {/* Right: Clean Spacious Form */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
           <div>
-            <ScrollRevealText as="h2" tone="navy" className="font-display font-bold text-xl text-iete-950">
+            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-xl text-iete-950">
               Team Registration
             </ScrollRevealText>
             <p className="text-xs text-slate-500 mt-1">{selectedEvent.name}</p>

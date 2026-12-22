@@ -15,7 +15,7 @@ export default function CartDrawer({
   onOpenSimulator,
 }) {
   const { siteData } = useSiteData();
-  const { merchProducts = [] } = siteData;
+  const merchProducts = [...(siteData.merchProducts || []), ...(siteData.vaultIds || [])];
   const student = useStudentProfile();
   const [rollNo, setRollNo] = useState('');
   const [email, setEmail] = useState('');
@@ -41,6 +41,7 @@ export default function CartDrawer({
 
   if (!open) return null;
 
+  const isEB = Boolean(student?.authed && student?.isExecutiveBoard);
   const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
   const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
   const activePlanName = hasActiveMember ? String(student.activeMembership.planName || 'IETE-ISF Membership') : '';
@@ -100,7 +101,7 @@ export default function CartDrawer({
         <div className="bg-iete-950 text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-iete-300" />
-            <h2 className="font-display font-bold text-lg">Your Merch Bag</h2>
+            <h2 className="font-display font-bold text-lg">Your Vault Bag</h2>
           </div>
           <button
             onClick={onClose}
@@ -136,8 +137,8 @@ export default function CartDrawer({
           ) : cart.length === 0 ? (
             <div className="text-center py-16 text-slate-500">
               <ShoppingBag className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-              <p className="font-semibold text-slate-700">Your merch bag is empty</p>
-              <p className="text-xs mt-1">Add hoodies, tees, or maker bundles from the Merch store.</p>
+              <p className="font-semibold text-slate-700">Your Vault bag is empty</p>
+              <p className="text-xs mt-1">Add merch or ID cards from the IETE Vault.</p>
             </div>
           ) : (
             cart.map((item) => (
@@ -214,6 +215,13 @@ export default function CartDrawer({
               </div>
             </div>
 
+            {!isEB ? (
+              <p className="rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
+                {student?.authed
+                  ? 'Only Executive Board members can buy from the IETE Vault.'
+                  : 'Sign in as an Executive Board member to buy from the IETE Vault.'}
+              </p>
+            ) : (
             <form onSubmit={handleCheckout} className="space-y-2.5">
               <input
                 type="text"
@@ -244,6 +252,7 @@ export default function CartDrawer({
                   : `Proceed to Buy (₹${total} via Razorpay)`}
               </button>
             </form>
+            )}
           </div>
         )}
       </div>

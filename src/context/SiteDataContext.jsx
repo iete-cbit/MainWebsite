@@ -23,6 +23,9 @@ function withDefaults(content = {}) {
     announcements: Array.isArray(content.announcements)
       ? content.announcements
       : INITIAL_CMS_STATE.announcements,
+    dhyuthiEvents: Array.isArray(content.dhyuthiEvents)
+      ? content.dhyuthiEvents
+      : INITIAL_CMS_STATE.dhyuthiEvents,
     aboutConfig: {
       ...INITIAL_CMS_STATE.aboutConfig,
       ...(content.aboutConfig || {}),

@@ -1819,3 +1819,60 @@
     box-shadow: none;
   }
 }
+
+/* Executive Board interview card */
+.mp-iv-card {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+  border-color: #c5ccff;
+}
+
+.mp-iv-card.is-eb {
+  border-color: #a7f3d0;
+  background-color: #ecfdf5;
+}
+
+.mp-iv-card .mp-card-title {
+  margin-bottom: 0;
+}
+
+.mp-iv-card .mp-alert {
+  margin: 0;
+  justify-self: stretch;
+}
+
+.mp-iv-time {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #05053a;
+}
+
+.mp-iv-text {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: #4a505c;
+}
+
+.mp-iv-wait {
+  border-color: #e2e8f0;
+  background-color: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.mp-iv-tips {
+  display: grid;
+  gap: 0.3rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.mp-iv-wait:hover {
+  background-color: #f1f5f9;
+}

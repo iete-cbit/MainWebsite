@@ -4,6 +4,8 @@ import { GraduationCap, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import WelcomeSection from '../components/WelcomeSection';
 import ScrollRevealText from '../components/ScrollRevealText';
+import ScrollRevealImage from '../components/ScrollRevealImage';
+import ScrollRevealLink from '../components/ScrollRevealLink';
 
 export default function AboutPage() {
   const { siteData } = useSiteData();
@@ -18,15 +20,26 @@ export default function AboutPage() {
           <div className="lg:col-span-7 space-y-6">
             <ScrollRevealText
               as="h2"
+              variant="undissolve"
               tone="navy"
               className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950"
             >
               Bridging Academics & Real Hardware Engineering
             </ScrollRevealText>
-            <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base">
+            <ScrollRevealText
+              as="p"
+              variant="unblur-grow"
+              tone="slate"
+              className="text-slate-600 leading-relaxed text-base"
+            >
               The Institution of Electronics and Telecommunication Engineers (IETE) is India&apos;s leading recognized professional society dedicated to Electronics, Telecommunications, and IT.
             </ScrollRevealText>
-            <ScrollRevealText as="p" tone="slate" className="text-slate-600 leading-relaxed text-base">
+            <ScrollRevealText
+              as="p"
+              variant="unblur-grow"
+              tone="slate"
+              className="text-slate-600 leading-relaxed text-base"
+            >
               At CBIT Hyderabad, the IETE Student Forum (ISF) empowers ECE and allied undergraduates through project wings, practical bootcamps, technical seminars, and direct alumni mentorship.
             </ScrollRevealText>
 
@@ -47,16 +60,23 @@ export default function AboutPage() {
 
           <div className="lg:col-span-5 rounded-2xl bg-iete-50 border border-slate-200/80 p-8 space-y-6">
             <div className="flex items-center gap-4">
-              <img
-                src="/IETE_Logo.png"
-                alt="IETE Official Logo"
-                className="w-16 h-16 object-contain shrink-0"
-              />
+              <ScrollRevealImage className="w-16 h-16 shrink-0">
+                <img
+                  src="/IETE_Logo.png"
+                  alt="IETE Official Logo"
+                  className="w-16 h-16 object-contain"
+                />
+              </ScrollRevealImage>
               {(String(aboutConfig.mottoSanskrit ?? '').trim() || String(aboutConfig.mottoEnglish ?? '').trim()) && (
                 <div>
-                  <div className="text-xs font-mono-tech text-iete-600 font-bold uppercase">
+                  <ScrollRevealText
+                    as="div"
+                    variant="unblur-fade"
+                    tone="blue"
+                    className="text-xs font-mono-tech text-iete-600 font-bold uppercase"
+                  >
                     Official Motto
-                  </div>
+                  </ScrollRevealText>
                   {String(aboutConfig.mottoSanskrit ?? '').trim() && (
                     <div className="font-display font-bold text-xl text-iete-950">
                       {aboutConfig.mottoSanskrit}
@@ -110,6 +130,7 @@ export default function AboutPage() {
             <div>
               <ScrollRevealText
                 as="p"
+                variant="unblur-fade"
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
@@ -117,18 +138,21 @@ export default function AboutPage() {
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
+                variant="undissolve"
                 tone="navy"
                 className="font-display font-extrabold text-3xl text-iete-950"
               >
                 Faculty Mentors
               </ScrollRevealText>
             </div>
-            <Link
+            <ScrollRevealLink
               to="/chat-with-a-student"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-iete-600 hover:text-iete-600"
+              tone="blue"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-iete-600 hover:text-iete-700"
+              icon={<ArrowRight className="w-4 h-4" />}
             >
-              Student &amp; Alumni Directory <ArrowRight className="w-4 h-4" />
-            </Link>
+              Student & Alumni Directory
+            </ScrollRevealLink>
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">

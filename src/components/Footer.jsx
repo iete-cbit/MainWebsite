@@ -124,8 +124,8 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/merch" className="hover:text-white transition-colors">
-                  Club Merch Store
+                <Link to="/vault" className="hover:text-white transition-colors">
+                  IETE Vault
                 </Link>
               </li>
             </ul>

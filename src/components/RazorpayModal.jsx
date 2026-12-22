@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, FlaskConical, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 /**
- * Local test checkout. Only shown when the server says payments are in "simulator" mode
- * (no Razorpay keys, and not the production site). No real money moves.
+ * Test checkout shown whenever Razorpay keys are not yet configured.
+ * Automatically replaced by real Razorpay Checkout once keys are added. No real money moves.
  */
 export default function RazorpayModal({ session, onClose }) {
   const [processing, setProcessing] = useState(false);
@@ -95,9 +95,9 @@ export default function RazorpayModal({ session, onClose }) {
             <div className="text-xs text-slate-700 leading-relaxed">
               <p className="font-semibold text-iete-950">Test checkout — no real money</p>
               <p className="mt-1">
-                Razorpay keys are not set, so this test payment is used instead. The order is
-                still saved and appears in the Admin panel marked as a test. The live website
-                never shows this screen.
+                Razorpay is not configured yet, so this checkout completes automatically as a test
+                payment with no real money charged. The order is saved and appears in the Admin
+                panel marked as a test.
               </p>
             </div>
           </div>

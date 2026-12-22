@@ -15,6 +15,7 @@ import { saveRecord, publicReceipt } from './_lib/records.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
+import { isExecutiveBoard } from './_lib/interviews.js';
 import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
 import {
   priceMerch,
@@ -34,6 +35,14 @@ function requireFields(obj, fields) {
 }
 
 async function buildMerch(body, content, { session, student } = {}) {
+  // The IETE Vault (merch and IDs) is only for the published Executive Board of the current round.
+  if (!session?.email) {
+    throw httpError(401, 'Please sign in first. The IETE Vault is only for Executive Board members.');
+  }
+  const eb = await isExecutiveBoard(session.email);
+  if (!eb) {
+    throw httpError(403, 'Only Executive Board members can buy from the IETE Vault.');
+  }
   const customer = {
     name: clean(body.customer?.name, 80),
     rollNo: clean(body.customer?.rollNo, 30),
@@ -66,14 +75,18 @@ async function buildMerch(body, content, { session, student } = {}) {
     }
   }
 
-  const priced = priceMerch(content.merchProducts, items, {
+  const priced = priceMerch([...(content.merchProducts || []), ...(content.vaultIds || [])], items, {
     isActiveMember,
     activePlanId,
   });
   return {
     id: makeId('MERCH'),
     kind: 'merch',
-    customer,
+    customer: { ...customer, name: customer.name || eb?.customer?.name || '' },
+    // ID cards are printed with these, so they come from the EB list rather than the checkout form
+    ebMember: eb
+      ? { name: eb.customer?.name || '', rollNo: eb.customer?.rollNo || '', role: eb.ebRole || '', round: eb.round || '' }
+      : null,
     lines: priced.lines,
     subtotal: priced.subtotal,
     memberDiscount: priced.memberDiscount,
@@ -81,7 +94,7 @@ async function buildMerch(body, content, { session, student } = {}) {
     appliedPlanName: activePlanName,
     discount: priced.discount,
     amount: priced.total,
-    description: `CBIT IETE Merch Order (${priced.lines.reduce((s, l) => s + l.qty, 0)} items)`,
+    description: `CBIT IETE Vault Order (${priced.lines.reduce((s, l) => s + l.qty, 0)} items)`,
   };
 }
 

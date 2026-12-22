@@ -574,6 +574,21 @@ html.has-intro {
   border-radius: 1rem;
 }
 
+.dhy-stack--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  border: 1px dashed rgba(124, 196, 255, 0.28);
+  background-color: rgba(9, 9, 74, 0.55);
+  color: rgba(180, 194, 224, 0.65);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: default;
+}
+
 .dhy-stack-card {
   position: absolute;
   inset: 0;
@@ -681,6 +696,13 @@ html.has-intro {
   line-height: 1.8;
 }
 
+.dhy-ev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+}
+
 .dhy-ev-cta {
   display: inline-flex;
   align-items: center;
@@ -694,8 +716,9 @@ html.has-intro {
   font-weight: 700;
   letter-spacing: 0.15em;
   text-transform: uppercase;
+  text-decoration: none;
   cursor: pointer;
-  transition: transform 0.2s ease, color 0.2s ease;
+  transition: transform 0.2s ease, color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .dhy-ev-cta:hover,
@@ -703,6 +726,22 @@ html.has-intro {
   color: #ffffff;
   transform: translateX(4px);
   outline: none;
+}
+
+.dhy-ev-cta--redirect {
+  padding: 0.5rem 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(124, 196, 255, 0.4);
+  background-color: rgba(47, 55, 230, 0.28);
+  color: #e8f1ff;
+}
+
+.dhy-ev-cta--redirect:hover,
+.dhy-ev-cta--redirect:focus-visible {
+  border-color: #7cc4ff;
+  background-color: rgba(47, 55, 230, 0.58);
+  color: #ffffff;
+  transform: translateX(2px);
 }
 
 /* Horizontal wipe divider between alternating rows */
@@ -851,13 +890,7 @@ html.has-intro {
   }
 }
 
-/* ---------------- Scroll-driven "Undissolve" Text Reveal ---------------- */
-
-@property --k {
-  syntax: '<number>';
-  initial-value: 0;
-  inherits: true;
-}
+/* ---------------- Sequential Scroll-Reveal System ---------------- */
 
 .sr-svg-defs {
   position: fixed;
@@ -867,52 +900,212 @@ html.has-intro {
   pointer-events: none;
 }
 
-@supports (animation-timeline: view()) and (animation-range: entry 0% exit 0%) {
-  @media (prefers-reduced-motion: no-preference) {
-    .sr-undissolve {
-      --k: calc(-1 * (var(--m, 10) + 1));
-      animation: sr-undissolve-k steps(calc(var(--n, 40) + var(--m, 10) + 1)) both;
-      animation-timeline: view();
-      animation-range: entry 5% cover 42%;
-      filter: var(--sr-filter);
-    }
+/* Filter mapping by animation family and brand tone */
+.sr-undissolve.sr-tone-navy { --sr-filter: url(#undissolve-navy); }
+.sr-undissolve.sr-tone-slate { --sr-filter: url(#undissolve-slate); }
+.sr-undissolve.sr-tone-blue { --sr-filter: url(#undissolve-blue); }
+.sr-undissolve.sr-tone-white { --sr-filter: url(#undissolve-white); }
 
-    .sr-undissolve--navy {
-      --sr-filter: url(#undissolve-navy);
-    }
+.sr-unblur-grow.sr-tone-navy { --sr-filter: url(#unblur-grow-navy); }
+.sr-unblur-grow.sr-tone-slate { --sr-filter: url(#unblur-grow-slate); }
+.sr-unblur-grow.sr-tone-blue { --sr-filter: url(#unblur-grow-blue); }
+.sr-unblur-grow.sr-tone-white { --sr-filter: url(#unblur-grow-white); }
 
-    .sr-undissolve--slate {
-      --sr-filter: url(#undissolve-slate);
-    }
+.sr-unblur-fade.sr-tone-navy,
+.sr-link.sr-tone-navy { --sr-filter: url(#unblur-fade-navy); }
+.sr-unblur-fade.sr-tone-slate,
+.sr-link.sr-tone-slate { --sr-filter: url(#unblur-fade-slate); }
+.sr-unblur-fade.sr-tone-blue,
+.sr-link.sr-tone-blue { --sr-filter: url(#unblur-fade-blue); }
+.sr-unblur-fade.sr-tone-white,
+.sr-link.sr-tone-white { --sr-filter: url(#unblur-fade-white); }
 
-    .sr-undissolve--blue {
-      --sr-filter: url(#undissolve-blue);
-    }
-
-    .sr-undissolve--white {
-      --sr-filter: url(#undissolve-white);
-    }
-
-    .sr-undissolve-span {
-      display: inline;
-      background-image:
-        linear-gradient(#00f 0 0),
-        linear-gradient(
-          90deg,
-          red calc(var(--k) * 1ch),
-          #000 calc((var(--k) + var(--m, 10) + 1) * 1ch)
-        ),
-        linear-gradient(#000, #0f0);
-      background-clip: text, border-box, border-box;
-      -webkit-background-clip: text, border-box, border-box;
-      background-blend-mode: lighten;
-      color: transparent;
-    }
-  }
+/* Shared gradient-encoded text span (active only during .sr-animating) */
+.sr-svg-mode.sr-waiting {
+  opacity: 0;
 }
 
-@keyframes sr-undissolve-k {
-  to {
-    --k: var(--n, 40);
+.sr-svg-mode.sr-animating {
+  opacity: 1;
+  filter: var(--sr-filter);
+}
+
+.sr-svg-mode.sr-animating .sr-text-span {
+  display: inline;
+  background-image:
+    linear-gradient(#00f 0 0),
+    linear-gradient(
+      90deg,
+      red calc(var(--k, -11) * 1ch),
+      #000 calc((var(--k, -11) + var(--m, 10) + 1) * 1ch)
+    ),
+    linear-gradient(#000, #0f0);
+  background-clip: text, border-box, border-box;
+  -webkit-background-clip: text, border-box, border-box;
+  background-blend-mode: lighten;
+  color: transparent;
+}
+
+.sr-svg-mode.sr-done {
+  opacity: 1;
+  filter: none;
+}
+
+.sr-svg-mode.sr-done .sr-text-span {
+  background: none;
+  color: inherit;
+}
+
+/* Blue hyperlinks (filter only wraps text so trailing icons stay crisp) */
+.sr-link-text {
+  display: inline;
+}
+
+.sr-link-icon {
+  display: inline-flex;
+  align-items: center;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.sr-link-svg.sr-waiting {
+  opacity: 0;
+}
+
+.sr-link-svg.sr-animating {
+  opacity: 1;
+}
+
+.sr-link-svg.sr-animating .sr-link-text {
+  filter: var(--sr-filter);
+}
+
+.sr-link-svg.sr-animating .sr-text-span {
+  display: inline;
+  background-image:
+    linear-gradient(#00f 0 0),
+    linear-gradient(
+      90deg,
+      red calc(var(--k, -11) * 1ch),
+      #000 calc((var(--k, -11) + var(--m, 10) + 1) * 1ch)
+    ),
+    linear-gradient(#000, #0f0);
+  background-clip: text, border-box, border-box;
+  -webkit-background-clip: text, border-box, border-box;
+  background-blend-mode: lighten;
+  color: transparent;
+}
+
+.sr-link-svg.sr-waiting .sr-link-icon {
+  opacity: 0;
+  transform: translateX(-4px);
+}
+
+.sr-link-svg.sr-animating .sr-link-icon {
+  opacity: 0.4;
+  transform: translateX(-2px);
+}
+
+.sr-link-svg.sr-done .sr-link-icon {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.sr-link-svg.sr-done .sr-link-text {
+  filter: none;
+}
+
+.sr-link-svg.sr-done .sr-text-span {
+  background: none;
+  color: inherit;
+}
+
+/* Full-color image "undissolve": mask on inner child, noise displacement on outer */
+.sr-img {
+  position: relative;
+  display: block;
+}
+
+.sr-img-mask {
+  width: 100%;
+  height: 100%;
+}
+
+.sr-img-svg.sr-waiting {
+  opacity: 0;
+}
+
+.sr-img-svg.sr-animating {
+  opacity: 1;
+  filter: url(#undissolve-image);
+}
+
+.sr-img-svg.sr-animating .sr-img-mask {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 calc(var(--p, 0) * 145% - 45%),
+    transparent calc(var(--p, 0) * 145%)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 calc(var(--p, 0) * 145% - 45%),
+    transparent calc(var(--p, 0) * 145%)
+  );
+}
+
+.sr-img-svg.sr-done {
+  opacity: 1;
+  filter: none;
+}
+
+.sr-img-svg.sr-done .sr-img-mask {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Graceful fallback for browsers without SVG text-blend support (Firefox / Safari) */
+.sr-fallback-mode,
+.sr-link-fallback,
+.sr-img-fallback {
+  transition: opacity 0.45s ease, filter 0.45s ease, transform 0.45s ease;
+}
+
+.sr-fallback-mode.sr-waiting,
+.sr-link-fallback.sr-waiting,
+.sr-img-fallback.sr-waiting {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(8px);
+}
+
+.sr-fallback-mode.sr-animating,
+.sr-fallback-mode.sr-done,
+.sr-link-fallback.sr-animating,
+.sr-link-fallback.sr-done,
+.sr-img-fallback.sr-animating,
+.sr-img-fallback.sr-done {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-waiting,
+  .sr-animating,
+  .sr-done,
+  .sr-link-icon {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .sr-text-span {
+    background: none !important;
+    color: inherit !important;
+  }
+
+  .sr-img-mask {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
   }
 }

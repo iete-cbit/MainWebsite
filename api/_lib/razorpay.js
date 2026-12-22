@@ -7,14 +7,11 @@ const keySecret = () => process.env.RAZORPAY_KEY_SECRET || '';
 
 /**
  * 'live'      – Razorpay keys are set (test keys rzp_test_… or live keys rzp_live_…).
- * 'simulator' – no keys, and this is local dev or a Vercel preview: a fake checkout is allowed.
- * 'disabled'  – no keys on the production site: payments are refused instead of faked.
+ * 'simulator' – no keys set yet: uses the simulated test checkout until Razorpay is configured.
+ *               (Automatically switches back to 'live' as soon as RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET are set.)
  */
 export function paymentMode() {
   if (keyId() && keySecret()) return 'live';
-  if (process.env.VERCEL_ENV === 'production' || process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') {
-    return 'disabled';
-  }
   return 'simulator';
 }
 

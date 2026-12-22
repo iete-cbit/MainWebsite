@@ -1256,3 +1256,127 @@ textarea.adm-input {
 .adm-ann-hidden .adm-item-body h3 {
   color: var(--color-slate-500);
 }
+
+/* ---------------- Interviews & Executive Board ---------------- */
+
+@media (min-width: 40rem) {
+  .adm-fields--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 80rem) {
+  .adm-fields--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.adm-iv-criteria {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.adm-iv-crit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.adm-iv-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.adm-iv-bulk > .adm-btn {
+  margin-left: auto;
+}
+
+.adm-iv-seats {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.adm-iv-seats .adm-input {
+  width: 5.5rem;
+}
+
+.adm-iv-publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-amber-200);
+  border-radius: 0.75rem;
+  background-color: var(--color-amber-50);
+  font-size: 0.8125rem;
+}
+
+.adm-iv-publish.is-on {
+  border-color: var(--color-emerald-200);
+  background-color: var(--color-emerald-50);
+}
+
+.adm-iv-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.adm-iv-note > div {
+  flex: 1 1 22rem;
+}
+
+.adm-iv-sheet {
+  display: grid;
+  gap: 1rem;
+}
+
+.adm-iv-total {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  min-height: 100%;
+}
+
+.adm-iv-total strong {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.25rem;
+  color: var(--color-iete-700);
+}
+
+.adm-iv-others {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-iete-200);
+}
+
+.adm-iv-other {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.adm-iv-rank {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-iete-700);
+}
+
+/* A line under the last Executive Board seat in the ranking */
+.adm-table .adm-row.adm-iv-cut > td {
+  border-bottom: 3px solid var(--color-emerald-600);
+}

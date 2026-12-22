@@ -13,6 +13,7 @@ export const KINDS = {
   customCollege: 'records:custom_college',
   message: 'records:message',
   profile: 'records:profile',
+  interview: 'records:interview',
 };
 
 export function collectionFor(kind) {
