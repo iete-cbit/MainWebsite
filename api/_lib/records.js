@@ -58,6 +58,9 @@ export function publicReceipt(rec) {
     track: rec.track,
     customer: person(rec.customer),
     leader: person(rec.leader),
+    printDetails: rec.printDetails
+      ? { name: rec.printDetails.name || '', rollNo: rec.printDetails.rollNo || '' }
+      : undefined,
   };
 }
 

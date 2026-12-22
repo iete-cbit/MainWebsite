@@ -43,13 +43,19 @@ async function buildMerch(body, content, { session, student } = {}) {
   if (!eb) {
     throw httpError(403, 'Only Executive Board members can buy from the IETE Vault.');
   }
+  const printName = clean(body.customer?.printName || body.customer?.name, 80);
   const customer = {
-    name: clean(body.customer?.name, 80),
+    name: printName,
+    printName,
     rollNo: clean(body.customer?.rollNo, 30),
     email: clean(body.customer?.email, 120),
     phone: clean(body.customer?.phone, 20),
   };
-  requireFields(customer, [['rollNo', 'your Roll No'], ['email', 'your email']]);
+  requireFields(customer, [
+    ['name', 'the name to print on your ID card / merch'],
+    ['rollNo', 'the roll number to print on your ID card / merch'],
+    ['email', 'your email'],
+  ]);
   const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({
     id: clean(i.id, 80),
     size: clean(i.size, 20),
@@ -83,7 +89,11 @@ async function buildMerch(body, content, { session, student } = {}) {
     id: makeId('MERCH'),
     kind: 'merch',
     customer: { ...customer, name: customer.name || eb?.customer?.name || '' },
-    // ID cards are printed with these, so they come from the EB list rather than the checkout form
+    printDetails: {
+      name: customer.printName || eb?.customer?.name || '',
+      rollNo: customer.rollNo,
+    },
+    // Official Executive Board record kept alongside buyer-supplied print text
     ebMember: eb
       ? { name: eb.customer?.name || '', rollNo: eb.customer?.rollNo || '', role: eb.ebRole || '', round: eb.round || '' }
       : null,

@@ -131,6 +131,12 @@ export function priceMerch(products, items, opts = {}) {
   const lines = items.map((item) => {
     const product = products.find((p) => p.id === item.id);
     if (!product) throw new PricingError('An item in your bag is no longer available. Please remove it.');
+    if (product.availability === 'hidden') {
+      throw new PricingError(`${product.title} is no longer available. Please remove it from your bag.`);
+    }
+    if (product.availability === 'out_of_stock') {
+      throw new PricingError(`${product.title} is currently out of stock. Please remove it from your bag.`);
+    }
     const qty = Math.floor(Number(item.qty));
     if (!Number.isFinite(qty) || qty < 1 || qty > 20) throw new PricingError('Invalid quantity in bag.');
     if (product.sizes?.length && !product.sizes.includes(item.size)) {

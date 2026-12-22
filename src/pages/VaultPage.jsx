@@ -62,7 +62,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
   const { siteData } = useSiteData();
   const student = useStudentProfile();
   const cfg = SECTIONS[section] || SECTIONS.merch;
-  const merchProducts = siteData[cfg.key] || [];
+  const merchProducts = (siteData[cfg.key] || []).filter((p) => p.availability !== 'hidden');
   const canBuy = Boolean(student.authed && student.isExecutiveBoard);
   const CATEGORIES = ['All', ...new Set(merchProducts.map((p) => p.category).filter(Boolean))];
 
@@ -87,7 +87,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
   };
 
   const handleQuickAdd = (product, size, color) => {
-    if (!canBuy) return;
+    if (!canBuy || product.availability === 'out_of_stock' || product.availability === 'hidden') return;
     onAddToCart(product, size || (product.sizes || [])[0] || '', color || (product.colors || [])[0] || '');
     setAddedToast(product.title);
     setTimeout(() => setAddedToast(''), 2500);
@@ -190,6 +190,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
         )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-7">
           {products.map((prod) => {
+            const isOut = prod.availability === 'out_of_stock';
             const mem = activePlanId
               ? computePlanDiscount(prod.price, prod.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
               : null;
@@ -208,12 +209,19 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
                   <img
                     src={prod.image}
                     alt={prod.title}
+                    style={isOut ? { opacity: 0.65 } : undefined}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  {discountPct > 0 && (
-                    <span className="absolute top-3 left-3 bg-iete-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-xs">
-                      {mem?.hasDiscount ? `MEMBER ${mem.label.toUpperCase()}` : `${discountPct}% OFF`}
+                  {isOut ? (
+                    <span className="absolute top-3 left-3 bg-slate-800 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-xs">
+                      OUT OF STOCK
                     </span>
+                  ) : (
+                    discountPct > 0 && (
+                      <span className="absolute top-3 left-3 bg-iete-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-xs">
+                        {mem?.hasDiscount ? `MEMBER ${mem.label.toUpperCase()}` : `${discountPct}% OFF`}
+                      </span>
+                    )
                   )}
                 </div>
 
@@ -264,20 +272,27 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
                     >
                       Quick View
                     </button>
-                    {canBuy ? (
-                      <button
-                        onClick={() => handleQuickAdd(prod)}
-                        className="py-2 rounded-full bg-iete-600 hover:bg-iete-700 text-xs font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <ShoppingCart className="w-3.5 h-3.5" /> Add
-                      </button>
-                    ) : (
+                    {!canBuy ? (
                       <button
                         disabled
                         title="Only Executive Board members can buy"
                         className="py-2 rounded-full bg-slate-100 text-xs font-bold text-slate-500 flex items-center justify-center gap-1 cursor-not-allowed"
                       >
                         <Lock className="w-3.5 h-3.5" /> EB only
+                      </button>
+                    ) : isOut ? (
+                      <button
+                        disabled
+                        className="py-2 rounded-full bg-slate-100 text-xs font-bold text-slate-500 flex items-center justify-center cursor-not-allowed"
+                      >
+                        Out of stock
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleQuickAdd(prod)}
+                        className="py-2 rounded-full bg-iete-600 hover:bg-iete-700 text-xs font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" /> Add
                       </button>
                     )}
                   </div>
@@ -418,6 +433,10 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
               {!canBuy ? (
                 <div className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">
                   <Lock className="w-4 h-4 shrink-0" /> Only Executive Board members can buy from the IETE Vault.
+                </div>
+              ) : activeProduct.availability === 'out_of_stock' ? (
+                <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs font-semibold text-amber-800">
+                  This item is currently out of stock.
                 </div>
               ) : (
               <div className="grid grid-cols-2 gap-3 pt-2">

@@ -196,8 +196,9 @@ export async function sendRecordConfirmationEmails(record) {
       : '';
     const rows = [
       ['Order ID', record.id],
-      ['Name', record.customer?.name],
-      ['Roll No', record.customer?.rollNo],
+      ['Print Name', record.printDetails?.name || record.customer?.name],
+      ['Print Roll No', record.printDetails?.rollNo || record.customer?.rollNo],
+      ['EB Post', record.ebMember?.role || ''],
       ['Email', record.customer?.email],
       ['Phone', record.customer?.phone],
       ['Discount', record.discount > 0 ? `-${formatInr(record.discount)}` : ''],

@@ -30,6 +30,7 @@ import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import CollegePicker from '../components/CollegePicker';
 import ScrollRevealText from '../components/ScrollRevealText';
+import { CBIT_BRANCHES } from '../data/siteData';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -1307,7 +1308,22 @@ function SavedProfileEditor({ profile, onUpdated }) {
           </div>
           <div>
             <label className="mp-label" htmlFor="prof-branch">Branch / Department</label>
-            <input id="prof-branch" type="text" placeholder="e.g. ECE / CSE / IT" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className="mp-input" />
+            <select
+              id="prof-branch"
+              value={form.branch}
+              onChange={(e) => setForm({ ...form, branch: e.target.value })}
+              className="mp-input"
+            >
+              <option value="">Select branch</option>
+              {CBIT_BRANCHES.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+              {form.branch && !CBIT_BRANCHES.some((b) => b.value === form.branch) && (
+                <option value={form.branch}>{form.branch}</option>
+              )}
+            </select>
           </div>
           <div>
             <label className="mp-label" htmlFor="prof-section">Section</label>

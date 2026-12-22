@@ -17,6 +17,7 @@ export default function CartDrawer({
   const { siteData } = useSiteData();
   const merchProducts = [...(siteData.merchProducts || []), ...(siteData.vaultIds || [])];
   const student = useStudentProfile();
+  const [printName, setPrintName] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [email, setEmail] = useState('');
   const [orderReceipt, setOrderReceipt] = useState(null);
@@ -27,6 +28,7 @@ export default function CartDrawer({
     if (!student?.authed) return;
     const p = student.profile || {};
     const acct = student.studentAccount || {};
+    setPrintName((prev) => prev || p.name || acct.name || '');
     setRollNo((prev) => prev || acct.rollNo || p.rollNo || '');
     setEmail((prev) => prev || acct.email || p.email || '');
   }, [student]);
@@ -48,12 +50,16 @@ export default function CartDrawer({
 
   const linePricing = cart.map((item) => {
     const live = merchProducts.find((p) => p.id === item.id);
+    const unavailable = !live || live.availability === 'hidden' || live.availability === 'out_of_stock';
+    const unavailableLabel = !live || live.availability === 'hidden' ? 'No longer available' : 'Out of stock';
     const unitPrice = Number(live?.price ?? item.price) || 0;
     const mem = activePlanId
       ? computePlanDiscount(unitPrice, live?.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
       : { standardFee: unitPrice, discountAmount: 0, finalFee: unitPrice };
     return {
       item,
+      unavailable,
+      unavailableLabel,
       unitPrice,
       memberDiscount: mem.discountAmount * item.qty,
       lineSubtotal: unitPrice * item.qty,
@@ -61,6 +67,7 @@ export default function CartDrawer({
     };
   });
 
+  const hasUnavailable = linePricing.some((l) => l.unavailable);
   const subtotal = linePricing.reduce((acc, l) => acc + l.lineSubtotal, 0);
   const memberDiscount = linePricing.reduce((acc, l) => acc + l.memberDiscount, 0);
   const total = Math.max(0, subtotal - memberDiscount);
@@ -68,8 +75,12 @@ export default function CartDrawer({
   const handleCheckout = async (e) => {
     e.preventDefault();
     setError('');
-    if (!rollNo.trim() || !email.trim()) {
-      setError('Please enter your Roll No. and Email for pickup notification.');
+    if (hasUnavailable) {
+      setError('Please remove unavailable or out-of-stock items from your bag before placing the order.');
+      return;
+    }
+    if (!printName.trim() || !rollNo.trim() || !email.trim()) {
+      setError('Please enter the name and roll number to print on your order, plus your email.');
       return;
     }
 
@@ -79,7 +90,12 @@ export default function CartDrawer({
         {
           kind: 'merch',
           items: cart.map((c) => ({ id: c.id, size: c.size, color: c.color, qty: c.qty })),
-          customer: { rollNo, email },
+          customer: {
+            name: printName.trim(),
+            printName: printName.trim(),
+            rollNo: rollNo.trim(),
+            email: email.trim(),
+          },
         },
         { onOpenSimulator }
       );
@@ -121,8 +137,12 @@ export default function CartDrawer({
               </h3>
               <p className="text-xs text-emerald-800 leading-relaxed">
                 Order <strong>{orderReceipt.id}</strong> for <strong>₹{orderReceipt.amount}</strong> is
-                confirmed (payment {orderReceipt.paymentId}). A copy is saved with the IETE team. Show this receipt at the CBIT
-                ECE IETE Desk for pickup.
+                confirmed (payment {orderReceipt.paymentId}). Print details:{' '}
+                <strong>
+                  {orderReceipt.printDetails?.name || orderReceipt.customer?.name} (
+                  {orderReceipt.printDetails?.rollNo || orderReceipt.customer?.rollNo})
+                </strong>
+                . Show this receipt at the CBIT ECE IETE Desk for pickup.
               </p>
               <button
                 onClick={() => {
@@ -141,7 +161,7 @@ export default function CartDrawer({
               <p className="text-xs mt-1">Add merch or ID cards from the IETE Vault.</p>
             </div>
           ) : (
-            cart.map((item) => (
+            linePricing.map(({ item, unavailable, unavailableLabel }) => (
               <div
                 key={`${item.id}-${item.size}-${item.color}`}
                 className="flex gap-3.5 p-3.5 rounded-xl border border-slate-200 bg-iete-50"
@@ -158,6 +178,11 @@ export default function CartDrawer({
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Size: <strong>{item.size}</strong> · {item.color}
                   </p>
+                  {unavailable && (
+                    <p className="text-[11px] font-semibold text-red-600 mt-0.5">
+                      {unavailableLabel} — remove to continue
+                    </p>
+                  )}
                   <div className="font-bold text-sm text-iete-950 mt-1">
                     ₹{item.price * item.qty}
                   </div>
@@ -223,25 +248,50 @@ export default function CartDrawer({
               </p>
             ) : (
             <form onSubmit={handleCheckout} className="space-y-2.5">
-              <input
-                type="text"
-                required
-                placeholder="CBIT Roll No. (for pickup tag)"
-                value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Email for Razorpay receipt"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
-              />
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Name to print on ID card / merch *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  placeholder="Exact name to be printed"
+                  value={printName}
+                  onChange={(e) => setPrintName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Roll No. to print on ID card / merch *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={30}
+                  placeholder="Exact roll number to be printed"
+                  value={rollNo}
+                  onChange={(e) => setRollNo(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Email for receipt *
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="Email for receipt & pickup updates"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                />
+              </div>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || hasUnavailable}
                 className="w-full py-3 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}

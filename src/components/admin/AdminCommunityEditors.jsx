@@ -372,7 +372,7 @@ export function DirectoryAdmin() {
           <Field label="Full name" required {...set('name')} />
           <Field label="Group" options={['Core Committee', 'Alumni']} {...set('roleType')} />
           <Field label="Role or job title" required {...set('title')} />
-          <Field label="Batch" required placeholder="e.g. Alumni · ECE '24" {...set('batch')} />
+          <Field label="Batch" placeholder="e.g. B.E. ECE '27 or Alumni · ECE '24" {...set('batch')} />
           <Field label="Organization or lab" {...set('org')} />
           <Field
             label="Area"
@@ -384,7 +384,7 @@ export function DirectoryAdmin() {
           <Field label="Email" type="email" {...set('email')} />
           <Field label="Availability" placeholder="e.g. Open to DM" {...set('availability')} />
           <Field label="Ask me about (separate with commas)" wide {...set('topicsText')} />
-          <Field label="Short bio" wide required rows={3} {...set('bio')} />
+          <Field label="Short bio" wide rows={3} {...set('bio')} />
         </EditorForm>
       )}
 

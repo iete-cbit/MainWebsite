@@ -22,6 +22,7 @@ import {
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
+import { CBIT_BRANCHES } from '../../data/siteData';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
 
 /* ---------------------------------------------------------------- helpers */
@@ -280,16 +281,27 @@ export function OrdersAdmin({ showToast }) {
   const visible = records.filter(
     (r) =>
       inFilter(filter)(r) &&
-      matches(r, search, [(x) => x.id, (x) => x.customer?.rollNo, (x) => x.customer?.email, (x) => x.lines?.map((l) => l.title).join(' ')])
+      matches(r, search, [
+        (x) => x.id,
+        (x) => x.printDetails?.name,
+        (x) => x.printDetails?.rollNo,
+        (x) => x.customer?.name,
+        (x) => x.customer?.rollNo,
+        (x) => x.customer?.email,
+        (x) => x.ebMember?.role,
+        (x) => x.lines?.map((l) => l.title).join(' '),
+      ])
   );
 
   const exportCsv = () => {
-    const rows = [['Order', 'Date', 'Roll No', 'Email', 'Items', 'Subtotal', 'Discount', 'Total', 'Status', 'Payment ID', 'Pickup', 'Note']];
+    const rows = [['Order', 'Date', 'Print Name', 'Print Roll No', 'EB Post', 'Email', 'Items', 'Subtotal', 'Discount', 'Total', 'Status', 'Payment ID', 'Pickup', 'Note']];
     records.forEach((r) =>
       rows.push([
         r.id,
         r.createdAt,
-        r.customer?.rollNo,
+        r.printDetails?.name || r.customer?.name || r.ebMember?.name || '',
+        r.printDetails?.rollNo || r.customer?.rollNo || r.ebMember?.rollNo || '',
+        r.ebMember?.role || '',
         r.customer?.email,
         r.lines?.map((l) => `${l.qty}x ${l.title} (${l.size}/${l.color})`).join('; '),
         r.subtotal,
@@ -309,7 +321,7 @@ export function OrdersAdmin({ showToast }) {
       <Toolbar
         title="Merch orders"
         text="Every merch checkout is saved here. Hand items over at the ECE Block desk, then mark them collected."
-        searchHint="Search by order ID, roll number, email or item"
+        searchHint="Search by order ID, print name, roll number, email or item"
         {...{ search, setSearch, filters, filter, setFilter, loading }}
         onRefresh={reload}
         onExport={exportCsv}
@@ -328,7 +340,13 @@ export function OrdersAdmin({ showToast }) {
                   <div className="adm-muted">{fmtDate(r.createdAt)}</div>
                 </td>
                 <td>
-                  <strong>{r.customer?.rollNo}</strong>
+                  <strong>
+                    {r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo}
+                  </strong>
+                  <div>
+                    Print Roll No: <strong>{r.printDetails?.rollNo || r.customer?.rollNo}</strong>
+                    {r.ebMember?.role ? ` · ${r.ebMember.role}` : ''}
+                  </div>
                   <div>{r.customer?.email}</div>
                   {r.lines?.map((l, i) => (
                     <div key={i}>
@@ -907,6 +925,11 @@ export function MembersAdmin({ showToast }) {
             <Field label="Full name" required {...setMember('name')} />
             <Field label="Roll No" required {...setMember('rollNo')} />
             <Field label="Year" placeholder="e.g. 2nd Year" {...setMember('year')} />
+            <Field
+              label="Branch"
+              options={CBIT_BRANCHES.map((b) => [b.value, b.label])}
+              {...setMember('branch')}
+            />
             <Field label="Email" {...setMember('email')} />
             <Field label="Phone" {...setMember('phone')} />
             <Field label="Amount paid (₹)" {...setMember('amount')} />

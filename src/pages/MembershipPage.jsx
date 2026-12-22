@@ -27,6 +27,7 @@ import {
   normalizeStudyYear,
   TSHIRT_SIZES,
 } from '../utils/pricing';
+import { CBIT_BRANCHES } from '../data/siteData';
 import ScrollRevealText from '../components/ScrollRevealText';
 
 const BENEFITS = [
@@ -879,15 +880,11 @@ export default function MembershipPage({ onOpenSimulator }) {
                           onChange={(e) => setForm({ ...form, branch: e.target.value })}
                           className="mem-input"
                         >
-                          <option>ECE</option>
-                          <option>EEE</option>
-                          <option>CSE</option>
-                          <option>CSM / AIML</option>
-                          <option>IT</option>
-                          <option>MECH</option>
-                          <option>CIVIL</option>
-                          <option>CHEM</option>
-                          <option>BIOTECH</option>
+                          {CBIT_BRANCHES.map((b) => (
+                            <option key={b.value} value={b.value}>
+                              {b.label}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div>

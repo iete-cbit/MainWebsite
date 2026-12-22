@@ -1,15 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import WelcomeSection from '../components/WelcomeSection';
 import ScrollRevealText from '../components/ScrollRevealText';
 import ScrollRevealImage from '../components/ScrollRevealImage';
-import ScrollRevealLink from '../components/ScrollRevealLink';
 
 export default function AboutPage() {
   const { siteData } = useSiteData();
-  const { facultyBoard, aboutConfig } = siteData;
+  const { aboutConfig } = siteData;
 
   return (
     <div className="bg-white">
@@ -124,65 +123,6 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="py-20 bg-iete-50 border-t border-slate-100">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <ScrollRevealText
-                as="p"
-                variant="unblur-fade"
-                tone="blue"
-                className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
-              >
-                Advisory Board
-              </ScrollRevealText>
-              <ScrollRevealText
-                as="h2"
-                variant="undissolve"
-                tone="navy"
-                className="font-display font-extrabold text-3xl text-iete-950"
-              >
-                Faculty Mentors
-              </ScrollRevealText>
-            </div>
-            <ScrollRevealLink
-              to="/chat-with-a-student"
-              tone="blue"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-iete-600 hover:text-iete-700"
-              icon={<ArrowRight className="w-4 h-4" />}
-            >
-              Student & Alumni Directory
-            </ScrollRevealLink>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {facultyBoard
-              .filter(
-                (advisor) =>
-                  String(advisor.role ?? '').trim() ||
-                  String(advisor.title ?? '').trim() ||
-                  String(advisor.focus ?? '').trim()
-              )
-              .map((advisor, idx) => (
-                <div
-                  key={advisor.role || idx}
-                  className="bg-white rounded-xl border border-slate-200/80 p-7 space-y-2"
-                >
-                  <GraduationCap className="w-6 h-6 text-iete-600 mb-3" />
-                  {String(advisor.role ?? '').trim() && (
-                    <h3 className="font-display font-bold text-lg text-iete-950">{advisor.role}</h3>
-                  )}
-                  {String(advisor.title ?? '').trim() && (
-                    <p className="text-xs font-semibold text-iete-600">{advisor.title}</p>
-                  )}
-                  {String(advisor.focus ?? '').trim() && (
-                    <p className="text-sm text-slate-600 leading-relaxed pt-1">{advisor.focus}</p>
-                  )}
-                </div>
-              ))}
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

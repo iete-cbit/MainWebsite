@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   computeFestPlanPricing,
@@ -670,6 +670,21 @@ const VAULT_SECTIONS = {
   },
 };
 
+const AVAILABILITY_OPTIONS = [
+  ['in_stock', 'Available'],
+  ['out_of_stock', 'Out of stock'],
+  ['hidden', 'Hidden'],
+];
+
+const AVAILABILITY_META = {
+  in_stock: { label: 'Available', tone: 'ok' },
+  out_of_stock: { label: 'Out of stock', tone: 'wait' },
+  hidden: { label: 'Hidden', tone: undefined },
+};
+
+const normalizeAvailability = (val) =>
+  AVAILABILITY_META[val] ? val : 'in_stock';
+
 export function MerchAdmin({ section = 'merchProducts' }) {
   const cfg = VAULT_SECTIONS[section] || VAULT_SECTIONS.merchProducts;
   const { siteData, updateSection } = useSiteData();
@@ -679,6 +694,7 @@ export function MerchAdmin({ section = 'merchProducts' }) {
     id: '',
     title: '',
     category: 'Hoodies & Sweatshirts',
+    availability: 'in_stock',
     price: 999,
     mrp: 1399,
     rating: 4.8,
@@ -699,6 +715,7 @@ export function MerchAdmin({ section = 'merchProducts' }) {
       id: `${cfg.idPrefix}-${Date.now()}`,
       title: '',
       category: cfg.categories[0],
+      availability: 'in_stock',
       price: cfg.price,
       mrp: cfg.mrp,
       rating: 4.8,
@@ -718,12 +735,20 @@ export function MerchAdmin({ section = 'merchProducts' }) {
     setEditing(prod.id);
     setForm({
       ...prod,
+      availability: normalizeAvailability(prod.availability),
       colorsText: (prod.colors || []).join(', '),
       sizesText: (prod.sizes || []).join(', '),
       images: prod.images?.length ? prod.images : prod.image ? [prod.image] : [],
       highlightsText: (prod.highlights || []).join('\n'),
       planDiscounts: prod.planDiscounts || {},
     });
+  };
+
+  const setProductAvailability = (id, availability) => {
+    const next = normalizeAvailability(availability);
+    updateSection(section, (prev = []) =>
+      prev.map((p) => (p.id === id ? { ...p, availability: next } : p))
+    );
   };
 
   const handleSave = (e) => {
@@ -743,6 +768,7 @@ export function MerchAdmin({ section = 'merchProducts' }) {
       id: form.id,
       title: form.title,
       category: form.category,
+      availability: normalizeAvailability(form.availability),
       price: sellPrice,
       mrp: Number(form.mrp) || 699,
       planDiscounts: mergedDiscounts,
@@ -800,6 +826,7 @@ export function MerchAdmin({ section = 'merchProducts' }) {
             {...set('category')}
           />
           <Field label="Badge" placeholder="e.g. Limited Drop" {...set('badge')} />
+          <Field label="Availability" options={AVAILABILITY_OPTIONS} {...set('availability')} />
           <Field label="Selling price (₹)" type="number" required {...set('price')} />
           <Field label="Original MRP (₹)" type="number" required {...set('mrp')} />
           <PlanDiscountsEditor
@@ -825,36 +852,69 @@ export function MerchAdmin({ section = 'merchProducts' }) {
 
       <div className="adm-list">
         {products.length === 0 && <p className="adm-empty">No products yet.</p>}
-        {products.map((prod) => (
-          <div key={prod.id} className="adm-item">
-            <div className="adm-item-body">
-              <img src={prod.image} alt="" />
-              <div>
-                <h3>{prod.title}</h3>
+        {products.map((prod) => {
+          const status = normalizeAvailability(prod.availability);
+          const meta = AVAILABILITY_META[status];
+          return (
+            <div key={prod.id} className="adm-item">
+              <div className="adm-item-body">
+                <img src={prod.image} alt="" style={status === 'hidden' ? { opacity: 0.45 } : undefined} />
                 <div>
-                  {prod.category}
-                  {(siteData.membershipPlans || [])
-                    .map((p) => {
-                      const r = prod.planDiscounts?.[p.id];
-                      if (!r || r.mode === 'none') return null;
-                      const lbl =
-                        r.mode === 'free'
-                          ? 'Free'
-                          : r.mode === 'percent'
-                          ? `${r.value}% off`
-                          : `₹${r.value} off`;
-                      return `${p.year || p.badge || p.name}: ${lbl}`;
-                    })
-                    .filter(Boolean)
-                    .map((s) => ` · ${s}`)
-                    .join('')}
+                  <h3>{prod.title}</h3>
+                  <div>
+                    {prod.category}
+                    {(siteData.membershipPlans || [])
+                      .map((p) => {
+                        const r = prod.planDiscounts?.[p.id];
+                        if (!r || r.mode === 'none') return null;
+                        const lbl =
+                          r.mode === 'free'
+                            ? 'Free'
+                            : r.mode === 'percent'
+                            ? `${r.value}% off`
+                            : `₹${r.value} off`;
+                        return `${p.year || p.badge || p.name}: ${lbl}`;
+                      })
+                      .filter(Boolean)
+                      .map((s) => ` · ${s}`)
+                      .join('')}
+                  </div>
+                  <div className="mt-1">
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                  </div>
                 </div>
+                <div className="adm-item-price">₹{prod.price}<s>₹{prod.mrp}</s></div>
               </div>
-              <div className="adm-item-price">₹{prod.price}<s>₹{prod.mrp}</s></div>
+              <div className="adm-actions">
+                <Button size="sm" icon={Pencil} onClick={() => startEdit(prod)} aria-label={`Edit ${prod.title}`}>
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={Trash2}
+                  onClick={() => deleteProduct(prod.id)}
+                  aria-label={`Delete ${prod.title}`}
+                >
+                  Delete
+                </Button>
+                <select
+                  className="adm-input"
+                  aria-label={`Availability for ${prod.title}`}
+                  value={status}
+                  onChange={(e) => setProductAvailability(prod.id, e.target.value)}
+                  style={{ height: '2rem', padding: '0 0.5rem', fontSize: '0.75rem' }}
+                >
+                  {AVAILABILITY_OPTIONS.map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <EditDelete name={prod.title} onEdit={() => startEdit(prod)} onDelete={() => deleteProduct(prod.id)} />
-          </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );
