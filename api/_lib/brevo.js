@@ -200,7 +200,6 @@ export async function sendRecordConfirmationEmails(record) {
       ['Roll No', record.customer?.rollNo],
       ['Email', record.customer?.email],
       ['Phone', record.customer?.phone],
-      ['Promo Code', record.promoCode],
       ['Discount', record.discount > 0 ? `-${formatInr(record.discount)}` : ''],
       ['Total Paid', formatInr(record.amount)],
       ['Payment ID', record.paymentId],

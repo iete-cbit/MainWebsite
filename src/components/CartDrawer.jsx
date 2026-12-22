@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShoppingBag, Plus, Minus, Trash2, CheckCircle2, CreditCard, Tag, Loader2 } from 'lucide-react';
+import { X, ShoppingBag, Plus, Minus, Trash2, CheckCircle2, CreditCard, Loader2 } from 'lucide-react';
 import { startCheckout } from '../utils/razorpay';
-import { promoRate } from '../utils/pricing';
+import { computePlanDiscount } from '../utils/pricing';
+import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 
 export default function CartDrawer({
@@ -13,8 +14,8 @@ export default function CartDrawer({
   onClearCart,
   onOpenSimulator,
 }) {
-  const [promo, setPromo] = useState('');
-  const [promoApplied, setPromoApplied] = useState(false);
+  const { siteData } = useSiteData();
+  const { merchProducts = [] } = siteData;
   const student = useStudentProfile();
   const [rollNo, setRollNo] = useState('');
   const [email, setEmail] = useState('');
@@ -40,25 +41,34 @@ export default function CartDrawer({
 
   if (!open) return null;
 
-  const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const discount = promoApplied ? Math.round(subtotal * promoRate(promo)) : 0;
-  const total = Math.max(0, subtotal - discount);
+  const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
+  const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
+  const activePlanName = hasActiveMember ? String(student.activeMembership.planName || 'IETE-ISF Membership') : '';
 
-  const handleApplyPromo = (e) => {
-    e.preventDefault();
-    if (promoRate(promo) > 0) {
-      setPromoApplied(true);
-      setError('');
-    } else {
-      setError('Invalid code. Try IETE15 for 15% ISF Member discount.');
-    }
-  };
+  const linePricing = cart.map((item) => {
+    const live = merchProducts.find((p) => p.id === item.id);
+    const unitPrice = Number(live?.price ?? item.price) || 0;
+    const mem = activePlanId
+      ? computePlanDiscount(unitPrice, live?.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
+      : { standardFee: unitPrice, discountAmount: 0, finalFee: unitPrice };
+    return {
+      item,
+      unitPrice,
+      memberDiscount: mem.discountAmount * item.qty,
+      lineSubtotal: unitPrice * item.qty,
+      lineTotal: mem.finalFee * item.qty,
+    };
+  });
+
+  const subtotal = linePricing.reduce((acc, l) => acc + l.lineSubtotal, 0);
+  const memberDiscount = linePricing.reduce((acc, l) => acc + l.memberDiscount, 0);
+  const total = Math.max(0, subtotal - memberDiscount);
 
   const handleCheckout = async (e) => {
     e.preventDefault();
     setError('');
     if (!rollNo.trim() || !email.trim()) {
-      setError('Please enter your CBIT Roll No. and Email for campus pickup notification.');
+      setError('Please enter your Roll No. and Email for pickup notification.');
       return;
     }
 
@@ -68,15 +78,12 @@ export default function CartDrawer({
         {
           kind: 'merch',
           items: cart.map((c) => ({ id: c.id, size: c.size, color: c.color, qty: c.qty })),
-          promoCode: promoApplied ? promo : '',
           customer: { rollNo, email },
         },
         { onOpenSimulator }
       );
       setOrderReceipt(record);
       onClearCart();
-      setPromo('');
-      setPromoApplied(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -184,25 +191,6 @@ export default function CartDrawer({
 
         {cart.length > 0 && !orderReceipt && (
           <div className="border-t border-slate-200 p-5 bg-white space-y-4">
-            <form onSubmit={handleApplyPromo} className="flex gap-2">
-              <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Promo code (try IETE15)"
-                  value={promo}
-                  onChange={(e) => setPromo(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-lg bg-iete-950 text-white text-xs font-semibold cursor-pointer"
-              >
-                Apply
-              </button>
-            </form>
-
             {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
             <div className="space-y-1.5 text-xs text-slate-600">
@@ -210,10 +198,10 @@ export default function CartDrawer({
                 <span>Subtotal</span>
                 <span>₹{subtotal}</span>
               </div>
-              {promoApplied && (
+              {memberDiscount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>ISF Promo ({promo.trim().toUpperCase()} · {Math.round(promoRate(promo) * 100)}% Off)</span>
-                  <span>-₹{discount}</span>
+                  <span>Member Discount ({activePlanName})</span>
+                  <span>-₹{memberDiscount}</span>
                 </div>
               )}
               <div className="flex justify-between">
@@ -222,7 +210,7 @@ export default function CartDrawer({
               </div>
               <div className="flex justify-between text-base font-display font-extrabold text-iete-950 pt-2 border-t border-slate-200">
                 <span>Order Total</span>
-                <span>₹{total}</span>
+                <span>{total === 0 ? 'Free' : `₹${total}`}</span>
               </div>
             </div>
 
@@ -249,7 +237,11 @@ export default function CartDrawer({
                 className="w-full py-3 rounded-xl bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                {busy ? 'Starting secure checkout...' : `Proceed to Buy (₹${total} via Razorpay)`}
+                {busy
+                  ? 'Starting secure checkout...'
+                  : total === 0
+                  ? 'Place Order (Free)'
+                  : `Proceed to Buy (₹${total} via Razorpay)`}
               </button>
             </form>
           </div>

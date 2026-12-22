@@ -457,7 +457,10 @@ function EventQrCode({ payload, passId, eventName }) {
 }
 
 function EventPassCard({ f }) {
-  const hasNotes = Boolean(f.eventInstructions || f.specialNotes);
+  const eventInstructions = String(f.eventInstructions ?? '').trim();
+  const specialNotes = String(f.specialNotes ?? '').trim();
+  const eventTime = String(f.eventTime ?? '').trim();
+  const hasNotes = Boolean(eventInstructions || specialNotes);
   return (
     <article className="mp-event-card">
       <div className="mp-event-head">
@@ -487,12 +490,12 @@ function EventPassCard({ f }) {
                 <div className="mp-meta-val">{f.eventDate || 'TBA'}</div>
               </div>
             </div>
-            {f.eventTime && (
+            {eventTime && (
               <div className="mp-meta-chip">
                 <Clock size={16} />
                 <div>
                   <div className="mp-meta-label">Event Hours</div>
-                  <div className="mp-meta-val">{f.eventTime}</div>
+                  <div className="mp-meta-val">{eventTime}</div>
                 </div>
               </div>
             )}
@@ -531,10 +534,10 @@ function EventPassCard({ f }) {
               <div className="mp-notes-title">
                 <Info size={14} /> Specialized Details &amp; Instructions
               </div>
-              {f.eventInstructions && <p className="mp-notes-text">{f.eventInstructions}</p>}
-              {f.specialNotes && (
+              {eventInstructions && <p className="mp-notes-text">{eventInstructions}</p>}
+              {specialNotes && (
                 <p className="mp-notes-text">
-                  <strong>Note for your team:</strong> {f.specialNotes}
+                  <strong>Note for your team:</strong> {specialNotes}
                 </p>
               )}
             </div>
@@ -617,8 +620,8 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
     try {
       let res;
       if (mode === 'signup') {
-        if (!signupEmail.trim() || !signupRollNo.trim()) {
-          setError('Please enter both your Email Address and Roll Number.');
+        if (!signupEmail.trim() || !signupRollNo.trim() || !signupName.trim()) {
+          setError('Please enter your Email Address, Roll Number, and Full Name.');
           setBusy(false);
           return;
         }
@@ -813,11 +816,12 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
 
               <div>
                 <label htmlFor="signup-name" className="mp-label">
-                  Full Name (optional)
+                  Full Name *
                 </label>
                 <input
                   id="signup-name"
                   type="text"
+                  required
                   placeholder="e.g. Sai Charan"
                   value={signupName}
                   onChange={(e) => setSignupName(e.target.value)}
@@ -1798,18 +1802,21 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         </section>
 
         {/* Plan Perks */}
-        {m.perks?.length > 0 && (
+        {(m.perks || []).map((perk) => String(perk ?? '').trim()).filter(Boolean).length > 0 && (
           <section className="mp-card mp-no-print">
             <h2 className="mp-card-title">
               <CreditCard size={18} color="#0304d2" /> Included Plan Benefits
             </h2>
             <ul className="mp-perks">
-              {m.perks.map((perk) => (
-                <li key={perk} className="mp-perk-item">
-                  <CheckCircle2 size={16} color="#10b981" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
-                  <span>{perk}</span>
-                </li>
-              ))}
+              {m.perks
+                .map((perk) => String(perk ?? '').trim())
+                .filter(Boolean)
+                .map((perk) => (
+                  <li key={perk} className="mp-perk-item">
+                    <CheckCircle2 size={16} color="#10b981" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
+                    <span>{perk}</span>
+                  </li>
+                ))}
             </ul>
           </section>
         )}

@@ -73,14 +73,18 @@ export default function Footer() {
             </p>
 
             <div className="space-y-2 text-xs text-slate-400 pt-2">
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-iete-300 shrink-0 mt-0.5" />
-                <span>{aboutConfig.address}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Mail className="w-4 h-4 text-iete-300 shrink-0" />
-                <span>{aboutConfig.email}</span>
-              </div>
+              {String(aboutConfig.address ?? '').trim() && (
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-iete-300 shrink-0 mt-0.5" />
+                  <span>{aboutConfig.address}</span>
+                </div>
+              )}
+              {String(aboutConfig.email ?? '').trim() && (
+                <div className="flex items-center gap-2.5">
+                  <Mail className="w-4 h-4 text-iete-300 shrink-0" />
+                  <span>{aboutConfig.email}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2.5">
                 <Building2 className="w-4 h-4 text-iete-300 shrink-0" />
                 <span>Affiliated to IETE Hyderabad Centre &amp; IETE New Delhi</span>

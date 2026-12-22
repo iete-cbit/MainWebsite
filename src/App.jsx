@@ -5,7 +5,6 @@ import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import ChatTab from './components/ChatTab';
 import RazorpayModal from './components/RazorpayModal';
-import DraftBanner from './components/DraftBanner';
 import IntroScreen from './components/IntroScreen';
 import { SiteDataProvider } from './context/SiteDataContext';
 
@@ -185,8 +184,6 @@ export default function App() {
             onOpenSimulator={setRazorpaySession}
           />
         )}
-
-        <DraftBanner />
 
         <RazorpayModal
           session={razorpaySession}

@@ -1,18 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Calendar, MapPin, CheckCircle2, ArrowLeft, ArrowRight, X } from 'lucide-react';
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Users,
+  Ticket,
+  CheckCircle2,
+  ArrowLeft,
+  ArrowRight,
+  X,
+  ChevronDown,
+  ChevronUp,
+  UserCheck,
+  Award,
+  Backpack,
+  BookOpen,
+  Phone,
+  GraduationCap,
+} from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
+import {
+  formatEventDate,
+  formatEventDuration,
+  formatEventTime,
+  formatDeadline,
+  formatEventFeeBadge,
+  hasStructuredPricing,
+  hasExtraEventDetails,
+} from '../utils/eventDetails';
+import { computeFestPlanPricing } from '../utils/pricing';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 
 export default function EventDivisionPage() {
   const { divisionSlug } = useParams();
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { eventDivisions } = siteData;
+  const { eventDivisions, festEvents = [], membershipPlans = [] } = siteData;
   const division = eventDivisions.find((d) => d.slug === divisionSlug);
+  const festMap = new Map(festEvents.map((fe) => [fe.id, fe]));
+  const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
+  const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
 
+  const [expandedIds, setExpandedIds] = useState({});
   const [rsvpEvent, setRsvpEvent] = useState(null);
   const [rsvpDone, setRsvpDone] = useState(false);
   const [rsvpForm, setRsvpForm] = useState({ name: '', rollNo: '', email: '' });
@@ -30,12 +62,16 @@ export default function EventDivisionPage() {
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
 
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const handleReserve = async (e) => {
     e.preventDefault();
     setRsvpBusy(true);
     setRsvpError('');
     try {
-      const target = [rsvpEvent.title, rsvpEvent.date].filter(Boolean).join(' · ');
+      const target = [rsvpEvent.title, formatEventDate(rsvpEvent) || rsvpEvent.date].filter(Boolean).join(' · ');
       await api('/api/submit', { method: 'POST', body: { type: 'seat', target, ...rsvpForm } });
       setRsvpDone(true);
     } catch (err) {
@@ -80,7 +116,9 @@ export default function EventDivisionPage() {
           <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
             {division.name}
           </h1>
-          <p className="text-lg text-slate-200 max-w-2xl">{division.tagline}</p>
+          {String(division.tagline ?? '').trim() && (
+            <p className="text-lg text-slate-200 max-w-2xl">{division.tagline}</p>
+          )}
         </div>
       </section>
 
@@ -103,73 +141,318 @@ export default function EventDivisionPage() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid lg:grid-cols-12 gap-12">
-        <div className="lg:col-span-8 space-y-6">
-          <p className="text-slate-600 leading-relaxed text-base mb-8">{division.description}</p>
+        {(() => {
+          const divisionHighlights = (division.highlights || [])
+            .map((h) => String(h ?? '').trim())
+            .filter(Boolean);
+          return (
+            <>
+              <div className={`${divisionHighlights.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
+                {String(division.description ?? '').trim() && (
+                  <p className="text-slate-600 leading-relaxed text-base mb-8">{division.description}</p>
+                )}
 
-          <div className="space-y-5">
-            {division.events.map((evt) => (
-              <article
-                key={evt.id}
-                className="rounded-xl border border-slate-200 p-7 bg-white space-y-4"
-              >
-                <div className="flex items-center justify-between text-xs font-mono-tech">
-                  <span
-                    className={
-                      evt.status === 'Upcoming' ? 'text-emerald-700 font-semibold' : 'text-slate-500'
-                    }
-                  >
-                    {evt.status}
-                  </span>
-                  <span className="text-slate-400">{evt.date}</span>
+                <div className="space-y-5">
+                  {division.events.map((evt) => {
+                    const txt = (v) => String(v ?? '').trim();
+                    const dateLabel = txt(formatEventDate(evt));
+                    const durationLabel = txt(formatEventDuration(evt));
+                    const timeLabel = txt(formatEventTime(evt));
+                    const deadlineLabel = txt(formatDeadline(evt));
+                    const venueLabel = txt(evt.venue);
+                    const capacityLabel = txt(evt.capacity);
+                    const teamSizeLabel = txt(evt.teamSize);
+                    const formatLabel = txt(evt.format);
+                    const participationLabel =
+                      [capacityLabel, teamSizeLabel].filter(Boolean).join(' · ') || formatLabel;
+                    const eligibilityLabel = txt(evt.eligibility);
+                    const speakerLabel = txt(evt.speaker);
+                    const certificateLabel = txt(evt.certificate);
+                    const prerequisitesLabel = txt(evt.prerequisites);
+                    const thingsToBringLabel = txt(evt.thingsToBring);
+                    const contactLabel = txt(evt.contactInfo);
+                    const fullDesc = txt(evt.fullDescription);
+                    const agendaItems = Array.isArray(evt.agenda)
+                      ? evt.agenda.map(txt).filter(Boolean)
+                      : [];
+                    const evtStatus = txt(evt.status);
+                    const evtSummary = txt(evt.summary);
+
+                    const linkedFest = evt.festLinkedId ? festMap.get(evt.festLinkedId) : null;
+                    const pricingSource = linkedFest || (hasStructuredPricing(evt) ? evt : null);
+                    const memberPricing =
+                      pricingSource && hasActiveMember && activePlanId
+                        ? computeFestPlanPricing(pricingSource, activePlanId)
+                        : null;
+                    const planRates =
+                      pricingSource && Number(pricingSource.standardFee) > 0
+                        ? membershipPlans
+                            .map((p) => {
+                              const pp = computeFestPlanPricing(pricingSource, p.id);
+                              if (!pp.hasDiscount) return null;
+                              return `${p.year || p.badge || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+                            })
+                            .filter(Boolean)
+                        : [];
+                    const feeBadge = txt(
+                      memberPricing
+                        ? memberPricing.finalFee === 0
+                          ? memberPricing.hasDiscount
+                            ? 'Free for you'
+                            : 'Free'
+                          : memberPricing.hasDiscount
+                          ? `Your fee: ₹${memberPricing.finalFee}`
+                          : `₹${memberPricing.finalFee}`
+                        : formatEventFeeBadge(evt) || (linkedFest ? formatEventFeeBadge(linkedFest) : '')
+                    );
+                    const feeIsFree = /^free\b/i.test(feeBadge);
+                    const hasMore = hasExtraEventDetails(evt);
+                    const isExpanded = Boolean(expandedIds[evt.id]);
+                    const modeShort = txt(evt.mode).replace(/\s*\(.*\)\s*$/, '');
+                    const hasPills = Boolean(evtStatus || modeShort || feeBadge);
+                    const hasMetaGrid = Boolean(
+                      dateLabel ||
+                        durationLabel ||
+                        timeLabel ||
+                        venueLabel ||
+                        participationLabel ||
+                        eligibilityLabel ||
+                        deadlineLabel ||
+                        planRates.length > 0
+                    );
+                    const hasInfoGrid = Boolean(
+                      speakerLabel || certificateLabel || prerequisitesLabel || thingsToBringLabel
+                    );
+
+                    return (
+                      <article key={evt.id} className="ev-card">
+                        {/* Top status & badges row */}
+                        {hasPills && (
+                          <div className="ev-card-top">
+                            <div className="ev-pills">
+                              {evtStatus && (
+                                <span
+                                  className={`ev-pill ${
+                                    evtStatus === 'Upcoming' ? 'ev-pill-upcoming' : 'ev-pill-completed'
+                                  }`}
+                                >
+                                  {evtStatus}
+                                </span>
+                              )}
+                              {modeShort && <span className="ev-pill ev-pill-mode">{modeShort}</span>}
+                              {feeBadge && (
+                                <span className={`ev-pill ev-pill-fee${feeIsFree ? ' is-free' : ''}`}>
+                                  {feeBadge}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <h2 className="ev-title">{evt.title}</h2>
+                          {evtSummary && (
+                            <p className="ev-summary" style={{ marginTop: '0.45rem' }}>{evtSummary}</p>
+                          )}
+                        </div>
+
+                        <PhotoGalleryStrip images={evt.images || []} title={evt.title} />
+
+                        {/* Clean Key Details Grid */}
+                        {hasMetaGrid && (
+                          <div className="ev-meta-grid">
+                            {dateLabel && (
+                              <div className="ev-meta-item">
+                                <Calendar size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Date</div>
+                                  <div className="ev-meta-val">{dateLabel}</div>
+                                </div>
+                              </div>
+                            )}
+                            {(durationLabel || timeLabel) && (
+                              <div className="ev-meta-item">
+                                <Clock size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">
+                                    {durationLabel && timeLabel ? 'Duration & Time' : durationLabel ? 'Duration' : 'Time'}
+                                  </div>
+                                  <div className="ev-meta-val">
+                                    {[durationLabel, timeLabel].filter(Boolean).join(' · ')}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            {venueLabel && (
+                              <div className="ev-meta-item">
+                                <MapPin size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Venue</div>
+                                  <div className="ev-meta-val">{venueLabel}</div>
+                                </div>
+                              </div>
+                            )}
+                            {participationLabel && (
+                              <div className="ev-meta-item">
+                                <Users size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Participation</div>
+                                  <div className="ev-meta-val">{participationLabel}</div>
+                                </div>
+                              </div>
+                            )}
+                            {eligibilityLabel && (
+                              <div className="ev-meta-item">
+                                <GraduationCap size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Who Can Attend</div>
+                                  <div className="ev-meta-val">{eligibilityLabel}</div>
+                                </div>
+                              </div>
+                            )}
+                            {deadlineLabel && (
+                              <div className="ev-meta-item">
+                                <Ticket size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Register By</div>
+                                  <div className="ev-meta-val">{deadlineLabel}</div>
+                                </div>
+                              </div>
+                            )}
+                            {planRates.length > 0 && (
+                              <div className="ev-meta-item" style={{ gridColumn: '1 / -1' }}>
+                                <Ticket size={15} className="ev-meta-icon" />
+                                <div>
+                                  <div className="ev-meta-lbl">Member Discounts</div>
+                                  <div className="ev-meta-val">
+                                    {planRates.join(' · ')} · Non-Member: ₹{pricingSource.standardFee}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Expandable Full Details */}
+                        {hasMore && isExpanded && (
+                          <div className="ev-details">
+                            {fullDesc && <p className="ev-desc">{fullDesc}</p>}
+
+                            {hasInfoGrid && (
+                              <div className="ev-info-grid">
+                                {speakerLabel && (
+                                  <div className="ev-info-box">
+                                    <div className="ev-info-lbl"><UserCheck size={12} /> Speaker / Host</div>
+                                    <p className="ev-info-val">{speakerLabel}</p>
+                                  </div>
+                                )}
+                                {certificateLabel && (
+                                  <div className="ev-info-box">
+                                    <div className="ev-info-lbl"><Award size={12} /> Certificates &amp; Perks</div>
+                                    <p className="ev-info-val">{certificateLabel}</p>
+                                  </div>
+                                )}
+                                {prerequisitesLabel && (
+                                  <div className="ev-info-box">
+                                    <div className="ev-info-lbl"><BookOpen size={12} /> Prerequisites</div>
+                                    <p className="ev-info-val">{prerequisitesLabel}</p>
+                                  </div>
+                                )}
+                                {thingsToBringLabel && (
+                                  <div className="ev-info-box">
+                                    <div className="ev-info-lbl"><Backpack size={12} /> Things to Bring</div>
+                                    <p className="ev-info-val">{thingsToBringLabel}</p>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {agendaItems.length > 0 && (
+                              <div className="ev-info-box">
+                                <div className="ev-info-lbl" style={{ marginBottom: '0.5rem' }}>
+                                  <Clock size={12} /> Agenda / Topics Covered
+                                </div>
+                                <ul className="ev-agenda">
+                                  {agendaItems.map((line, i) => (
+                                    <li key={i}>
+                                      <span className="ev-agenda-num">{i + 1}</span>
+                                      <span>{line}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {contactLabel && (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: '#475569' }}>
+                                <Phone size={14} color="#0304d2" />
+                                <span><strong>Coordinator:</strong> {contactLabel}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="ev-card-foot">
+                          {hasMore ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(evt.id)}
+                              className="ev-toggle-btn"
+                              aria-expanded={isExpanded}
+                            >
+                              {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                              {isExpanded ? 'Hide Details' : 'View Full Details'}
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+
+                          {evt.festLinkedId ? (
+                            <Link
+                              to={`/fest-registrations?event=${evt.festLinkedId}`}
+                              className="ev-cta-btn"
+                            >
+                              Register in Fest Portal <ArrowRight size={14} />
+                            </Link>
+                          ) : evtStatus === 'Upcoming' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRsvpEvent(evt);
+                                setRsvpDone(false);
+                                setRsvpError('');
+                              }}
+                              className="ev-cta-btn"
+                            >
+                              <Calendar size={14} /> Reserve Seat
+                            </button>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
+              </div>
 
-                <h2 className="font-display font-bold text-xl text-iete-950">{evt.title}</h2>
-                <p className="text-sm text-slate-600 leading-relaxed">{evt.summary}</p>
-                <PhotoGalleryStrip images={evt.images || []} title={evt.title} />
-
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-iete-600" /> {evt.venue} · {evt.format}
-                  </span>
-
-                  {evt.festLinkedId ? (
-                    <Link
-                      to={`/fest-registrations?event=${evt.festLinkedId}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white font-semibold"
-                    >
-                      Register in Fest Portal <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  ) : evt.status === 'Upcoming' ? (
-                    <button
-                      onClick={() => {
-                        setRsvpEvent(evt);
-                        setRsvpDone(false);
-                        setRsvpError('');
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white font-semibold cursor-pointer"
-                    >
-                      <Calendar className="w-3.5 h-3.5" /> Reserve Seat
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        <aside className="lg:col-span-4">
-          <div className="rounded-2xl bg-iete-50 border border-slate-200 p-7 space-y-4">
-            <h3 className="font-display font-bold text-base text-iete-950">Division Highlights</h3>
-            <ul className="space-y-3">
-              {division.highlights.map((h) => (
-                <li key={h} className="flex items-start gap-2.5 text-sm text-slate-600">
-                  <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
-                  <span>{h}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>
+              {divisionHighlights.length > 0 && (
+                <aside className="lg:col-span-4">
+                  <div className="rounded-2xl bg-iete-50 border border-slate-200 p-7 space-y-4">
+                    <h3 className="font-display font-bold text-base text-iete-950">Division Highlights</h3>
+                    <ul className="space-y-3">
+                      {divisionHighlights.map((h) => (
+                        <li key={h} className="flex items-start gap-2.5 text-sm text-slate-600">
+                          <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
+                          <span>{h}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </aside>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* RSVP Modal */}
@@ -211,7 +494,7 @@ export default function EventDivisionPage() {
                 <input
                   type="text"
                   required
-                  placeholder="CBIT Roll Number"
+                  placeholder="Roll Number"
                   value={rsvpForm.rollNo}
                   onChange={(e) => setRsvpForm({ ...rsvpForm, rollNo: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"

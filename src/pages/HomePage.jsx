@@ -73,17 +73,23 @@ export default function HomePage() {
                 alt="IETE Crest"
                 className="w-16 h-16 object-contain shrink-0"
               />
-              <div>
-                <p className="text-[11px] font-mono-tech uppercase tracking-wider text-iete-600 font-semibold">
-                  Official IETE Motto
-                </p>
-                <p className="font-display font-bold text-2xl text-iete-950 mt-1">
-                  {aboutConfig.mottoSanskrit}
-                </p>
-                <p className="text-sm text-slate-500 mt-0.5 italic">
-                  &ldquo;{aboutConfig.mottoEnglish}&rdquo;
-                </p>
-              </div>
+              {(String(aboutConfig.mottoSanskrit ?? '').trim() || String(aboutConfig.mottoEnglish ?? '').trim()) && (
+                <div>
+                  <p className="text-[11px] font-mono-tech uppercase tracking-wider text-iete-600 font-semibold">
+                    Official IETE Motto
+                  </p>
+                  {String(aboutConfig.mottoSanskrit ?? '').trim() && (
+                    <p className="font-display font-bold text-2xl text-iete-950 mt-1">
+                      {aboutConfig.mottoSanskrit}
+                    </p>
+                  )}
+                  {String(aboutConfig.mottoEnglish ?? '').trim() && (
+                    <p className="text-sm text-slate-500 mt-0.5 italic">
+                      &ldquo;{aboutConfig.mottoEnglish}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -281,59 +287,73 @@ export default function HomePage() {
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {directory.slice(0, 3).map((person) => (
-              <div
-                key={person.id}
-                className="rounded-xl bg-iete-50 border border-slate-200/80 hover:shadow-md transition-all p-6 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-3.5 mb-4">
-                    <div
-                      className={`w-11 h-11 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
-                    >
-                      {person.initials}
+            {directory.slice(0, 3).map((person) => {
+              const linkedin = String(person.linkedin ?? '').trim();
+              const instagram = String(person.instagram ?? '').trim();
+              return (
+                <div
+                  key={person.id}
+                  className="rounded-xl bg-iete-50 border border-slate-200/80 hover:shadow-md transition-all p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center gap-3.5 mb-4">
+                      <div
+                        className={`w-11 h-11 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
+                      >
+                        {person.initials}
+                      </div>
+                      <div>
+                        <h3 className="font-display font-bold text-base text-iete-950">{person.name}</h3>
+                        {String(person.batch ?? '').trim() && (
+                          <p className="text-xs text-slate-500">{person.batch}</p>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-display font-bold text-base text-iete-950">{person.name}</h3>
-                      <p className="text-xs text-slate-500">{person.batch}</p>
-                    </div>
+                    {String(person.title ?? '').trim() && (
+                      <p className="text-sm font-medium text-slate-700 mb-2">{person.title}</p>
+                    )}
+                    {String(person.bio ?? '').trim() && (
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 mb-5">
+                        {person.bio}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-sm font-medium text-slate-700 mb-2">{person.title}</p>
-                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 mb-5">
-                    {person.bio}
-                  </p>
-                </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={person.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="LinkedIn"
-                      className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#0A66C2] text-slate-700 hover:text-white transition-colors"
+                  <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+                    <div className="flex items-center gap-2">
+                      {linkedin && (
+                        <a
+                          href={linkedin}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="LinkedIn"
+                          className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#0A66C2] text-slate-700 hover:text-white transition-colors"
+                        >
+                          <Linkedin className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {instagram && (
+                        <a
+                          href={instagram}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="Instagram"
+                          className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#E1306C] text-slate-700 hover:text-white transition-colors"
+                        >
+                          <Instagram className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                    <Link
+                      to="/chat-with-a-student"
+                      className="text-xs font-semibold text-iete-600 hover:text-iete-950"
                     >
-                      <Linkedin className="w-3.5 h-3.5" />
-                    </a>
-                    <a
-                      href={person.instagram}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="Instagram"
-                      className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-[#E1306C] text-slate-700 hover:text-white transition-colors"
-                    >
-                      <Instagram className="w-3.5 h-3.5" />
-                    </a>
+                      Connect →
+                    </Link>
                   </div>
-                  <Link
-                    to="/chat-with-a-student"
-                    className="text-xs font-semibold text-iete-600 hover:text-iete-950"
-                  >
-                    Connect →
-                  </Link>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

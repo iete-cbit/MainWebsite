@@ -335,7 +335,11 @@ export function OrdersAdmin({ showToast }) {
                       <strong>{l.qty} × {l.title}</strong> ({l.size} · {l.color})
                     </div>
                   ))}
-                  {r.promoCode && <div className="adm-ok">Promo {r.promoCode}: −{rupees(r.discount)}</div>}
+                  {Number(r.memberDiscount) > 0 && (
+                    <div className="adm-ok">
+                      Member discount{r.appliedPlanName ? ` (${r.appliedPlanName})` : ''}: −{rupees(r.memberDiscount)}
+                    </div>
+                  )}
                 </td>
                 <td>
                   <div className="adm-amount">{rupees(r.amount)}</div>

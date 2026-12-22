@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { Search, Star, Check, ShoppingCart, ShieldCheck, X, Tag } from 'lucide-react';
+import { Search, Star, Check, ShoppingCart, ShieldCheck, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { useStudentProfile } from '../utils/useStudentProfile';
+import { computePlanDiscount } from '../utils/pricing';
 
 const CATEGORIES = ['All', 'Hoodies & Sweatshirts', 'T-Shirts & Polos', 'Accessories & Kits'];
 
 export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
   const { siteData } = useSiteData();
+  const student = useStudentProfile();
   const { merchProducts } = siteData;
+
+  const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
+  const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
 
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
@@ -64,10 +70,6 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
               <Search className="w-4 h-4" />
             </div>
           </div>
-
-          <div className="text-xs text-iete-300 font-semibold inline-flex items-center gap-1.5 shrink-0">
-            <Tag className="w-3.5 h-3.5" /> Code: <code className="bg-white/10 px-1.5 py-0.5 rounded">IETE15</code>
-          </div>
         </div>
       </div>
 
@@ -115,7 +117,12 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-7">
           {products.map((prod) => {
-            const discountPct = Math.round(((prod.mrp - prod.price) / prod.mrp) * 100);
+            const mem = activePlanId
+              ? computePlanDiscount(prod.price, prod.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
+              : null;
+            const shownPrice = mem?.hasDiscount ? mem.finalFee : prod.price;
+            const strikePrice = mem?.hasDiscount ? prod.price : prod.mrp;
+            const discountPct = strikePrice > shownPrice ? Math.round(((strikePrice - shownPrice) / strikePrice) * 100) : 0;
             return (
               <article
                 key={prod.id}
@@ -130,9 +137,11 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                     alt={prod.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <span className="absolute top-3 left-3 bg-iete-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-xs">
-                    {discountPct}% OFF
-                  </span>
+                  {discountPct > 0 && (
+                    <span className="absolute top-3 left-3 bg-iete-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-xs">
+                      {mem?.hasDiscount ? `MEMBER ${mem.label.toUpperCase()}` : `${discountPct}% OFF`}
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-5 flex-1 flex flex-col space-y-2.5">
@@ -159,12 +168,19 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
 
                   <div className="flex items-baseline gap-2 pt-1">
                     <span className="font-display font-extrabold text-2xl text-iete-950">
-                      ₹{prod.price}
+                      {shownPrice === 0 ? 'Free' : `₹${shownPrice}`}
                     </span>
-                    <span className="text-xs text-slate-400 line-through">₹{prod.mrp}</span>
+                    {strikePrice > shownPrice && (
+                      <span className="text-xs text-slate-400 line-through">₹{strikePrice}</span>
+                    )}
+                    {mem?.hasDiscount && (
+                      <span className="text-[11px] font-bold text-emerald-700">Member price</span>
+                    )}
                   </div>
 
-                  <p className="text-xs text-slate-500 flex-1">{prod.pickup}</p>
+                  {String(prod.pickup ?? '').trim() && (
+                    <p className="text-xs text-slate-500 flex-1">{prod.pickup}</p>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2.5 pt-2">
                     <button
@@ -243,12 +259,27 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                 {activeProduct.title}
               </h3>
 
-              <div className="flex items-baseline gap-2.5 pb-3 border-b border-slate-100">
-                <span className="font-display font-extrabold text-2xl text-iete-950">
-                  ₹{activeProduct.price}
-                </span>
-                <span className="text-xs text-slate-400 line-through">M.R.P. ₹{activeProduct.mrp}</span>
-              </div>
+              {(() => {
+                const mem = activePlanId
+                  ? computePlanDiscount(activeProduct.price, activeProduct.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
+                  : null;
+                const shownPrice = mem?.hasDiscount ? mem.finalFee : activeProduct.price;
+                return (
+                  <div className="flex items-baseline gap-2.5 pb-3 border-b border-slate-100">
+                    <span className="font-display font-extrabold text-2xl text-iete-950">
+                      {shownPrice === 0 ? 'Free' : `₹${shownPrice}`}
+                    </span>
+                    <span className="text-xs text-slate-400 line-through">
+                      M.R.P. ₹{mem?.hasDiscount ? activeProduct.price : activeProduct.mrp}
+                    </span>
+                    {mem?.hasDiscount && (
+                      <span className="text-xs font-bold text-emerald-700">
+                        Member {mem.label}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div>
                 <div className="text-xs font-semibold text-slate-700 mb-1.5">
@@ -288,11 +319,16 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
                 </div>
               </div>
 
-              <ul className="space-y-1.5 text-xs text-slate-600">
-                {activeProduct.highlights.map((h) => (
-                  <li key={h}>• {h}</li>
-                ))}
-              </ul>
+              {(activeProduct.highlights || []).map((h) => String(h ?? '').trim()).filter(Boolean).length > 0 && (
+                <ul className="space-y-1.5 text-xs text-slate-600">
+                  {activeProduct.highlights
+                    .map((h) => String(h ?? '').trim())
+                    .filter(Boolean)
+                    .map((h) => (
+                      <li key={h}>• {h}</li>
+                    ))}
+                </ul>
+              )}
 
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
@@ -318,7 +354,7 @@ export default function MerchPage({ cartCount, onAddToCart, onOpenCart }) {
 
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Campus pickup at ECE Block · Code IETE15 for 15% off</span>
+                <span>Campus pickup at ECE Block</span>
               </div>
             </div>
           </div>

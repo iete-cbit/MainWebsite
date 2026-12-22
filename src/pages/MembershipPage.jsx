@@ -329,7 +329,9 @@ export default function MembershipPage({ onOpenSimulator }) {
   };
 
   const needsTshirt = planIncludesTshirt(selectedPlan);
-  const closed = payments === 'disabled' && Number(selectedPlan?.price) > 0;
+  const planBasePrice = Math.max(0, Number(selectedPlan?.price) || 0);
+  const finalPayable = planBasePrice;
+  const closed = payments === 'disabled' && finalPayable > 0;
   const canUpload = !closed && Boolean(form.sscName.trim() && form.rollNo.trim());
 
   const handlePhotoSelect = async (slot, file) => {
@@ -549,7 +551,14 @@ export default function MembershipPage({ onOpenSimulator }) {
                   <div key={plan.id} className="mem-plan-card">
                     <span className="mem-plan-year">{plan.year || plan.badge}</span>
                     <div className="mem-plan-price">₹{plan.price}</div>
-                    <p className="mem-plan-duration">{plan.duration}</p>
+                    {plan.mrp > plan.price && (
+                      <div style={{ fontSize: '0.8rem', color: '#94a3b8', textDecoration: 'line-through' }}>
+                        ₹{plan.mrp}
+                      </div>
+                    )}
+                    {String(plan.duration ?? '').trim() && (
+                      <p className="mem-plan-duration">{plan.duration}</p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -702,9 +711,16 @@ export default function MembershipPage({ onOpenSimulator }) {
                 <div className="mem-summary-card">
                   <div className="mem-summary-head">
                     <span className="mem-summary-year">{selectedPlan?.year || selectedPlan?.badge}</span>
-                    <div className="mem-summary-price">₹{selectedPlan?.price}</div>
+                    <div className="mem-summary-price">{finalPayable === 0 ? 'Free' : `₹${finalPayable}`}</div>
+                    {selectedPlan?.mrp > planBasePrice && (
+                      <div style={{ fontSize: '0.78rem', color: '#c5ccff', textDecoration: 'line-through', marginTop: '0.15rem' }}>
+                        ₹{selectedPlan.mrp}
+                      </div>
+                    )}
                     <p className="mem-summary-name">{selectedPlan?.name}</p>
-                    <p className="mem-summary-dur">{selectedPlan?.duration}</p>
+                    {String(selectedPlan?.duration ?? '').trim() && (
+                      <p className="mem-summary-dur">{selectedPlan.duration}</p>
+                    )}
                   </div>
                   <div className="mem-summary-body">
                     <ul className="mem-steps">
@@ -733,7 +749,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                     <h3 className="mem-form-title">Membership Application</h3>
                     <p className="mem-form-sub">{selectedPlan?.name}</p>
                   </div>
-                  <span className="mem-form-price">₹{selectedPlan?.price}</span>
+                  <span className="mem-form-price">{finalPayable === 0 ? 'Free' : `₹${finalPayable}`}</span>
                 </div>
 
                 {closed && (
@@ -998,7 +1014,9 @@ export default function MembershipPage({ onOpenSimulator }) {
                         ? 'Starting checkout...'
                         : closed
                         ? 'Applications not open yet'
-                        : `Submit & Pay ₹${selectedPlan?.price}`}
+                        : finalPayable === 0
+                        ? 'Submit Application (Free)'
+                        : `Submit & Pay ₹${finalPayable}`}
                     </button>
                     <div className="mem-secure-note">
                       <ShieldCheck size={15} color="#059669" />

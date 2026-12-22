@@ -1,12 +1,8 @@
 /**
- * Shared pricing rules. Used by the browser to show totals and by the server
- * (/api/create-order) to compute the amount actually charged, so a visitor can
- * never change the price they pay by editing the page.
+ * Shared pricing & membership-plan discount rules. Used by the browser to display
+ * live totals and by the server (/api/create-order) to compute the exact amount
+ * charged — a visitor can never alter their price by editing client code.
  */
-
-export const PROMO_CODES = {
-  IETE15: 0.15,
-};
 
 export class PricingError extends Error {
   constructor(message) {
@@ -15,100 +11,22 @@ export class PricingError extends Error {
   }
 }
 
-export function promoRate(code) {
-  if (!code) return 0;
-  return PROMO_CODES[String(code).trim().toUpperCase()] || 0;
-}
-
-export function priceMerch(products, items, promoCode) {
-  if (!Array.isArray(items) || items.length === 0) throw new PricingError('Your bag is empty.');
-  if (items.length > 30) throw new PricingError('Too many different items in one order.');
-
-  const lines = items.map((item) => {
-    const product = products.find((p) => p.id === item.id);
-    if (!product) throw new PricingError('An item in your bag is no longer available. Please remove it.');
-    const qty = Math.floor(Number(item.qty));
-    if (!Number.isFinite(qty) || qty < 1 || qty > 20) throw new PricingError('Invalid quantity in bag.');
-    if (product.sizes?.length && !product.sizes.includes(item.size)) {
-      throw new PricingError(`Size ${item.size} is not available for ${product.title}.`);
-    }
-    if (product.colors?.length && !product.colors.includes(item.color)) {
-      throw new PricingError(`Colour ${item.color} is not available for ${product.title}.`);
-    }
-    const unitPrice = Number(product.price) || 0;
-    return {
-      id: product.id,
-      title: product.title,
-      size: item.size || '',
-      color: item.color || '',
-      qty,
-      unitPrice,
-      lineTotal: unitPrice * qty,
-    };
-  });
-
-  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-  const rate = promoRate(promoCode);
-  const discount = Math.round(subtotal * rate);
-  return {
-    lines,
-    subtotal,
-    discount,
-    promoCode: rate ? String(promoCode).trim().toUpperCase() : '',
-    total: Math.max(0, subtotal - discount),
-  };
-}
-
-export const STUDY_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
-
-export function normalizeStudyYear(raw) {
-  const s = String(raw || '').trim().toLowerCase();
-  if (!s) return '';
-  if (s.includes('1')) return '1st Year';
-  if (s.includes('2')) return '2nd Year';
-  if (s.includes('3')) return '3rd Year';
-  if (s.includes('4')) return '4th Year';
-  return '';
-}
-
-export function planMatchesYear(plan, year) {
-  const target = normalizeStudyYear(year);
-  if (!target) return false;
-  const planYear = normalizeStudyYear(plan?.year || plan?.badge || plan?.name || '');
-  return planYear === target;
-}
-
-export function priceMembership(plans, planId) {
-  const plan = plans.find((p) => p.id === planId);
-  if (!plan) throw new PricingError('Selected membership plan is no longer available.');
-  return { plan, total: Math.max(0, Number(plan.price) || 0) };
-}
-
-export const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
-
-/** Whether a membership plan comes with a T-shirt, so we only ask for a size when one is needed. */
-export function planIncludesTshirt(plan) {
-  return /\bt-?\s?shirt|\btee\b/i.test([plan?.name, plan?.duration, ...(plan?.perks || [])].join(' '));
-}
-
 /**
- * Computes the fest registration fee for a specific membership plan using
- * `event.planDiscounts[planId]` ({ mode: 'percent' | 'amount' | 'free' | 'none', value }).
- * Falls back cleanly to legacy `event.isfFee` if no per-plan rule is set.
+ * Computes unit/item price after applying `planDiscounts[planId]`.
+ * Never uses the legacy fest `isfFee` fallback unless `allowLegacyIsfFee` is true.
  */
-export function computeFestPlanPricing(event, planId = '') {
-  const standardFee = Math.max(0, Number(event?.standardFee) || 0);
+export function computePlanDiscount(
+  basePrice,
+  planDiscounts,
+  planId = '',
+  { allowLegacyIsfFee = false, legacyIsfFee } = {}
+) {
+  const standardFee = Math.max(0, Number(basePrice) || 0);
   if (!planId) {
-    return {
-      standardFee,
-      discountAmount: 0,
-      finalFee: standardFee,
-      hasDiscount: false,
-      label: '',
-    };
+    return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
   }
 
-  const rule = event?.planDiscounts?.[planId];
+  const rule = planDiscounts?.[planId];
   if (rule && typeof rule === 'object') {
     const mode = rule.mode || 'none';
     if (mode === 'none') {
@@ -148,16 +66,149 @@ export function computeFestPlanPricing(event, planId = '') {
     }
   }
 
-  // Legacy fallback when an event only configured `isfFee`
-  const legacyFee = Math.max(0, Number(event?.isfFee) || 0);
-  const discountAmount = Math.max(0, standardFee - legacyFee);
+  if (allowLegacyIsfFee && legacyIsfFee !== undefined && legacyIsfFee !== null && legacyIsfFee !== '') {
+    const legacyFee = Math.max(0, Number(legacyIsfFee) || 0);
+    const discountAmount = Math.max(0, standardFee - legacyFee);
+    return {
+      standardFee,
+      discountAmount,
+      finalFee: legacyFee,
+      hasDiscount: discountAmount > 0,
+      label: legacyFee === 0 && discountAmount > 0 ? 'Free' : discountAmount > 0 ? `₹${discountAmount} off` : '',
+    };
+  }
+
+  return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
+}
+
+/**
+ * Returns the explicit discount rule for `planId` on `item` (event or product),
+ * or derives a clean default (respecting `defaultMode` so merch defaults to `'none'`).
+ */
+export function resolvePlanDiscountRule(item, planId = '', { defaultMode = 'free', allowLegacyIsfFee = true } = {}) {
+  const existing = planId ? item?.planDiscounts?.[planId] : null;
+  if (existing && typeof existing === 'object' && existing.mode) {
+    const mode = existing.mode;
+    const value =
+      mode === 'free'
+        ? 100
+        : mode === 'none'
+        ? 0
+        : Math.max(0, Number(existing.value) || 0);
+    return { mode, value };
+  }
+
+  const base = Math.max(0, Number(item?.standardFee ?? item?.price) || 0);
+  if (allowLegacyIsfFee && item?.isfFee !== undefined && item?.isfFee !== '' && item?.isfFee !== null) {
+    const legacyFee = Math.max(0, Number(item.isfFee) || 0);
+    if (base > 0 && legacyFee === 0) return { mode: 'free', value: 100 };
+    if (base > 0 && legacyFee < base) {
+      return { mode: 'amount', value: Math.round(base - legacyFee) };
+    }
+    return { mode: 'none', value: 0 };
+  }
+
+  if (defaultMode === 'free' && base > 0) return { mode: 'free', value: 100 };
+  return { mode: 'none', value: 0 };
+}
+
+/** Builds a normalized `planDiscounts` map covering every current membership plan. */
+export function buildNormalizedPlanDiscounts(plans = [], item = {}, opts = {}) {
+  const out = {};
+  for (const plan of plans) {
+    if (!plan?.id) continue;
+    out[plan.id] = resolvePlanDiscountRule(item, plan.id, opts);
+  }
+  return out;
+}
+
+export function priceMerch(products, items, opts = {}) {
+  if (!Array.isArray(items) || items.length === 0) throw new PricingError('Your bag is empty.');
+  if (items.length > 30) throw new PricingError('Too many different items in one order.');
+
+  const activePlanId = opts?.isActiveMember ? String(opts.activePlanId || '') : '';
+
+  const lines = items.map((item) => {
+    const product = products.find((p) => p.id === item.id);
+    if (!product) throw new PricingError('An item in your bag is no longer available. Please remove it.');
+    const qty = Math.floor(Number(item.qty));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 20) throw new PricingError('Invalid quantity in bag.');
+    if (product.sizes?.length && !product.sizes.includes(item.size)) {
+      throw new PricingError(`Size ${item.size} is not available for ${product.title}.`);
+    }
+    if (product.colors?.length && !product.colors.includes(item.color)) {
+      throw new PricingError(`Colour ${item.color} is not available for ${product.title}.`);
+    }
+    const unitPrice = Number(product.price) || 0;
+    const mem = activePlanId
+      ? computePlanDiscount(unitPrice, product.planDiscounts, activePlanId, { allowLegacyIsfFee: false })
+      : { standardFee: unitPrice, discountAmount: 0, finalFee: unitPrice, label: '' };
+    const lineSubtotal = unitPrice * qty;
+    const lineMemberDiscount = mem.discountAmount * qty;
+    const lineTotal = mem.finalFee * qty;
+    return {
+      id: product.id,
+      title: product.title,
+      size: item.size || '',
+      color: item.color || '',
+      qty,
+      unitPrice,
+      memberUnitPrice: mem.finalFee,
+      memberDiscount: lineMemberDiscount,
+      lineSubtotal,
+      lineTotal,
+    };
+  });
+
+  const subtotal = lines.reduce((s, l) => s + l.lineSubtotal, 0);
+  const memberDiscount = lines.reduce((s, l) => s + l.memberDiscount, 0);
   return {
-    standardFee,
-    discountAmount,
-    finalFee: legacyFee,
-    hasDiscount: discountAmount > 0,
-    label: legacyFee === 0 && discountAmount > 0 ? 'Free' : discountAmount > 0 ? `₹${discountAmount} off` : '',
+    lines,
+    subtotal,
+    memberDiscount,
+    discount: memberDiscount,
+    total: Math.max(0, subtotal - memberDiscount),
   };
+}
+
+export const STUDY_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+
+export function normalizeStudyYear(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('1')) return '1st Year';
+  if (s.includes('2')) return '2nd Year';
+  if (s.includes('3')) return '3rd Year';
+  if (s.includes('4')) return '4th Year';
+  return '';
+}
+
+export function planMatchesYear(plan, year) {
+  const target = normalizeStudyYear(year);
+  if (!target) return false;
+  const planYear = normalizeStudyYear(plan?.year || plan?.badge || plan?.name || '');
+  return planYear === target;
+}
+
+export function priceMembership(plans, planId) {
+  const plan = plans.find((p) => p.id === planId);
+  if (!plan) throw new PricingError('Selected membership plan is no longer available.');
+  const total = Math.max(0, Number(plan.price) || 0);
+  return { plan, subtotal: total, total };
+}
+
+export const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+
+/** Whether a membership plan comes with a T-shirt, so we only ask for a size when one is needed. */
+export function planIncludesTshirt(plan) {
+  return /\bt-?\s?shirt|\btee\b/i.test([plan?.name, plan?.duration, ...(plan?.perks || [])].join(' '));
+}
+
+export function computeFestPlanPricing(event, planId = '') {
+  return computePlanDiscount(event?.standardFee, event?.planDiscounts, planId, {
+    allowLegacyIsfFee: true,
+    legacyIsfFee: event?.isfFee,
+  });
 }
 
 export function priceFest(events, eventId, opts = false) {
@@ -167,16 +218,17 @@ export function priceFest(events, eventId, opts = false) {
   const isIsfMember = isObj ? Boolean(opts.isIsfMember) : Boolean(opts);
   const planId = isObj ? String(opts.planId || '') : '';
 
-  if (!isIsfMember) {
-    const standardFee = Math.max(0, Number(event.standardFee) || 0);
-    return { event, total: standardFee, standardFee, discountAmount: 0, label: '' };
-  }
-  const priced = computeFestPlanPricing(event, planId || '__legacy__');
+  const standardFee = Math.max(0, Number(event.standardFee) || 0);
+  const mem = isIsfMember
+    ? computeFestPlanPricing(event, planId || '__legacy__')
+    : { standardFee, discountAmount: 0, finalFee: standardFee, label: '' };
+
   return {
     event,
-    total: priced.finalFee,
-    standardFee: priced.standardFee,
-    discountAmount: priced.discountAmount,
-    label: priced.label,
+    standardFee,
+    memberDiscount: mem.discountAmount,
+    discountAmount: mem.discountAmount,
+    total: mem.finalFee,
+    label: mem.label,
   };
 }

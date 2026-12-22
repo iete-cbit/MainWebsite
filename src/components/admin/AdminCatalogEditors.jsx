@@ -1,21 +1,154 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
-import { computeFestPlanPricing } from '../../utils/pricing';
+import {
+  computeFestPlanPricing,
+  resolvePlanDiscountRule,
+  buildNormalizedPlanDiscounts,
+} from '../../utils/pricing';
+import {
+  buildCompactDate,
+  buildCompactFormat,
+  formatEventDate,
+  formatEventDuration,
+  formatEventFeeBadge,
+  normalizeEventForEditor,
+} from '../../utils/eventDetails';
 import MultiImagePickerField from './MultiImagePickerField';
 import { Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
-const EMPTY_EVENT = {
-  id: '',
-  title: '',
+/**
+ * Reusable dynamic discount editor wired live to `siteData.membershipPlans`.
+ * Whenever membership plans are added, renamed, or deleted, this updates automatically.
+ */
+function PlanDiscountsEditor({
+  plans = [],
+  standardFee = 0,
+  isfFee,
+  planDiscounts = {},
+  onChange,
+  defaultMode = 'free',
+  allowLegacyIsfFee = true,
+  label = 'Member discounts by membership plan',
+}) {
+  const std = Math.max(0, Number(standardFee) || 0);
+  const itemLike = {
+    standardFee: std,
+    isfFee: allowLegacyIsfFee && isfFee !== '' ? isfFee : undefined,
+    planDiscounts,
+  };
+  const ruleOpts = { defaultMode, allowLegacyIsfFee };
+
+  const getRule = (planId) => resolvePlanDiscountRule(itemLike, planId, ruleOpts);
+
+  const updateRule = (planId, patch) => {
+    const current = getRule(planId);
+    onChange({
+      ...planDiscounts,
+      [planId]: { ...current, ...patch },
+    });
+  };
+
+  const applyAll = (mode, value) => {
+    const next = { ...planDiscounts };
+    plans.forEach((plan) => {
+      if (plan?.id) next[plan.id] = { mode, value };
+    });
+    onChange(next);
+  };
+
+  const copyFirstToAll = () => {
+    if (!plans.length) return;
+    const first = getRule(plans[0].id);
+    applyAll(first.mode, first.value);
+  };
+
+  return (
+    <div className="adm-wide adm-discounts">
+      <div className="adm-discounts-head">
+        <h4 className="adm-section-title" style={{ margin: 0 }}>
+          {label} ({plans.length})
+        </h4>
+        {plans.length > 1 && (
+          <div className="adm-discounts-actions">
+            <Button size="sm" onClick={() => applyAll('free', 100)}>All Free</Button>
+            <Button size="sm" onClick={() => applyAll('none', 0)}>No Discount</Button>
+            <Button size="sm" onClick={copyFirstToAll}>Copy 1st to All</Button>
+          </div>
+        )}
+      </div>
+
+      {plans.length === 0 ? (
+        <div className="adm-discounts-empty">
+          No membership plans configured yet. Add plans under <strong>Membership plans</strong> to allocate per-plan discounts here.
+        </div>
+      ) : (
+        <div className="adm-discounts-list">
+          {plans.map((plan) => {
+            const rule = getRule(plan.id);
+            const preview = computeFestPlanPricing(
+              {
+                standardFee: std,
+                isfFee: allowLegacyIsfFee && isfFee !== '' ? isfFee : undefined,
+                planDiscounts: { [plan.id]: rule },
+              },
+              plan.id
+            );
+            return (
+              <div key={plan.id} className="adm-discount-row">
+                <div>
+                  <div className="adm-discount-plan">{plan.name}</div>
+                  <div className="adm-discount-meta">
+                    {[plan.year, plan.price != null ? `₹${plan.price}` : ''].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+                <select
+                  className="adm-input"
+                  aria-label={`Discount type for ${plan.name}`}
+                  value={rule.mode || 'none'}
+                  onChange={(e) => {
+                    const nextMode = e.target.value;
+                    updateRule(plan.id, {
+                      mode: nextMode,
+                      value: nextMode === 'percent' ? 50 : nextMode === 'amount' ? 50 : nextMode === 'free' ? 100 : 0,
+                    });
+                  }}
+                >
+                  <option value="free">Free (100% off)</option>
+                  <option value="percent">% discount</option>
+                  <option value="amount">₹ discount</option>
+                  <option value="none">No discount</option>
+                </select>
+                {rule.mode === 'percent' || rule.mode === 'amount' ? (
+                  <input
+                    className="adm-input"
+                    type="number"
+                    min={0}
+                    max={rule.mode === 'percent' ? 100 : undefined}
+                    aria-label={`Discount value for ${plan.name}`}
+                    value={rule.value ?? 0}
+                    onChange={(e) => updateRule(plan.id, { value: Number(e.target.value) || 0 })}
+                    placeholder={rule.mode === 'percent' ? '%' : '₹'}
+                  />
+                ) : (
+                  <span className="adm-discount-dash">—</span>
+                )}
+                <div className={`adm-discount-pay${preview.finalFee === 0 ? ' is-free' : ''}`}>
+                  {std === 0 ? 'Free' : preview.finalFee === 0 ? 'Pays Free' : `Pays ₹${preview.finalFee}`}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EMPTY_EVENT = normalizeEventForEditor({
   status: 'Upcoming',
-  date: '',
-  venue: '',
-  format: '',
-  summary: '',
-  festLinkedId: '',
-  images: [],
-};
+  mode: 'Offline (On Campus)',
+});
 
 export function EventsAdmin() {
   const { siteData, updateSection } = useSiteData();
@@ -33,24 +166,71 @@ export function EventsAdmin() {
 
   const startEdit = (evt) => {
     setEditing(evt.id);
-    setForm({ ...EMPTY_EVENT, ...evt });
+    setForm(normalizeEventForEditor(evt));
   };
 
   const handleSave = (e) => {
     e.preventDefault();
+    const dateLine = buildCompactDate(form);
+    const formatLine = buildCompactFormat(form);
+    const agenda = String(form.agendaText || '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const hasStdFee = form.standardFee !== '' && form.standardFee !== null && form.standardFee !== undefined;
+    const stdFeeNum = hasStdFee ? Math.max(0, Number(form.standardFee) || 0) : '';
+    const mergedDiscounts = {
+      ...(form.planDiscounts || {}),
+      ...buildNormalizedPlanDiscounts(siteData.membershipPlans || [], {
+        standardFee: stdFeeNum === '' ? 0 : stdFeeNum,
+        isfFee: form.isfFee,
+        planDiscounts: form.planDiscounts,
+      }),
+    };
+
+    const record = {
+      id: form.id,
+      title: form.title.trim(),
+      status: form.status,
+      date: dateLine,
+      startDate: form.startDate || '',
+      endDate: form.endDate || '',
+      eventDateText: form.startDate ? '' : (form.eventDateText || '').trim(),
+      duration: (form.duration || '').trim(),
+      startTime: form.startTime || '',
+      endTime: form.endTime || '',
+      mode: form.mode || 'Offline (On Campus)',
+      venue: (form.venue || '').trim(),
+      fee: (form.fee || '').trim(),
+      standardFee: stdFeeNum,
+      planDiscounts: form.festLinkedId?.trim() ? form.planDiscounts || {} : mergedDiscounts,
+      capacity: (form.capacity || '').trim(),
+      teamSize: (form.teamSize || '').trim(),
+      registrationDeadline: form.registrationDeadline || '',
+      eligibility: (form.eligibility || '').trim(),
+      speaker: (form.speaker || '').trim(),
+      certificate: (form.certificate || '').trim(),
+      prerequisites: (form.prerequisites || '').trim(),
+      thingsToBring: (form.thingsToBring || '').trim(),
+      agenda,
+      contactInfo: (form.contactInfo || '').trim(),
+      format: formatLine,
+      summary: (form.summary || '').trim(),
+      fullDescription: (form.fullDescription || '').trim(),
+      festLinkedId: form.festLinkedId?.trim() || undefined,
+      images: form.images || [],
+    };
+
     updateSection('eventDivisions', (prev) =>
       prev.map((div) => {
         if (div.slug !== division.slug) return div;
-        const clean = {
-          ...form,
-          festLinkedId: form.festLinkedId?.trim() || undefined,
-        };
         if (editing === 'new') {
-          return { ...div, events: [clean, ...div.events] };
+          return { ...div, events: [record, ...div.events] };
         }
         return {
           ...div,
-          events: div.events.map((item) => (item.id === editing ? clean : item)),
+          events: div.events.map((item) => (item.id === editing ? record : item)),
         };
       })
     );
@@ -92,13 +272,71 @@ export function EventsAdmin() {
           onSubmit={handleSave}
           onCancel={() => setEditing(null)}
         >
-          <Field label="Event title" wide required {...set('title')} />
+          {/* 1. Basic Info */}
+          <h4 className="adm-section-title adm-wide">Basic Info</h4>
+          <Field label="Event title" wide required placeholder="e.g. Hands-On PCB Design Bootcamp" {...set('title')} />
           <Field label="Status" options={['Upcoming', 'Completed']} {...set('status')} />
-          <Field label="Date and duration" required placeholder="e.g. 22 Mar 2027 · 2 Days" {...set('date')} />
-          <Field label="Venue" required placeholder="e.g. CBIT ECE Seminar Hall" {...set('venue')} />
-          <Field label="Format" required placeholder="e.g. 80 Seats · KiCad + Soldering" {...set('format')} />
           <Field
-            label="Registration"
+            label="Event mode"
+            options={['Offline (On Campus)', 'Online', 'Hybrid']}
+            {...set('mode')}
+          />
+          <Field
+            label="Short summary"
+            wide
+            required
+            rows={2}
+            placeholder="A brief 1–2 line overview shown on the event card."
+            {...set('summary')}
+          />
+          <Field
+            label="Full description (optional)"
+            wide
+            rows={3}
+            placeholder="Detailed overview, learning outcomes, or highlights."
+            {...set('fullDescription')}
+          />
+
+          {/* 2. Date, Time & Venue */}
+          <h4 className="adm-section-title adm-wide">Schedule &amp; Venue</h4>
+          <Field label="Start date" type="date" required={!form.eventDateText} {...set('startDate')} />
+          <Field label="End date (optional)" type="date" {...set('endDate')} />
+          {!form.startDate && form.eventDateText && (
+            <Field
+              label="Current date text (pick Start date above to update)"
+              wide
+              {...set('eventDateText')}
+            />
+          )}
+          <Field label="Duration" required placeholder="e.g. 2 Days, 3 Hours, Full Day" {...set('duration')} />
+          <Field label="Venue / Platform" required placeholder="e.g. CBIT ECE Seminar Hall" {...set('venue')} />
+          <Field label="Start time (optional)" type="time" {...set('startTime')} />
+          <Field label="End time (optional)" type="time" {...set('endTime')} />
+
+          {/* 3. Participation & Registration */}
+          <h4 className="adm-section-title adm-wide">Participation &amp; Registration</h4>
+          <Field
+            label="Non-member fee (₹)"
+            type="number"
+            min={0}
+            placeholder="0 for Free"
+            {...set('standardFee')}
+          />
+          <Field
+            label="Fee label (optional)"
+            placeholder="e.g. Free for ISF Members"
+            {...set('fee')}
+          />
+          <Field label="Seats / Capacity" placeholder="e.g. 80 Seats, Open to All" {...set('capacity')} />
+          <Field label="Team size" placeholder="e.g. Individual, Teams of 2–4" {...set('teamSize')} />
+          <Field label="Registration deadline" type="date" {...set('registrationDeadline')} />
+          <Field
+            label="Who can attend"
+            placeholder="e.g. All B.E. students (Any branch or year)"
+            {...set('eligibility')}
+          />
+          <Field
+            label="Registration flow"
             wide
             options={[
               ['', 'Reserve Seat form (no fest registration)'],
@@ -106,7 +344,57 @@ export function EventsAdmin() {
             ]}
             {...set('festLinkedId')}
           />
-          <Field label="Summary" wide required rows={3} {...set('summary')} />
+          {!form.festLinkedId ? (
+            <PlanDiscountsEditor
+              plans={siteData.membershipPlans || []}
+              standardFee={form.standardFee}
+              isfFee={form.isfFee}
+              planDiscounts={form.planDiscounts || {}}
+              onChange={(next) => setForm({ ...form, planDiscounts: next })}
+            />
+          ) : (
+            <div className="adm-wide adm-discounts-empty">
+              This event uses checkout &amp; member discounts from its linked <strong>Fest arena</strong> event. Edit discounts there to change what members pay.
+            </div>
+          )}
+
+          {/* 4. Additional Details for Attendees */}
+          <h4 className="adm-section-title adm-wide">What Attendees Need to Know</h4>
+          <Field
+            label="Speaker / Host / Mentor"
+            placeholder="e.g. Dr. K. Ramesh · Qualcomm"
+            {...set('speaker')}
+          />
+          <Field
+            label="Certificates & perks"
+            placeholder="e.g. Participation certificate & kits provided"
+            {...set('certificate')}
+          />
+          <Field
+            label="Prerequisites / Skill level"
+            placeholder="e.g. Beginner friendly — no prior experience"
+            {...set('prerequisites')}
+          />
+          <Field
+            label="Things to bring"
+            placeholder="e.g. Laptop with KiCad, college ID card"
+            {...set('thingsToBring')}
+          />
+          <Field
+            label="Agenda / Topics covered (one per line)"
+            wide
+            rows={3}
+            placeholder={"10:00 AM — Introduction & schematic basics\n12:00 PM — Live PCB layout session"}
+            {...set('agendaText')}
+          />
+          <Field
+            label="Coordinator contact (optional)"
+            wide
+            placeholder="e.g. Ananya · 98765 43210"
+            {...set('contactInfo')}
+          />
+
+          {/* 5. Media */}
           <div className="adm-wide">
             <MultiImagePickerField
               label="Posters and photos"
@@ -119,19 +407,29 @@ export function EventsAdmin() {
 
       <div className="adm-list">
         {division?.events.length === 0 && <p className="adm-empty">No events here yet.</p>}
-        {division?.events.map((evt) => (
-          <div key={evt.id} className="adm-item">
-            <div className="adm-item-body">
-              <div>
-                <h3>{evt.title}</h3>
-                <div>{evt.date} · {evt.venue}</div>
-                <div>{evt.format}</div>
+        {division?.events.map((evt) => {
+          const dLabel = formatEventDate(evt);
+          const durLabel = formatEventDuration(evt);
+          return (
+            <div key={evt.id} className="adm-item">
+              <div className="adm-item-body">
+                <div>
+                  <h3>{evt.title}</h3>
+                  <div className="adm-event-sub">
+                    {dLabel && <span>{dLabel}</span>}
+                    {durLabel && <span>· {durLabel}</span>}
+                    {evt.venue && <span>· {evt.venue}</span>}
+                  </div>
+                  <div className="adm-event-sub">
+                    {[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}
+                  </div>
+                </div>
+                <Badge tone={evt.status === 'Upcoming' ? 'ok' : undefined}>{evt.status}</Badge>
               </div>
-              <Badge tone={evt.status === 'Upcoming' ? 'ok' : undefined}>{evt.status}</Badge>
+              <EditDelete name={evt.title} onEdit={() => startEdit(evt)} onDelete={() => handleDelete(evt.id)} />
             </div>
-            <EditDelete name={evt.title} onEdit={() => startEdit(evt)} onDelete={() => handleDelete(evt.id)} />
-          </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );
@@ -204,6 +502,16 @@ export function FestAdmin() {
 
   const handleSave = (e) => {
     e.preventDefault();
+    const stdFee = Number(form.standardFee) || 0;
+    const isfFeeNum = Number(form.isfFee) || 0;
+    const mergedDiscounts = {
+      ...(form.planDiscounts || {}),
+      ...buildNormalizedPlanDiscounts(siteData.membershipPlans || [], {
+        standardFee: stdFee,
+        isfFee: isfFeeNum,
+        planDiscounts: form.planDiscounts,
+      }),
+    };
     const record = {
       id: form.id,
       badge: form.badge,
@@ -215,9 +523,9 @@ export function FestAdmin() {
       teamSize: form.teamSize,
       minTeam: Number(form.minTeam) || 1,
       maxTeam: Number(form.maxTeam) || 4,
-      isfFee: Number(form.isfFee) || 0,
-      standardFee: Number(form.standardFee) || 0,
-      planDiscounts: form.planDiscounts || {},
+      isfFee: isfFeeNum,
+      standardFee: stdFee,
+      planDiscounts: mergedDiscounts,
       prizePool: form.prizePool,
       defaultSlot: (form.defaultSlot || '').trim(),
       whatsappLink: (form.whatsappLink || '').trim(),
@@ -274,82 +582,13 @@ export function FestAdmin() {
           </div>
           <Field label="Default member fee (₹)" type="number" min={0} {...set('isfFee')} />
           <Field label="Non-member fee (₹)" type="number" min={0} {...set('standardFee')} />
-          <div className="adm-wide">
-            <h4 className="adm-section-title" style={{ marginBottom: '0.6rem' }}>
-              Member discounts by membership plan
-            </h4>
-            <div className="adm-list" style={{ gap: '0.6rem' }}>
-              {(siteData.membershipPlans || []).map((plan) => {
-                const rule = form.planDiscounts?.[plan.id] || { mode: 'free', value: 100 };
-                const preview = computeFestPlanPricing(
-                  { standardFee: Number(form.standardFee) || 0, isfFee: Number(form.isfFee) || 0, planDiscounts: { [plan.id]: rule } },
-                  plan.id
-                );
-                const updateRule = (patch) =>
-                  setForm({
-                    ...form,
-                    planDiscounts: {
-                      ...(form.planDiscounts || {}),
-                      [plan.id]: { ...rule, ...patch },
-                    },
-                  });
-                return (
-                  <div
-                    key={plan.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(160px, 1.3fr) minmax(130px, 1fr) minmax(90px, 0.7fr) auto',
-                      gap: '0.6rem',
-                      alignItems: 'center',
-                      padding: '0.65rem 0.85rem',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '0.6rem',
-                      backgroundColor: '#f8fafc',
-                    }}
-                  >
-                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>
-                      {plan.name}
-                      <div style={{ fontSize: '0.7rem', fontWeight: 500, color: '#64748b' }}>
-                        {[plan.year, `₹${plan.price}`].filter(Boolean).join(' · ')}
-                      </div>
-                    </div>
-                    <select
-                      value={rule.mode || 'none'}
-                      onChange={(e) => {
-                        const nextMode = e.target.value;
-                        updateRule({
-                          mode: nextMode,
-                          value: nextMode === 'percent' ? 50 : nextMode === 'amount' ? 50 : nextMode === 'free' ? 100 : 0,
-                        });
-                      }}
-                      style={{ padding: '0.45rem 0.6rem', borderRadius: '0.45rem', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.8rem' }}
-                    >
-                      <option value="free">Free (100% off)</option>
-                      <option value="percent">% discount</option>
-                      <option value="amount">₹ discount</option>
-                      <option value="none">No discount</option>
-                    </select>
-                    {rule.mode === 'percent' || rule.mode === 'amount' ? (
-                      <input
-                        type="number"
-                        min={0}
-                        max={rule.mode === 'percent' ? 100 : undefined}
-                        value={rule.value ?? 0}
-                        onChange={(e) => updateRule({ value: Number(e.target.value) || 0 })}
-                        placeholder={rule.mode === 'percent' ? '%' : '₹'}
-                        style={{ padding: '0.45rem 0.6rem', borderRadius: '0.45rem', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.8rem' }}
-                      />
-                    ) : (
-                      <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>—</span>
-                    )}
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: preview.finalFee === 0 ? '#047857' : '#0f172a', whiteSpace: 'nowrap' }}>
-                      {preview.finalFee === 0 ? 'Pays Free' : `Pays ₹${preview.finalFee}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <PlanDiscountsEditor
+            plans={siteData.membershipPlans || []}
+            standardFee={form.standardFee}
+            isfFee={form.isfFee}
+            planDiscounts={form.planDiscounts || {}}
+            onChange={(next) => setForm({ ...form, planDiscounts: next })}
+          />
           <Field label="Problem tracks (separate with commas)" wide required {...set('tracksText')} />
           <Field label="Rules (one per line)" wide required rows={3} {...set('rulesText')} />
           <h4 className="adm-section-title adm-wide">Only registered students see these, after signing in</h4>
@@ -420,6 +659,7 @@ export function MerchAdmin() {
     image: '/images/merch-hoodie-black.jpg',
     images: ['/images/merch-hoodie-black.jpg'],
     highlightsText: '',
+    planDiscounts: {},
   });
 
   const startNew = () => {
@@ -439,6 +679,7 @@ export function MerchAdmin() {
       image: '/images/merch-hoodie-black.jpg',
       images: ['/images/merch-hoodie-black.jpg'],
       highlightsText: 'Heavyweight combed cotton fleece\nOfficial CBIT IETE emblem',
+      planDiscounts: {},
     });
   };
 
@@ -450,6 +691,7 @@ export function MerchAdmin() {
       sizesText: prod.sizes.join(', '),
       images: prod.images?.length ? prod.images : prod.image ? [prod.image] : [],
       highlightsText: prod.highlights.join('\n'),
+      planDiscounts: prod.planDiscounts || {},
     });
   };
 
@@ -457,12 +699,22 @@ export function MerchAdmin() {
     e.preventDefault();
     const gallery =
       form.images?.length > 0 ? form.images : [form.image || '/images/merch-hoodie-black.jpg'];
+    const sellPrice = Number(form.price) || 499;
+    const mergedDiscounts = {
+      ...(form.planDiscounts || {}),
+      ...buildNormalizedPlanDiscounts(
+        siteData.membershipPlans || [],
+        { price: sellPrice, planDiscounts: form.planDiscounts },
+        { defaultMode: 'none', allowLegacyIsfFee: false }
+      ),
+    };
     const record = {
       id: form.id,
       title: form.title,
       category: form.category,
-      price: Number(form.price) || 499,
+      price: sellPrice,
       mrp: Number(form.mrp) || 699,
+      planDiscounts: mergedDiscounts,
       rating: Number(form.rating) || 4.8,
       reviews: Number(form.reviews) || 10,
       badge: form.badge,
@@ -519,6 +771,14 @@ export function MerchAdmin() {
           <Field label="Badge" placeholder="e.g. Limited Drop" {...set('badge')} />
           <Field label="Selling price (₹)" type="number" required {...set('price')} />
           <Field label="Original MRP (₹)" type="number" required {...set('mrp')} />
+          <PlanDiscountsEditor
+            plans={siteData.membershipPlans || []}
+            standardFee={form.price}
+            planDiscounts={form.planDiscounts || {}}
+            defaultMode="none"
+            allowLegacyIsfFee={false}
+            onChange={(next) => setForm({ ...form, planDiscounts: next })}
+          />
           <Field label="Colors (separate with commas)" {...set('colorsText')} />
           <Field label="Sizes (separate with commas)" placeholder="S, M, L, XL" {...set('sizesText')} />
           <Field label="Highlights (one per line)" wide rows={3} {...set('highlightsText')} />
@@ -540,7 +800,24 @@ export function MerchAdmin() {
               <img src={prod.image} alt="" />
               <div>
                 <h3>{prod.title}</h3>
-                <div>{prod.category}</div>
+                <div>
+                  {prod.category}
+                  {(siteData.membershipPlans || [])
+                    .map((p) => {
+                      const r = prod.planDiscounts?.[p.id];
+                      if (!r || r.mode === 'none') return null;
+                      const lbl =
+                        r.mode === 'free'
+                          ? 'Free'
+                          : r.mode === 'percent'
+                          ? `${r.value}% off`
+                          : `₹${r.value} off`;
+                      return `${p.year || p.badge || p.name}: ${lbl}`;
+                    })
+                    .filter(Boolean)
+                    .map((s) => ` · ${s}`)
+                    .join('')}
+                </div>
               </div>
               <div className="adm-item-price">₹{prod.price}<s>₹{prod.mrp}</s></div>
             </div>

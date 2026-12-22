@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, MapPin } from 'lucide-react';
+import { ArrowRight, Calendar, Clock, MapPin } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
+import { formatEventDate, formatEventDuration, formatEventFeeBadge } from '../utils/eventDetails';
 
 export default function EventsPage() {
   const { siteData } = useSiteData();
@@ -93,58 +94,87 @@ export default function EventsPage() {
           </div>
 
           <div className="divide-y divide-slate-200 border-y border-slate-200">
-            {allEvents.map((evt) => (
-              <div
-                key={evt.id}
-                className="py-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
-              >
-                <div className="space-y-1.5 max-w-2xl">
-                  <div className="flex items-center gap-3 text-xs font-mono-tech">
-                    <Link
-                      to={`/events/${evt.divisionSlug}`}
-                      className="text-iete-600 font-semibold hover:underline"
-                    >
-                      {evt.divisionName}
-                    </Link>
-                    <span className="text-slate-300">·</span>
-                    <span
-                      className={
-                        evt.status === 'Upcoming' ? 'text-emerald-700 font-semibold' : 'text-slate-500'
-                      }
-                    >
-                      {evt.status}
-                    </span>
+            {allEvents.map((evt) => {
+              const dateLabel = String(formatEventDate(evt) || evt.date || '').trim();
+              const durationLabel = String(formatEventDuration(evt) || '').trim();
+              const venueLabel = String(evt.venue ?? '').trim();
+              const feeBadge = String(formatEventFeeBadge(evt) || '').trim();
+              const divName = String(evt.divisionName ?? '').trim();
+              const evtStatus = String(evt.status ?? '').trim();
+              const hasMeta = Boolean(dateLabel || durationLabel || venueLabel || feeBadge);
+              return (
+                <div
+                  key={evt.id}
+                  className="py-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 max-w-2xl">
+                    {(divName || evtStatus) && (
+                      <div className="flex items-center gap-3 text-xs font-mono-tech">
+                        {divName && (
+                          <Link
+                            to={`/events/${evt.divisionSlug}`}
+                            className="text-iete-600 font-semibold hover:underline"
+                          >
+                            {divName}
+                          </Link>
+                        )}
+                        {divName && evtStatus && <span className="text-slate-300">·</span>}
+                        {evtStatus && (
+                          <span
+                            className={
+                              evtStatus === 'Upcoming' ? 'text-emerald-700 font-semibold' : 'text-slate-500'
+                            }
+                          >
+                            {evtStatus}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <h3 className="font-display font-bold text-lg text-iete-950">{evt.title}</h3>
+                    {hasMeta && (
+                      <div className="flex flex-wrap gap-4 text-xs text-slate-500">
+                        {dateLabel && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-iete-600" /> {dateLabel}
+                          </span>
+                        )}
+                        {durationLabel && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-iete-600" /> {durationLabel}
+                          </span>
+                        )}
+                        {venueLabel && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-iete-600" /> {venueLabel}
+                          </span>
+                        )}
+                        {feeBadge && (
+                          <span className="font-semibold text-emerald-700">{feeBadge}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <h3 className="font-display font-bold text-lg text-iete-950">{evt.title}</h3>
-                  <div className="flex flex-wrap gap-4 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-iete-600" /> {evt.date}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-iete-600" /> {evt.venue}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="shrink-0">
-                  {evt.festLinkedId ? (
-                    <Link
-                      to={`/fest-registrations?event=${evt.festLinkedId}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white text-xs font-semibold"
-                    >
-                      Register <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  ) : (
-                    <Link
-                      to={`/events/${evt.divisionSlug}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:underline"
-                    >
-                      Details <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
+                  <div className="shrink-0">
+                    {evt.festLinkedId ? (
+                      <Link
+                        to={`/fest-registrations?event=${evt.festLinkedId}`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white text-xs font-semibold"
+                      >
+                        Register <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    ) : (
+                      <Link
+                        to={`/events/${evt.divisionSlug}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:underline"
+                      >
+                        Details <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

@@ -733,27 +733,38 @@ export default function ProjectPitchPage() {
                   <div className="pp-wing-body">
                     <span className="pp-wing-tag">{wing.shortName}</span>
                     <h2 className="pp-wing-name">{wing.name}</h2>
-                    <div className="pp-wing-meta">
-                      {wing.lab && (
-                        <span className="pp-wing-meta-row">
-                          <MapPin size={14} color="#0304d2" /> {wing.lab}
-                        </span>
-                      )}
-                      {wing.meetingTime && (
-                        <span className="pp-wing-meta-row">
-                          <Clock size={14} color="#0304d2" /> {wing.meetingTime}
-                        </span>
-                      )}
-                    </div>
-                    {wing.tools?.length > 0 && (
-                      <div className="pp-tools">
-                        {wing.tools.slice(0, 6).map((t) => (
-                          <span key={t} className="pp-tool-chip">
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    {(() => {
+                      const wLab = String(wing.lab ?? '').trim();
+                      const wTime = String(wing.meetingTime ?? '').trim();
+                      const wTools = (wing.tools || []).map((t) => String(t ?? '').trim()).filter(Boolean).slice(0, 6);
+                      return (
+                        <>
+                          {(wLab || wTime) && (
+                            <div className="pp-wing-meta">
+                              {wLab && (
+                                <span className="pp-wing-meta-row">
+                                  <MapPin size={14} color="#0304d2" /> {wLab}
+                                </span>
+                              )}
+                              {wTime && (
+                                <span className="pp-wing-meta-row">
+                                  <Clock size={14} color="#0304d2" /> {wTime}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {wTools.length > 0 && (
+                            <div className="pp-tools">
+                              {wTools.map((t) => (
+                                <span key={t} className="pp-tool-chip">
+                                  {t}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                     <Link
                       to={`/projects/${wing.slug}`}
                       className="pp-btn pp-btn-outline"

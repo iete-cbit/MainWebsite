@@ -425,6 +425,9 @@ export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, 
   const { rollNo, rollNoNorm } = validateRollNoOrThrow(rawRoll);
   const { college, collegeNorm } = validateCollegeOrThrow(rawCollege, Boolean(isCbitStudent));
   const name = String(rawName || '').trim().slice(0, 100);
+  if (!name || name.length < 2) {
+    throw httpError(400, 'Please enter your full name.');
+  }
   const yearClean = String(rawYear || '').trim();
   const allowedYears = new Set(['1st Year', '2nd Year', '3rd Year', '4th Year']);
   const year = allowedYears.has(yearClean) ? yearClean : '';

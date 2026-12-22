@@ -33,29 +33,53 @@ function requireFields(obj, fields) {
   }
 }
 
-async function buildMerch(body, content) {
+async function buildMerch(body, content, { session, student } = {}) {
   const customer = {
     name: clean(body.customer?.name, 80),
     rollNo: clean(body.customer?.rollNo, 30),
     email: clean(body.customer?.email, 120),
     phone: clean(body.customer?.phone, 20),
   };
-  requireFields(customer, [['rollNo', 'your CBIT Roll No'], ['email', 'your email']]);
+  requireFields(customer, [['rollNo', 'your Roll No'], ['email', 'your email']]);
   const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({
     id: clean(i.id, 80),
     size: clean(i.size, 20),
     color: clean(i.color, 60),
     qty: i.qty,
   }));
-  const priced = priceMerch(content.merchProducts, items, body.promoCode);
+
+  let isActiveMember = false;
+  let activePlanId = '';
+  let activePlanName = '';
+  if (session?.email) {
+    const planMap = new Map((content.membershipPlans || []).map((p) => [p.id, p]));
+    const status = await getActiveMembershipStatus(session.email, planMap);
+    if (status.active && status.membership) {
+      const matchesAccount =
+        normalizeEmail(customer.email) === normalizeEmail(session.email) ||
+        (student?.rollNo && normalizeRollNo(customer.rollNo) === normalizeRollNo(student.rollNo));
+      if (matchesAccount) {
+        isActiveMember = true;
+        activePlanId = String(status.membership.planId || '');
+        activePlanName = String(status.membership.planName || 'IETE-ISF Membership');
+      }
+    }
+  }
+
+  const priced = priceMerch(content.merchProducts, items, {
+    isActiveMember,
+    activePlanId,
+  });
   return {
     id: makeId('MERCH'),
     kind: 'merch',
     customer,
     lines: priced.lines,
     subtotal: priced.subtotal,
+    memberDiscount: priced.memberDiscount,
+    appliedPlanId: activePlanId,
+    appliedPlanName: activePlanName,
     discount: priced.discount,
-    promoCode: priced.promoCode,
     amount: priced.total,
     description: `CBIT IETE Merch Order (${priced.lines.reduce((s, l) => s + l.qty, 0)} items)`,
   };
@@ -131,7 +155,7 @@ async function buildMembership(body, content, { student } = {}) {
     );
   }
 
-  const { plan, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
+  const { plan, subtotal, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
   const accountYear = normalizeStudyYear(student?.year || '');
   const formYear = normalizeStudyYear(year);
   const effectiveYear = accountYear || formYear;
@@ -158,6 +182,7 @@ async function buildMembership(body, content, { student } = {}) {
     },
     planId: plan.id,
     planName: plan.name,
+    subtotal,
     amount: total,
     description: `${plan.name} (${customer.rollNo})`,
   };
@@ -206,7 +231,7 @@ async function buildFest(body, content, { session, student } = {}) {
     isIsfMember,
     planId: appliedPlanId,
   });
-  const { event, total, standardFee, discountAmount } = priced;
+  const { event, total, standardFee, memberDiscount, discountAmount } = priced;
   const teammates = (Array.isArray(body.teammates) ? body.teammates : [])
     .map((t) => clean(t, 100))
     .filter(Boolean);
@@ -235,6 +260,9 @@ async function buildFest(body, content, { session, student } = {}) {
     appliedPlanId,
     appliedPlanName,
     standardFee,
+    subtotal: standardFee,
+    memberDiscount,
+    discount: discountAmount,
     discountAmount,
     waiverVerified,
     customer: { name: leader.name, email: leader.email, phone: leader.phone, rollNo: leader.rollNo },

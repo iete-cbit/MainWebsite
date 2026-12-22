@@ -29,14 +29,19 @@ export default function AboutPage() {
               and direct alumni mentorship.
             </p>
 
-            <ul className="space-y-3 pt-2">
-              {aboutConfig.highlights.map((pt) => (
-                <li key={pt} className="flex items-start gap-3 text-sm text-slate-700">
-                  <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
-                  <span>{pt}</span>
-                </li>
-              ))}
-            </ul>
+            {(aboutConfig.highlights || []).filter((pt) => String(pt ?? '').trim()).length > 0 && (
+              <ul className="space-y-3 pt-2">
+                {aboutConfig.highlights
+                  .map((pt) => String(pt ?? '').trim())
+                  .filter(Boolean)
+                  .map((pt) => (
+                    <li key={pt} className="flex items-start gap-3 text-sm text-slate-700">
+                      <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
+                      <span>{pt}</span>
+                    </li>
+                  ))}
+              </ul>
+            )}
           </div>
 
           <div className="lg:col-span-5 rounded-2xl bg-iete-50 border border-slate-200/80 p-8 space-y-6">
@@ -46,17 +51,23 @@ export default function AboutPage() {
                 alt="IETE Official Logo"
                 className="w-16 h-16 object-contain shrink-0"
               />
-              <div>
-                <div className="text-xs font-mono-tech text-iete-600 font-bold uppercase">
-                  Official Motto
+              {(String(aboutConfig.mottoSanskrit ?? '').trim() || String(aboutConfig.mottoEnglish ?? '').trim()) && (
+                <div>
+                  <div className="text-xs font-mono-tech text-iete-600 font-bold uppercase">
+                    Official Motto
+                  </div>
+                  {String(aboutConfig.mottoSanskrit ?? '').trim() && (
+                    <div className="font-display font-bold text-xl text-iete-950">
+                      {aboutConfig.mottoSanskrit}
+                    </div>
+                  )}
+                  {String(aboutConfig.mottoEnglish ?? '').trim() && (
+                    <div className="text-xs text-slate-500 italic">
+                      &ldquo;{aboutConfig.mottoEnglish}&rdquo;
+                    </div>
+                  )}
                 </div>
-                <div className="font-display font-bold text-xl text-iete-950">
-                  {aboutConfig.mottoSanskrit}
-                </div>
-                <div className="text-xs text-slate-500 italic">
-                  &ldquo;{aboutConfig.mottoEnglish}&rdquo;
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="space-y-3 text-sm border-t border-slate-200 pt-5 text-slate-600">
@@ -112,17 +123,30 @@ export default function AboutPage() {
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {facultyBoard.map((advisor) => (
-              <div
-                key={advisor.role}
-                className="bg-white rounded-xl border border-slate-200/80 p-7 space-y-2"
-              >
-                <GraduationCap className="w-6 h-6 text-iete-600 mb-3" />
-                <h3 className="font-display font-bold text-lg text-iete-950">{advisor.role}</h3>
-                <p className="text-xs font-semibold text-iete-600">{advisor.title}</p>
-                <p className="text-sm text-slate-600 leading-relaxed pt-1">{advisor.focus}</p>
-              </div>
-            ))}
+            {facultyBoard
+              .filter(
+                (advisor) =>
+                  String(advisor.role ?? '').trim() ||
+                  String(advisor.title ?? '').trim() ||
+                  String(advisor.focus ?? '').trim()
+              )
+              .map((advisor, idx) => (
+                <div
+                  key={advisor.role || idx}
+                  className="bg-white rounded-xl border border-slate-200/80 p-7 space-y-2"
+                >
+                  <GraduationCap className="w-6 h-6 text-iete-600 mb-3" />
+                  {String(advisor.role ?? '').trim() && (
+                    <h3 className="font-display font-bold text-lg text-iete-950">{advisor.role}</h3>
+                  )}
+                  {String(advisor.title ?? '').trim() && (
+                    <p className="text-xs font-semibold text-iete-600">{advisor.title}</p>
+                  )}
+                  {String(advisor.focus ?? '').trim() && (
+                    <p className="text-sm text-slate-600 leading-relaxed pt-1">{advisor.focus}</p>
+                  )}
+                </div>
+              ))}
           </div>
         </div>
       </section>

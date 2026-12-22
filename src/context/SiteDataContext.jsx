@@ -1,13 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { INITIAL_CMS_STATE } from '../utils/cmsExport';
 import { api, ApiError } from '../utils/api';
 
 /**
  * Website content comes from the server (/api/content), so every visitor sees the same thing.
  *
- * Admin edits go into a *draft* kept in the admin's own browser. The draft is shown only in
- * that browser (as a preview) until the admin presses "Publish", which uploads any new photos
- * and saves the content on the server for everyone.
+ * Admin changes auto-publish straight to the live website the moment Save / Delete is clicked
+ * (uploading any new embedded photos automatically). No draft preview banner is ever shown.
  */
 
 const PUBLISHED_CACHE_KEY = 'cbit_iete_published_cache';
@@ -43,7 +42,7 @@ function writeJson(key, value) {
     else localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
-    return false; // quota exceeded (large photos) – the draft still lives in memory
+    return false;
   }
 }
 
@@ -81,19 +80,25 @@ export function SiteDataProvider({ children }) {
     const cached = readJson(PUBLISHED_CACHE_KEY);
     return { content: withDefaults(cached?.content), updatedAt: cached?.updatedAt || null };
   });
-  const [draft, setDraft] = useState(() => {
-    const saved = readJson(DRAFT_KEY);
-    return saved?.content ? { content: withDefaults(saved.content), base: saved.base ?? null } : null;
-  });
-  const [draftSavedLocally, setDraftSavedLocally] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [contentLoaded, setContentLoaded] = useState(false); // true once the server has answered
+  const [contentLoaded, setContentLoaded] = useState(false);
   const [payments, setPayments] = useState(null); // 'live' | 'simulator' | 'disabled', null until loaded
+  const [saveState, setSaveState] = useState({ status: 'idle', message: '' }); // idle | saving | saved | error
+  const [pendingContent, setPendingContent] = useState(null); // kept only in memory if a live save fails
+
+  const latestRef = useRef(published);
+  const saveChainRef = useRef(Promise.resolve());
+  const savedTimerRef = useRef(null);
+
+  useEffect(() => {
+    latestRef.current = published;
+  }, [published]);
 
   const reloadPublished = useCallback(async () => {
     try {
       const data = await api('/api/content');
       const next = { content: withDefaults(data.content), updatedAt: data.updatedAt || null };
+      latestRef.current = next;
       setPublished(next);
       writeJson(PUBLISHED_CACHE_KEY, next);
       setPayments(data.payments || null);
@@ -108,76 +113,132 @@ export function SiteDataProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    // Always clear any old local draft keys so the preview popout can never reappear.
     localStorage.removeItem(LEGACY_KEY);
+    localStorage.removeItem(DRAFT_KEY);
+    reloadPublished();
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, [reloadPublished]);
+
+  const persistLive = useCallback((contentToSave, { force = false } = {}) => {
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    setSaveState({ status: 'saving', message: 'Saving changes live...' });
+
+    saveChainRef.current = saveChainRef.current.then(async () => {
+      try {
+        const uploaded = await uploadEmbeddedImages(contentToSave, (msg) => {
+          setSaveState({ status: 'saving', message: msg });
+        });
+        setSaveState({ status: 'saving', message: 'Publishing live...' });
+
+        let saved;
+        try {
+          saved = await api('/api/content', {
+            method: 'PUT',
+            body: { content: uploaded, baseUpdatedAt: latestRef.current.updatedAt, force },
+          });
+        } catch (err) {
+          if (err.status !== 409) throw err;
+          // Auto-retry with force so an admin saving from two tabs never gets stuck on a stale draft.
+          saved = await api('/api/content', {
+            method: 'PUT',
+            body: { content: uploaded, baseUpdatedAt: null, force: true },
+          });
+        }
+
+        const next = { content: withDefaults(saved.content || uploaded), updatedAt: saved.updatedAt };
+        latestRef.current = next;
+        setPublished(next);
+        writeJson(PUBLISHED_CACHE_KEY, next);
+        setPendingContent(null);
+        setSaveState({ status: 'saved', message: 'Saved live!' });
+        savedTimerRef.current = setTimeout(() => {
+          setSaveState((prev) => (prev.status === 'saved' ? { status: 'idle', message: '' } : prev));
+        }, 3000);
+      } catch (err) {
+        setPendingContent(contentToSave);
+        setSaveState({ status: 'error', message: err.message || 'Could not save changes live.' });
+      }
+    });
+
+    return saveChainRef.current;
+  }, []);
+
+  /** Edit one section and immediately publish it to the live website. */
+  const updateSection = useCallback(
+    (key, updater) => {
+      const currentContent = latestRef.current.content;
+      const currentVal = currentContent[key];
+      const nextVal = typeof updater === 'function' ? updater(currentVal) : updater;
+      const nextContent = { ...currentContent, [key]: nextVal };
+
+      // Update immediately in state & ref for instant UI feedback while saving to server.
+      latestRef.current = { ...latestRef.current, content: nextContent };
+      setPublished(latestRef.current);
+      writeJson(PUBLISHED_CACHE_KEY, latestRef.current);
+
+      persistLive(nextContent);
+    },
+    [persistLive]
+  );
+
+  /** Replace all content (JSON import) and publish it live immediately. */
+  const replaceAllData = useCallback(
+    (nextState) => {
+      const nextContent = withDefaults(nextState);
+      latestRef.current = { ...latestRef.current, content: nextContent };
+      setPublished(latestRef.current);
+      writeJson(PUBLISHED_CACHE_KEY, latestRef.current);
+      persistLive(nextContent, { force: true });
+    },
+    [persistLive]
+  );
+
+  const discardDraft = useCallback(() => {
+    setPendingContent(null);
+    setSaveState({ status: 'idle', message: '' });
     reloadPublished();
   }, [reloadPublished]);
 
-  useEffect(() => {
-    setDraftSavedLocally(writeJson(DRAFT_KEY, draft));
-  }, [draft]);
-
-  const siteData = draft ? draft.content : published.content;
-
-  /** Edit one section of the content (creates a draft on first edit). */
-  const updateSection = (key, updater) => {
-    setDraft((prev) => {
-      const base = prev || { content: published.content, base: published.updatedAt };
-      const current = base.content[key];
-      return {
-        ...base,
-        content: { ...base.content, [key]: typeof updater === 'function' ? updater(current) : updater },
-      };
-    });
-  };
-
-  /** Replace everything (JSON import) – goes into the draft, not live. */
-  const replaceAllData = (nextState) => {
-    setDraft({ content: withDefaults(nextState), base: published.updatedAt });
-  };
-
-  const discardDraft = () => setDraft(null);
-
-  /** Publish the draft for every visitor. Throws ApiError (status 409 = someone else published). */
-  const publishDraft = async ({ force = false, onProgress } = {}) => {
-    if (!draft) return;
-    const content = await uploadEmbeddedImages(draft.content, onProgress);
-    onProgress?.('Publishing...');
-    const saved = await api('/api/content', {
-      method: 'PUT',
-      body: { content, baseUpdatedAt: draft.base, force },
-    });
-    const next = { content: withDefaults(saved.content || content), updatedAt: saved.updatedAt };
-    setPublished(next);
-    writeJson(PUBLISHED_CACHE_KEY, next);
-    setDraft(null);
-  };
+  const publishDraft = useCallback(
+    ({ force = true } = {}) => {
+      if (!pendingContent) return Promise.resolve();
+      return persistLive(pendingContent, { force });
+    },
+    [pendingContent, persistLive]
+  );
 
   /** Put the live website back to the built-in starter content. */
-  const resetLiveToDefaults = async () => {
+  const resetLiveToDefaults = useCallback(async () => {
     await api('/api/content', { method: 'DELETE' });
     const next = { content: withDefaults(), updatedAt: null };
+    latestRef.current = next;
     setPublished(next);
     writeJson(PUBLISHED_CACHE_KEY, next);
-    setDraft(null);
-  };
+    setPendingContent(null);
+    setSaveState({ status: 'idle', message: '' });
+  }, []);
 
   /** Apply a change the server already made to live content (e.g. approving a profile). */
-  const applyServerChange = (fn, updatedAt) => {
+  const applyServerChange = useCallback((fn, updatedAt) => {
     setPublished((prev) => {
       const next = { content: fn(prev.content), updatedAt };
+      latestRef.current = next;
       writeJson(PUBLISHED_CACHE_KEY, next);
       return next;
     });
-    setDraft((prev) => (prev ? { content: fn(prev.content), base: updatedAt } : prev));
-  };
+  }, []);
 
   return (
     <SiteDataContext.Provider
       value={{
-        siteData,
+        siteData: published.content,
         published,
-        hasDraft: Boolean(draft),
-        draftSavedLocally,
+        hasDraft: Boolean(pendingContent),
+        draftSavedLocally: true,
+        saveState,
         loadError,
         contentLoaded,
         payments,

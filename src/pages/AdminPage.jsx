@@ -442,7 +442,7 @@ function useOverviewStats() {
 }
 
 function Overview({ setActiveTab, showToast }) {
-  const { siteData, published, hasDraft, replaceAllData } = useSiteData();
+  const { siteData, published, saveState, replaceAllData } = useSiteData();
   const stats = useOverviewStats();
 
   const totalProjects = siteData.projectWings.reduce((s, w) => s + w.projects.length, 0);
@@ -455,7 +455,7 @@ function Overview({ setActiveTab, showToast }) {
     reader.onload = () => {
       try {
         replaceAllData(JSON.parse(String(reader.result)));
-        showToast('Backup loaded as a draft. Check it, then press Publish.');
+        showToast('Backup imported and saved live to the website.');
       } catch {
         showToast('That file is not a valid JSON backup.', 'error');
       }
@@ -520,11 +520,13 @@ function Overview({ setActiveTab, showToast }) {
         <div>
           <h3 className="font-display font-bold text-base text-iete-950">Website content</h3>
           <p className="adm-head-text">
-            {hasDraft
-              ? 'You have unpublished edits. Only you can see them until you press Publish at the top.'
+            {saveState?.status === 'saving'
+              ? saveState.message
+              : saveState?.status === 'error'
+              ? `Save error: ${saveState.message}`
               : `Everything is live${
                   published.updatedAt
-                    ? ` · last published ${new Date(published.updatedAt).toLocaleString('en-IN')}`
+                    ? ` · last saved ${new Date(published.updatedAt).toLocaleString('en-IN')}`
                     : ' · showing the built-in starter content'
                 }.`}
           </p>
@@ -548,9 +550,9 @@ function Overview({ setActiveTab, showToast }) {
         <div>
           <h3 className="font-display font-bold text-base text-iete-950">Backup &amp; restore</h3>
           <p className="adm-head-text">
-            Download a backup of all website content now and then. Loading a backup puts it in your
-            draft so you can check it before publishing. <code>siteData.js</code> is for developers who
-            want to update the starter content in the code.
+            Download a backup of all website content now and then. Loading a backup updates the
+            live website automatically. <code>siteData.js</code> is for developers who want to
+            update the starter content in the code.
           </p>
         </div>
         <FormActions>
@@ -709,7 +711,7 @@ const NAV = [
 ];
 
 export default function AdminPage() {
-  const { hasDraft, draftSavedLocally, publishDraft, discardDraft, reloadPublished } = useSiteData();
+  const { hasDraft, saveState, publishDraft, discardDraft, reloadPublished } = useSiteData();
   const [session, setSession] = useState(null);
   const [activeTab, setActiveTabState] = useState('overview');
   const [menuOpen, setMenuOpen] = useState(false); // phones and tablets only
@@ -721,7 +723,6 @@ export default function AdminPage() {
     }
   };
   const [toast, setToast] = useState(null);
-  const [publishing, setPublishing] = useState('');
 
   const showToast = useCallback((msg, tone = 'ok') => {
     setToast({ msg, tone });
@@ -743,23 +744,8 @@ export default function AdminPage() {
     loadSession();
   }, [loadSession]);
 
-  const handlePublish = async () => {
-    setPublishing('Publishing...');
-    try {
-      try {
-        await publishDraft({ onProgress: setPublishing });
-      } catch (err) {
-        if (err.status !== 409) throw err;
-        if (!window.confirm(`${err.message}\n\nPublish your version anyway?`)) return;
-        await publishDraft({ force: true, onProgress: setPublishing });
-      }
-      showToast('Published! Everyone now sees the updated website.');
-    } catch (err) {
-      if (err.status === 401) loadSession();
-      showToast(err.message, 'error');
-    } finally {
-      setPublishing('');
-    }
+  const handleRetrySave = async () => {
+    await publishDraft({ force: true });
   };
 
   const handleLogout = async () => {
@@ -793,41 +779,43 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <div className={`adm-status ${hasDraft ? 'is-draft' : ''}`}>
+      <div className={`adm-status ${saveState?.status === 'error' ? 'is-draft' : ''}`}>
         <div className="adm-bar">
-          {hasDraft ? (
+          {saveState?.status === 'error' || hasDraft ? (
             <>
               <div className="adm-status-text">
                 <AlertTriangle className="text-iete-300" aria-hidden="true" />
                 <span>
-                  <strong>Unpublished changes.</strong> Only you can see them (open any page to preview).
-                  {!draftSavedLocally && ' Large photos: publish before closing this tab.'}
+                  <strong>Could not save live:</strong> {saveState?.message || 'Please retry.'}
                 </span>
               </div>
               <div className="adm-bar-actions">
                 <Button
                   variant="glass"
                   icon={Undo2}
-                  disabled={Boolean(publishing)}
-                  onClick={() => window.confirm('Throw away all unpublished changes?') && discardDraft()}
+                  onClick={() => window.confirm('Revert to the last saved live version?') && discardDraft()}
                 >
-                  Discard
+                  Revert
                 </Button>
-                <Button
-                  variant="white"
-                  icon={publishing ? Loader2 : CloudUpload}
-                  spin={Boolean(publishing)}
-                  disabled={Boolean(publishing)}
-                  onClick={handlePublish}
-                >
-                  {publishing || 'Publish to website'}
+                <Button variant="white" icon={CloudUpload} onClick={handleRetrySave}>
+                  Retry save
                 </Button>
               </div>
             </>
+          ) : saveState?.status === 'saving' ? (
+            <div className="adm-status-text">
+              <Loader2 className="animate-spin text-iete-600" aria-hidden="true" />
+              <span>{saveState.message || 'Saving changes live...'}</span>
+            </div>
+          ) : saveState?.status === 'saved' ? (
+            <div className="adm-status-text">
+              <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
+              <span><strong>Saved live!</strong> Everyone now sees your updated website.</span>
+            </div>
           ) : (
             <div className="adm-status-text">
               <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
-              <span>All content changes are live. New edits stay private until you publish.</span>
+              <span>All changes save automatically to the live website.</span>
             </div>
           )}
         </div>
@@ -884,7 +872,7 @@ export default function AdminPage() {
               </div>
             ))}
             <p className="adm-nav-note">
-              Activity changes save instantly. Website content is saved as a draft until you publish.
+              Every change you save updates the live website automatically.
             </p>
           </div>
         </nav>

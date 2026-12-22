@@ -230,59 +230,90 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       {/* Main Two-Column Airy Layout */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid lg:grid-cols-12 gap-10 items-start">
         {/* Left: Clean Event Details */}
-        <div className="lg:col-span-6 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-mono-tech text-iete-600 font-semibold">
-                {selectedEvent.festName}
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-iete-700">
-                <Trophy className="w-4 h-4" /> {selectedEvent.prizePool}
-              </span>
-            </div>
+        {(() => {
+          const festNameLabel = String(selectedEvent.festName ?? '').trim();
+          const prizePoolLabel = String(selectedEvent.prizePool ?? '').trim();
+          const dateTimeLabel = [selectedEvent.date, selectedEvent.time]
+            .map((v) => String(v ?? '').trim())
+            .filter(Boolean)
+            .join(' · ');
+          const venueLabel = String(selectedEvent.venue ?? '').trim();
+          const teamSizeLabel = String(selectedEvent.teamSize ?? '').trim();
+          const rulesList = (selectedEvent.rules || [])
+            .map((r) => String(r ?? '').trim())
+            .filter(Boolean);
+          return (
+            <div className="lg:col-span-6 space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
+                {(festNameLabel || prizePoolLabel) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {festNameLabel ? (
+                      <span className="text-xs font-mono-tech text-iete-600 font-semibold">
+                        {festNameLabel}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    {prizePoolLabel && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-iete-700">
+                        <Trophy className="w-4 h-4" /> {prizePoolLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-            <h2 className="font-display font-extrabold text-2xl text-iete-950">
-              {selectedEvent.name}
-            </h2>
+                <h2 className="font-display font-extrabold text-2xl text-iete-950">
+                  {selectedEvent.name}
+                </h2>
 
-            <PhotoGalleryStrip
-              images={selectedEvent.images || []}
-              title={selectedEvent.name}
-            />
+                <PhotoGalleryStrip
+                  images={selectedEvent.images || []}
+                  title={selectedEvent.name}
+                />
 
-            <div className="grid sm:grid-cols-2 gap-4 text-xs text-slate-600 py-4 border-y border-slate-100">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-iete-600" />
-                <span>{selectedEvent.date} · {selectedEvent.time}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-iete-600" />
-                <span>{selectedEvent.venue}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-slate-500" />
-                <span>Team: {selectedEvent.teamSize}</span>
-              </div>
-              <div className="flex items-center gap-2 font-semibold text-emerald-700">
-                <Ticket className="w-4 h-4 shrink-0" />
-                <span>{feeSummaryText}</span>
-              </div>
-            </div>
+                <div className="grid sm:grid-cols-2 gap-4 text-xs text-slate-600 py-4 border-y border-slate-100">
+                  {dateTimeLabel && (
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-iete-600" />
+                      <span>{dateTimeLabel}</span>
+                    </div>
+                  )}
+                  {venueLabel && (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-iete-600" />
+                      <span>{venueLabel}</span>
+                    </div>
+                  )}
+                  {teamSizeLabel && (
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-slate-500" />
+                      <span>Team: {teamSizeLabel}</span>
+                    </div>
+                  )}
+                  {feeSummaryText && (
+                    <div className="flex items-center gap-2 font-semibold text-emerald-700">
+                      <Ticket className="w-4 h-4 shrink-0" />
+                      <span>{feeSummaryText}</span>
+                    </div>
+                  )}
+                </div>
 
-            <div>
-              <h3 className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
-                Rules &amp; Guidelines
-              </h3>
-              <ul className="space-y-2.5">
-                {selectedEvent.rules.map((r) => (
-                  <li key={r} className="flex items-start gap-2.5 text-sm text-slate-600">
-                    <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
-                    <span>{r}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+                {rulesList.length > 0 && (
+                  <div>
+                    <h3 className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
+                      Rules &amp; Guidelines
+                    </h3>
+                    <ul className="space-y-2.5">
+                      {rulesList.map((r) => (
+                        <li key={r} className="flex items-start gap-2.5 text-sm text-slate-600">
+                          <CheckCircle2 className="w-4 h-4 text-iete-600 shrink-0 mt-0.5" />
+                          <span>{r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
 
           {tickets.length > 0 && (
             <div className="bg-white rounded-2xl border border-slate-200 p-7 space-y-4">
@@ -314,15 +345,21 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                     <div>
                       <div className="font-mono-tech text-emerald-400 font-bold">{t.ticketCode}</div>
                       <div className="font-semibold text-sm mt-0.5">{t.eventName}</div>
-                      <div className="text-slate-400">{t.teamName} · {t.track}</div>
+                      <div className="text-slate-400">
+                        {[t.teamName, t.track].map((v) => String(v ?? '').trim()).filter(Boolean).join(' · ')}
+                      </div>
                     </div>
-                    <div className="font-mono-tech text-slate-300">{t.date}</div>
+                    {String(t.date ?? '').trim() && (
+                      <div className="font-mono-tech text-slate-300">{t.date}</div>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           )}
-        </div>
+            </div>
+          );
+        })()}
 
         {/* Right: Clean Spacious Form */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">

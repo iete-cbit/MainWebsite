@@ -1075,6 +1075,93 @@ textarea.adm-input {
   }
 }
 
+/* ---------------- Dynamic Plan Discount Editor ---------------- */
+
+.adm-discounts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.adm-discounts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.adm-discounts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.adm-discounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.adm-discount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  background-color: var(--color-iete-50);
+}
+
+@media (min-width: 44rem) {
+  .adm-discount-row {
+    grid-template-columns: minmax(170px, 1.45fr) minmax(140px, 1fr) minmax(88px, 0.65fr) 6.5rem;
+    gap: 0.65rem;
+  }
+}
+
+.adm-discount-plan {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-iete-950);
+  line-height: 1.3;
+}
+
+.adm-discount-meta {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--color-slate-500);
+  margin-top: 0.1rem;
+}
+
+.adm-discount-dash {
+  font-size: 0.75rem;
+  color: var(--color-slate-400);
+  text-align: center;
+}
+
+.adm-discount-pay {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-iete-950);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.adm-discount-pay.is-free {
+  color: #047857;
+}
+
+.adm-discounts-empty {
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--color-slate-300);
+  border-radius: 0.75rem;
+  font-size: 0.78rem;
+  color: var(--color-slate-500);
+  background-color: #f8fafc;
+}
+
 @media (min-width: 80rem) {
   .adm-col-id {
     width: 12rem;

@@ -47,9 +47,9 @@ export default function ChatStudentPage() {
     const matchesFilter = filter === 'All' || p.roleType === filter || p.wing === filter;
     const matchesSearch =
       !search.trim() ||
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.title.toLowerCase().includes(search.toLowerCase()) ||
-      p.topics.some((t) => t.toLowerCase().includes(search.toLowerCase()));
+      (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (p.title || '').toLowerCase().includes(search.toLowerCase()) ||
+      (p.topics || []).some((t) => String(t ?? '').toLowerCase().includes(search.toLowerCase()));
     return matchesFilter && matchesSearch;
   });
 
@@ -166,83 +166,109 @@ export default function ChatStudentPage() {
       {/* Spacious 3-Column Mentor Directory */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-7">
-          {filtered.map((person) => (
-            <article
-              key={person.id}
-              className="bg-white rounded-2xl border border-slate-200/90 p-7 flex flex-col hover:shadow-lg transition-shadow"
-            >
-              <div className="flex items-center gap-3.5 mb-4">
-                <div
-                  className={`w-12 h-12 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
-                >
-                  {person.initials}
-                </div>
-                <div>
-                  <h2 className="font-display font-bold text-lg text-iete-950">{person.name}</h2>
-                  <p className="text-xs text-iete-600 font-medium">{person.batch}</p>
-                </div>
-              </div>
-
-              <div className="text-sm font-semibold text-iete-950 mb-1">{person.title}</div>
-              <p className="text-sm text-slate-600 leading-relaxed mb-5 flex-1">{person.bio}</p>
-
-              <div className="flex flex-wrap gap-1.5 mb-5">
-                {person.topics.slice(0, 3).map((topic) => (
-                  <span
-                    key={topic}
-                    className="text-[11px] px-2.5 py-0.5 rounded-md bg-iete-50 text-slate-600 border border-slate-200/70"
+          {filtered.map((person) => {
+            const topics = (person.topics || [])
+              .map((t) => String(t ?? '').trim())
+              .filter(Boolean)
+              .slice(0, 3);
+            const linkedin = String(person.linkedin ?? '').trim();
+            const instagram = String(person.instagram ?? '').trim();
+            const email = String(person.email ?? '').trim();
+            const hasSocialRow = Boolean(linkedin || instagram || email);
+            return (
+              <article
+                key={person.id}
+                className="bg-white rounded-2xl border border-slate-200/90 p-7 flex flex-col hover:shadow-lg transition-shadow"
+              >
+                <div className="flex items-center gap-3.5 mb-4">
+                  <div
+                    className={`w-12 h-12 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
                   >
-                    {topic}
-                  </span>
-                ))}
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={person.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A66C2]/10 hover:bg-[#0A66C2] text-[#0A66C2] hover:text-white text-xs font-semibold transition-colors"
-                    >
-                      <Linkedin className="w-3.5 h-3.5" /> LinkedIn
-                    </a>
-                    <a
-                      href={person.instagram}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E1306C]/10 hover:bg-[#E1306C] text-[#E1306C] hover:text-white text-xs font-semibold transition-colors"
-                    >
-                      <Instagram className="w-3.5 h-3.5" /> Insta
-                    </a>
+                    {person.initials}
                   </div>
-                  <button
-                    onClick={() => copyEmail(person.id, person.email)}
-                    className="text-xs text-slate-400 hover:text-iete-950 inline-flex items-center gap-1 cursor-pointer"
-                    title={person.email}
-                  >
-                    {copiedId === person.id ? (
-                      <span className="text-emerald-600 font-semibold">Copied</span>
-                    ) : (
-                      <>
-                        <Mail className="w-3.5 h-3.5" />
-                        <Copy className="w-3 h-3" />
-                      </>
+                  <div>
+                    <h2 className="font-display font-bold text-lg text-iete-950">{person.name}</h2>
+                    {String(person.batch ?? '').trim() && (
+                      <p className="text-xs text-iete-600 font-medium">{person.batch}</p>
                     )}
+                  </div>
+                </div>
+
+                {String(person.title ?? '').trim() && (
+                  <div className="text-sm font-semibold text-iete-950 mb-1">{person.title}</div>
+                )}
+                {String(person.bio ?? '').trim() && (
+                  <p className="text-sm text-slate-600 leading-relaxed mb-5 flex-1">{person.bio}</p>
+                )}
+
+                {topics.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-5">
+                    {topics.map((topic) => (
+                      <span
+                        key={topic}
+                        className="text-[11px] px-2.5 py-0.5 rounded-md bg-iete-50 text-slate-600 border border-slate-200/70"
+                      >
+                        {topic}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-4 mt-auto border-t border-slate-100 space-y-3">
+                  {hasSocialRow && (
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {linkedin && (
+                          <a
+                            href={linkedin}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A66C2]/10 hover:bg-[#0A66C2] text-[#0A66C2] hover:text-white text-xs font-semibold transition-colors"
+                          >
+                            <Linkedin className="w-3.5 h-3.5" /> LinkedIn
+                          </a>
+                        )}
+                        {instagram && (
+                          <a
+                            href={instagram}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E1306C]/10 hover:bg-[#E1306C] text-[#E1306C] hover:text-white text-xs font-semibold transition-colors"
+                          >
+                            <Instagram className="w-3.5 h-3.5" /> Insta
+                          </a>
+                        )}
+                      </div>
+                      {email && (
+                        <button
+                          onClick={() => copyEmail(person.id, email)}
+                          className="text-xs text-slate-400 hover:text-iete-950 inline-flex items-center gap-1 cursor-pointer"
+                          title={email}
+                        >
+                          {copiedId === person.id ? (
+                            <span className="text-emerald-600 font-semibold">Copied</span>
+                          ) : (
+                            <>
+                              <Mail className="w-3.5 h-3.5" />
+                              <Copy className="w-3 h-3" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => openChatModal(person)}
+                    className="w-full py-2.5 rounded-xl bg-iete-950 hover:bg-iete-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Send Message
                   </button>
                 </div>
-
-                <button
-                  onClick={() => openChatModal(person)}
-                  className="w-full py-2.5 rounded-xl bg-iete-950 hover:bg-iete-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  Send Message
-                </button>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </div>
 
@@ -271,28 +297,47 @@ export default function ChatStudentPage() {
                 <div className="text-center py-4 space-y-4">
                   <CheckCircle2 className="w-11 h-11 text-emerald-600 mx-auto" />
                   <h4 className="font-display font-bold text-lg">Message Sent!</h4>
-                  <p className="text-xs text-slate-600">
-                    The IETE team will pass it on to {chatTarget.name}. You can also reach out
-                    directly on LinkedIn or Instagram:
-                  </p>
-                  <div className="flex justify-center gap-3">
-                    <a
-                      href={chatTarget.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-4 py-2 rounded-lg bg-[#0A66C2] text-white text-xs font-semibold"
-                    >
-                      LinkedIn
-                    </a>
-                    <a
-                      href={chatTarget.instagram}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-4 py-2 rounded-lg bg-[#E1306C] text-white text-xs font-semibold"
-                    >
-                      Instagram
-                    </a>
-                  </div>
+                  {(() => {
+                    const targetLinkedin = String(chatTarget.linkedin ?? '').trim();
+                    const targetInstagram = String(chatTarget.instagram ?? '').trim();
+                    const platforms = [
+                      targetLinkedin && 'LinkedIn',
+                      targetInstagram && 'Instagram',
+                    ].filter(Boolean);
+                    return (
+                      <>
+                        <p className="text-xs text-slate-600">
+                          The IETE team will pass it on to {chatTarget.name}.
+                          {platforms.length > 0 &&
+                            ` You can also reach out directly on ${platforms.join(' or ')}:`}
+                        </p>
+                        {platforms.length > 0 && (
+                          <div className="flex justify-center gap-3">
+                            {targetLinkedin && (
+                              <a
+                                href={targetLinkedin}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-4 py-2 rounded-lg bg-[#0A66C2] text-white text-xs font-semibold"
+                              >
+                                LinkedIn
+                              </a>
+                            )}
+                            {targetInstagram && (
+                              <a
+                                href={targetInstagram}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-4 py-2 rounded-lg bg-[#E1306C] text-white text-xs font-semibold"
+                              >
+                                Instagram
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               ) : (
                 <form onSubmit={handleSendMessage} className="space-y-3">

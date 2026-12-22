@@ -416,6 +416,7 @@ export function MembershipAdmin() {
     name: '',
     duration: '',
     price: 813,
+    mrp: '',
     badge: '',
     description: '',
     perksText: '',
@@ -429,6 +430,7 @@ export function MembershipAdmin() {
       name: '',
       duration: '1 Year',
       price: 500,
+      mrp: '',
       badge: '',
       description: '',
       perksText: 'Member discounts on fest events\nJoin project wings & pitch projects',
@@ -437,7 +439,7 @@ export function MembershipAdmin() {
 
   const startEdit = (plan) => {
     setEditing(plan.id);
-    setForm({ ...plan, year: plan.year || '', perksText: plan.perks.join('\n') });
+    setForm({ ...plan, year: plan.year || '', mrp: plan.mrp ?? '', perksText: plan.perks.join('\n') });
   };
 
   const loadYearDefaults = () => {
@@ -454,6 +456,7 @@ export function MembershipAdmin() {
       name: form.name,
       duration: form.duration,
       price: Number(form.price) || 0,
+      mrp: form.mrp !== '' && form.mrp !== null && Number(form.mrp) > Number(form.price) ? Number(form.mrp) : undefined,
       badge: form.badge || (form.year ? form.year.toUpperCase() : ''),
       description: form.description,
       perks: form.perksText
@@ -477,7 +480,7 @@ export function MembershipAdmin() {
     <>
       <PageHeader
         title="Membership plans"
-        text="Year-based prices and perks. Publish to make changes live."
+        text="Year-based prices and perks. Changes save live automatically."
       >
         <Button icon={Plus} onClick={startNew}>Add plan</Button>
         <Button onClick={loadYearDefaults}>Load year defaults (₹813 / ₹625 / ₹438)</Button>
@@ -504,6 +507,7 @@ export function MembershipAdmin() {
             {...set('year')}
           />
           <Field label="Price (₹)" type="number" min={0} required {...set('price')} />
+          <Field label="Original price before discount (₹, optional)" type="number" min={0} {...set('mrp')} />
           <Field label="Duration" {...set('duration')} />
           <Field label="Badge" {...set('badge')} />
           <Field label="Description" wide rows={2} {...set('description')} />
@@ -519,7 +523,10 @@ export function MembershipAdmin() {
                 <h3>{plan.name}</h3>
                 <div>{[plan.year || 'All years', plan.duration].filter(Boolean).join(' · ')}</div>
               </div>
-              <div className="adm-item-price">₹{plan.price}</div>
+              <div className="adm-item-price">
+                ₹{plan.price}
+                {plan.mrp > plan.price && <s>₹{plan.mrp}</s>}
+              </div>
             </div>
             <EditDelete
               name={plan.name}
@@ -625,7 +632,7 @@ export function SiteSettingsAdmin() {
 
       <div className="adm-savebar">
         <span role="status">
-          {savedNotice ? 'Saved to your draft. Press Publish at the top to make it live.' : 'Saving keeps your changes as a draft until you publish.'}
+          {savedNotice ? 'Saved live to the website!' : 'Changes update the live website automatically when you save.'}
         </span>
         <Button type="submit" variant="primary" icon={Check}>Save changes</Button>
       </div>

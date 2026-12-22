@@ -404,7 +404,6 @@ export default route(async (req, res) => {
         amount: Number(m.amount || 0),
         subtotal: null,
         discount: null,
-        promoCode: '',
         status: m.status || 'pending',
         paymentId: m.paymentId || '',
         paymentMode: m.paymentMode || (Number(m.amount || 0) === 0 ? 'free' : 'live'),
@@ -419,7 +418,6 @@ export default route(async (req, res) => {
         amount: Number(f.amount || 0),
         subtotal: null,
         discount: null,
-        promoCode: '',
         status: f.status || 'pending',
         paymentId: f.paymentId || '',
         paymentMode:
@@ -443,7 +441,6 @@ export default route(async (req, res) => {
         amount: Number(o.amount || 0),
         subtotal: o.subtotal != null ? Number(o.subtotal) : null,
         discount: o.discount != null ? Number(o.discount) : null,
-        promoCode: o.promoCode || '',
         status: o.status || 'pending',
         paymentId: o.paymentId || '',
         paymentMode: o.paymentMode || 'live',
