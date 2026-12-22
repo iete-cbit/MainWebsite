@@ -1,0 +1,571 @@
+/* ==========================================================================
+   CBIT IETE Student Forum — About Us Page (.abt-*)
+   Pure standard CSS (zero Tailwind build plugin required)
+   ========================================================================== */
+
+.abt-page {
+  background-color: #ffffff;
+  color: #05053a;
+}
+
+.abt-container {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .abt-container {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .abt-container {
+    padding-inline: 2rem;
+  }
+}
+
+/* ---------------- Sections & Surface Rhythm ---------------- */
+
+.abt-section {
+  padding-block: clamp(3.5rem, 6.5vw, 5.25rem);
+}
+
+.abt-section--white {
+  background-color: #ffffff;
+}
+
+.abt-section--tint {
+  background-color: #f5f7ff;
+}
+
+.abt-section--divided {
+  border-top: 1px solid #e4e9f5;
+}
+
+/* ---------------- Typography Hierarchy ---------------- */
+
+.abt-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.abt-head--wide {
+  max-width: 50rem;
+}
+
+.abt-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #0304d2;
+  margin: 0 0 0.55rem;
+}
+
+.abt-heading {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(1.7rem, 2.8vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: #05053a;
+  margin: 0;
+}
+
+.abt-rule {
+  width: 2.75rem;
+  height: 3px;
+  border-radius: 999px;
+  background-color: #0304d2;
+  margin: 1rem 0 0;
+}
+
+.abt-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  margin-top: 1.5rem;
+}
+
+.abt-body {
+  font-size: 1rem;
+  line-height: 1.75;
+  color: #475569;
+  max-width: 66ch;
+  margin: 0;
+}
+
+.abt-body--lead {
+  font-size: 1rem;
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.abt-subheading {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  color: #05053a;
+  margin: 0;
+}
+
+.abt-card-text {
+  font-size: 0.925rem;
+  line-height: 1.66;
+  color: #475569;
+  margin: 0;
+}
+
+/* ---------------- Section 1: Overview + Motto Card ---------------- */
+
+.abt-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+@media (min-width: 62rem) {
+  .abt-overview-grid {
+    grid-template-columns: minmax(0, 1.42fr) minmax(0, 0.92fr);
+    gap: clamp(2.5rem, 5vw, 4.5rem);
+  }
+}
+
+.abt-identity-card {
+  position: relative;
+  border-radius: 1rem;
+  background: #f5f7ff;
+  border: 1px solid #dde3f4;
+  border-top: 3px solid #0304d2;
+  padding: 2rem;
+  box-shadow: 0 18px 40px -28px rgba(5, 5, 58, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 62rem) {
+  /* Aligns the top border neatly with the left heading baseline */
+  .abt-identity-card {
+    margin-top: 1.55rem;
+    position: sticky;
+    top: 7.5rem;
+  }
+}
+
+.abt-identity-top {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+}
+
+.abt-identity-logo-wrap {
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0.4rem;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid #dde3f4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.abt-identity-logo-wrap .sr-img-mask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.abt-identity-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.abt-motto-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0304d2;
+  margin-bottom: 0.2rem;
+}
+
+.abt-motto-sanskrit {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #05053a;
+}
+
+.abt-motto-english {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: #64748b;
+  margin-top: 0.2rem;
+}
+
+.abt-meta-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #d9e0f2;
+  padding-top: 0.35rem;
+  margin: 0;
+}
+
+.abt-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid #e4e9f5;
+  font-size: 0.875rem;
+}
+
+.abt-meta-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0.25rem;
+}
+
+.abt-meta-key {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.abt-meta-val {
+  color: #05053a;
+  font-weight: 700;
+  text-align: right;
+}
+
+.abt-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+@media (min-width: 28rem) {
+  .abt-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.abt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.abt-btn--primary {
+  background-color: #0304d2;
+  border: 1px solid #0304d2;
+  color: #ffffff;
+}
+
+.abt-btn--primary:hover {
+  background-color: #0203a8;
+  border-color: #0203a8;
+}
+
+.abt-btn--outline {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #05053a;
+}
+
+.abt-btn--outline:hover {
+  border-color: #0304d2;
+  color: #0304d2;
+}
+
+/* ---------------- Section 2: Bridging Academics & Initiatives ---------------- */
+
+.abt-initiatives-grid {
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+@media (min-width: 48rem) {
+  .abt-initiatives-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem;
+  }
+}
+
+.abt-initiative-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.95rem;
+  padding: 1.6rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.abt-initiative-card:hover {
+  border-color: #c5ccff;
+  box-shadow: 0 12px 26px -18px rgba(5, 5, 58, 0.2);
+}
+
+.abt-icon-badge {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.6rem;
+  background-color: #eef1ff;
+  color: #0304d2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.abt-initiative-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.abt-callout {
+  margin-top: 2rem;
+  max-width: 54rem;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  border-left: 3px solid #0304d2;
+}
+
+.abt-callout .abt-body {
+  color: #334155;
+  max-width: none;
+}
+
+/* ---------------- Sections 3 & 4: Vision / Mission Split ---------------- */
+
+.abt-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (min-width: 60rem) {
+  .abt-split-grid {
+    grid-template-columns: minmax(0, 0.34fr) minmax(0, 0.66fr);
+    gap: clamp(2.5rem, 5vw, 4.5rem);
+  }
+}
+
+.abt-split-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+@media (min-width: 60rem) {
+  /* Aligns the top of the right-hand copy/cards with the left heading */
+  .abt-split-body {
+    padding-top: 1.55rem;
+  }
+}
+
+.abt-mission-intro {
+  margin-top: 1.25rem;
+  font-size: 0.96rem;
+  line-height: 1.7;
+  color: #475569;
+}
+
+.abt-mission-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+@media (min-width: 40rem) {
+  .abt-mission-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+}
+
+.abt-mission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  padding: 1.4rem 1.45rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.abt-mission-card:hover {
+  border-color: #c5ccff;
+  box-shadow: 0 12px 24px -18px rgba(5, 5, 58, 0.2);
+}
+
+.abt-mission-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.abt-mission-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: #0304d2;
+  flex-shrink: 0;
+}
+
+.abt-index {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.abt-mission-text {
+  font-size: 0.925rem;
+  line-height: 1.62;
+  color: #334155;
+  margin: 0;
+}
+
+/* ---------------- Section 5: What IETE does (3x2 Grid) ---------------- */
+
+.abt-cards-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin-top: 2.5rem;
+  align-items: stretch;
+}
+
+@media (min-width: 40rem) {
+  .abt-cards-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .abt-cards-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+}
+
+.abt-feature-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 1.75rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.abt-feature-card:hover {
+  border-color: #b7c2ff;
+  box-shadow: 0 16px 32px -22px rgba(5, 5, 58, 0.24);
+  transform: translateY(-2px);
+}
+
+.abt-feature-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.abt-feature-icon {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.7rem;
+  background-color: #f0f3ff;
+  border: 1px solid #dfe5ff;
+  color: #0304d2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.abt-feature-card .abt-subheading {
+  margin-bottom: 0.6rem;
+}
+
+/* ---------------- Section 6: Multidisciplinary Community ---------------- */
+
+.abt-branch-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.95rem;
+  padding: 1.65rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.abt-branch-card:hover {
+  border-color: #b7c2ff;
+  box-shadow: 0 14px 28px -20px rgba(5, 5, 58, 0.22);
+  transform: translateY(-2px);
+}
+
+.abt-branch-badge {
+  align-self: flex-start;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #0304d2;
+  background-color: #eef1ff;
+  border: 1px solid #d9e0ff;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.abt-branch-card .abt-subheading {
+  font-size: 1rem;
+  margin-bottom: 0.55rem;
+}
