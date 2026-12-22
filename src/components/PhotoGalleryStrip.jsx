@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, Expand } from 'lucide-react';
 
 export default function PhotoGalleryStrip({ images = [], title = 'Gallery' }) {
@@ -43,56 +44,58 @@ export default function PhotoGalleryStrip({ images = [], title = 'Gallery' }) {
         ))}
       </div>
 
-      {lightboxIdx !== null && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setLightboxIdx(null)}
-        >
+      {lightboxIdx !== null &&
+        createPortal(
           <div
-            className="relative max-w-4xl w-full flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setLightboxIdx(null)}
           >
-            <button
-              onClick={() => setLightboxIdx(null)}
-              className="absolute -top-10 right-0 w-9 h-9 rounded-full bg-white/10 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
+            <div
+              className="relative max-w-4xl w-full flex flex-col items-center"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X className="w-4 h-4" />
-            </button>
+              <button
+                onClick={() => setLightboxIdx(null)}
+                className="absolute -top-10 right-0 w-9 h-9 rounded-full bg-white/10 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
 
-            <div className="relative w-full flex items-center justify-center">
-              {safeImages.length > 1 && (
-                <button
-                  onClick={() =>
-                    setLightboxIdx((lightboxIdx - 1 + safeImages.length) % safeImages.length)
-                  }
-                  className="absolute left-2 sm:left-4 w-10 h-10 rounded-full bg-black/60 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
+              <div className="relative w-full flex items-center justify-center">
+                {safeImages.length > 1 && (
+                  <button
+                    onClick={() =>
+                      setLightboxIdx((lightboxIdx - 1 + safeImages.length) % safeImages.length)
+                    }
+                    className="absolute left-2 sm:left-4 w-10 h-10 rounded-full bg-black/60 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
 
-              <img
-                src={safeImages[lightboxIdx]}
-                alt={`${title} ${lightboxIdx + 1}`}
-                className="max-h-[78vh] max-w-full rounded-xl object-contain"
-              />
+                <img
+                  src={safeImages[lightboxIdx]}
+                  alt={`${title} ${lightboxIdx + 1}`}
+                  className="max-h-[78vh] max-w-full rounded-xl object-contain"
+                />
 
-              {safeImages.length > 1 && (
-                <button
-                  onClick={() => setLightboxIdx((lightboxIdx + 1) % safeImages.length)}
-                  className="absolute right-2 sm:right-4 w-10 h-10 rounded-full bg-black/60 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              )}
+                {safeImages.length > 1 && (
+                  <button
+                    onClick={() => setLightboxIdx((lightboxIdx + 1) % safeImages.length)}
+                    className="absolute right-2 sm:right-4 w-10 h-10 rounded-full bg-black/60 hover:bg-iete-600 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 text-xs text-slate-300 font-mono-tech">
+                {title} · Photo {lightboxIdx + 1} of {safeImages.length}
+              </div>
             </div>
-
-            <div className="mt-3 text-xs text-slate-300 font-mono-tech">
-              {title} · Photo {lightboxIdx + 1} of {safeImages.length}
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }

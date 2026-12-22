@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, X } from 'lucide-react';
 
 const DHYUTHI_EVENTS = [
@@ -245,9 +246,11 @@ export default function DhyuthiShowcase() {
         </div>
       </div>
 
-      {activeGallery && (
-        <GalleryLightbox gallery={activeGallery} onClose={() => setActiveGallery(null)} />
-      )}
+      {activeGallery &&
+        createPortal(
+          <GalleryLightbox gallery={activeGallery} onClose={() => setActiveGallery(null)} />,
+          document.body
+        )}
     </section>
   );
 }
