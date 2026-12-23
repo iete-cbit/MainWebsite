@@ -20,7 +20,8 @@ import { useAllEvents, useNow } from '../../utils/useEvents';
 import { deleteSample, removeSamples, resetSamples, saveSample } from '../../utils/sampleEvents';
 import EventCalendar from '../EventCalendar';
 import MultiImagePickerField from './MultiImagePickerField';
-import { Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
+import ImagePickerField from './ImagePickerField';
+import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
 /**
  * Reusable dynamic discount editor wired live to `siteData.membershipPlans`.
@@ -172,6 +173,14 @@ function StatusPreview({ form, now }) {
   );
 }
 
+const slugifyDivision = (raw) =>
+  String(raw || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+
 export function EventsAdmin() {
   const { siteData, updateSection } = useSiteData();
   const allEvents = useAllEvents();
@@ -180,11 +189,148 @@ export function EventsAdmin() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_EVENT);
   const [savedDay, setSavedDay] = useState('');
+  const [editingDiv, setEditingDiv] = useState(null); // null | 'new' | division.slug
+  const [divError, setDivError] = useState('');
+  const [divForm, setDivForm] = useState({
+    slug: '',
+    code: '',
+    name: '',
+    shortName: '',
+    tagline: '',
+    description: '',
+    highlightsText: '',
+    heroImage: '/images/campus-auditorium-seminar.jpg',
+  });
 
   const divisions = siteData.eventDivisions;
   const division = divisions.find((d) => d.slug === view);
   const listed = allEvents.filter((evt) => evt.divisionSlug === view);
   const sampleCount = allEvents.filter((evt) => evt.sample).length;
+
+  const openNewDivision = () => {
+    setEditing(null);
+    setDivError('');
+    setEditingDiv('new');
+    setDivForm({
+      slug: '',
+      code: `DIV ${String(divisions.length + 1).padStart(2, '0')}`,
+      name: '',
+      shortName: '',
+      tagline: '',
+      description: '',
+      highlightsText: '',
+      heroImage: '/images/campus-auditorium-seminar.jpg',
+    });
+  };
+
+  const openEditDivision = (div) => {
+    setEditing(null);
+    setDivError('');
+    setEditingDiv(div.slug);
+    setDivForm({
+      slug: div.slug,
+      code: div.code || '',
+      name: div.name || '',
+      shortName: div.shortName || '',
+      tagline: div.tagline || '',
+      description: div.description || '',
+      highlightsText: Array.isArray(div.highlights) ? div.highlights.join('\n') : '',
+      heroImage: div.heroImage || '/images/campus-auditorium-seminar.jpg',
+    });
+  };
+
+  const handleSaveDivision = (e) => {
+    e.preventDefault();
+    const name = divForm.name.trim();
+    const shortName = divForm.shortName.trim() || name;
+    const tagline = divForm.tagline.trim();
+    if (!name) {
+      setDivError('Please enter a division name.');
+      return;
+    }
+    if (!tagline) {
+      setDivError('Please enter a short tagline.');
+      return;
+    }
+    const isNew = editingDiv === 'new';
+    const nextSlug = isNew ? slugifyDivision(divForm.slug || shortName || name) : editingDiv;
+    if (!nextSlug || nextSlug === 'calendar') {
+      setDivError('Please enter a valid URL slug (letters, numbers, and hyphens only).');
+      return;
+    }
+    if (isNew && divisions.some((d) => d.slug === nextSlug)) {
+      setDivError(`A division with slug "${nextSlug}" already exists. Choose a different slug.`);
+      return;
+    }
+
+    const highlights = String(divForm.highlightsText || '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    updateSection('eventDivisions', (prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      if (isNew) {
+        return [
+          ...current,
+          {
+            slug: nextSlug,
+            code: divForm.code.trim() || `DIV ${String(current.length + 1).padStart(2, '0')}`,
+            name,
+            shortName,
+            tagline,
+            heroImage: divForm.heroImage || '/images/campus-auditorium-seminar.jpg',
+            description: divForm.description.trim(),
+            highlights,
+            events: [],
+          },
+        ];
+      }
+      return current.map((d) =>
+        d.slug !== editingDiv
+          ? d
+          : {
+              ...d,
+              code: divForm.code.trim(),
+              name,
+              shortName,
+              tagline,
+              heroImage: divForm.heroImage || d.heroImage,
+              description: divForm.description.trim(),
+              highlights,
+            }
+      );
+    });
+
+    setEditingDiv(null);
+    setDivError('');
+    setView(nextSlug);
+  };
+
+  const handleDeleteDivision = (div) => {
+    if (divisions.length <= 1) {
+      window.alert('At least one event division must remain.');
+      return;
+    }
+    const count = Array.isArray(div.events) ? div.events.length : 0;
+    const msg = count
+      ? `Delete the "${div.shortName || div.name}" division and its ${count} event${count === 1 ? '' : 's'}? This cannot be undone.`
+      : `Delete the "${div.shortName || div.name}" division?`;
+    if (!window.confirm(msg)) return;
+    updateSection('eventDivisions', (prev) =>
+      (Array.isArray(prev) ? prev : []).filter((d) => d.slug !== div.slug)
+    );
+    setEditingDiv(null);
+    setView('calendar');
+  };
+
+  const setDiv = (key) => ({
+    value: divForm[key],
+    onChange: (v) => {
+      if (divError) setDivError('');
+      setDivForm({ ...divForm, [key]: v });
+    },
+  });
 
   const startNew = (day = '') => {
     setEditing('new');
@@ -295,8 +441,9 @@ export function EventsAdmin() {
 
   return (
     <>
-      <PageHeader title="Events" text="Hackathons, workshops, conferences and competitions shown on the Events pages.">
-        <Button variant="primary" icon={Plus} onClick={() => startNew()}>Add event</Button>
+      <PageHeader title="Events" text="Manage event divisions and events shown in the calendar, Navbar, Home page, and Events pages.">
+        <Button icon={Plus} onClick={openNewDivision}>Add division</Button>
+        <Button variant="primary" icon={Plus} onClick={() => { setEditingDiv(null); startNew(); }}>Add event</Button>
       </PageHeader>
       <Tabs
         label="Event type"
@@ -304,6 +451,7 @@ export function EventsAdmin() {
         onChange={(next) => {
           setView(next);
           setEditing(null);
+          setEditingDiv(null);
         }}
         items={[
           { id: 'calendar', label: 'Calendar' },
@@ -314,6 +462,65 @@ export function EventsAdmin() {
           })),
         ]}
       />
+
+      {editingDiv && (
+        <EditorForm
+          key={`div-${editingDiv}`}
+          title={editingDiv === 'new' ? 'New event division' : `Edit division: ${divForm.shortName || divForm.name}`}
+          saveLabel={editingDiv === 'new' ? 'Create division' : 'Save division'}
+          onSubmit={handleSaveDivision}
+          onCancel={() => {
+            setEditingDiv(null);
+            setDivError('');
+          }}
+        >
+          {divError && (
+            <div className="adm-wide p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+              {divError}
+            </div>
+          )}
+          <Field label="Division name" required placeholder="e.g. Ideathons & Innovation Sprints" {...setDiv('name')} />
+          <Field label="Short name (tabs & menu)" required placeholder="e.g. Ideathons" {...setDiv('shortName')} />
+          {editingDiv === 'new' ? (
+            <Field
+              label="URL slug (optional — auto-created from name)"
+              placeholder="e.g. ideathons"
+              {...setDiv('slug')}
+            />
+          ) : (
+            <Field label="URL path" value={`/events/${editingDiv}`} disabled onChange={() => {}} />
+          )}
+          <Field label="Division label / code (optional)" placeholder="e.g. DIV 05" {...setDiv('code')} />
+          <Field
+            label="Tagline (shown on cards)"
+            wide
+            required
+            placeholder="e.g. Rapid pitching, design thinking & prototype sprints."
+            {...setDiv('tagline')}
+          />
+          <Field
+            label="Description (optional — shown on division page)"
+            wide
+            rows={3}
+            placeholder="Describe what kind of events fall under this division..."
+            {...setDiv('description')}
+          />
+          <Field
+            label="Highlights (optional — one per line)"
+            wide
+            rows={3}
+            placeholder={"Mentored by industry alumni\nOpen to all branches"}
+            {...setDiv('highlightsText')}
+          />
+          <div className="adm-wide">
+            <ImagePickerField
+              label="Cover photo"
+              value={divForm.heroImage}
+              onChange={(url) => setDivForm({ ...divForm, heroImage: url })}
+            />
+          </div>
+        </EditorForm>
+      )}
 
       {editing && (
         <EditorForm
@@ -493,6 +700,27 @@ export function EventsAdmin() {
 
       {division && (
         <div className="adm-list">
+          <div className="adm-item is-lead">
+            <div className="adm-item-body">
+              <div>
+                <h3>{division.name}</h3>
+                <div>{division.tagline}</div>
+                <div>Page: /events/{division.slug}</div>
+              </div>
+            </div>
+            <Actions>
+              <Button size="sm" icon={Pencil} onClick={() => openEditDivision(division)}>Edit division</Button>
+              <Button
+                size="sm"
+                variant="danger"
+                icon={Trash2}
+                disabled={divisions.length <= 1}
+                onClick={() => handleDeleteDivision(division)}
+              >
+                Delete
+              </Button>
+            </Actions>
+          </div>
           {listed.length === 0 && <p className="adm-empty">No events here yet.</p>}
           {listed.map((evt) => {
             const status = getEventStatus(evt, now);
