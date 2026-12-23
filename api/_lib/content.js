@@ -27,14 +27,18 @@ export function mergeWithDefaults(content = {}) {
  * admin panel with such a field missing (not just blank), keep the saved value instead of losing it.
  */
 export function keepPrivateFestDetails(content, saved) {
-  const savedEvents = new Map((saved?.festEvents || []).map((e) => [e.id, e]));
-  return {
-    ...content,
-    festEvents: (content.festEvents || []).map((evt) => {
+  const mergePrivate = (list = [], beforeList = []) => {
+    const savedEvents = new Map((beforeList || []).map((e) => [e.id, e]));
+    return (list || []).map((evt) => {
       const before = savedEvents.get(evt.id) || {};
       const kept = PRIVATE_FEST_FIELDS.filter((f) => evt[f] === undefined && before[f] !== undefined);
       return kept.length ? { ...evt, ...Object.fromEntries(kept.map((f) => [f, before[f]])) } : evt;
-    }),
+    });
+  };
+  return {
+    ...content,
+    festEvents: mergePrivate(content.festEvents, saved?.festEvents),
+    dhyuthiEvents: mergePrivate(content.dhyuthiEvents, saved?.dhyuthiEvents),
   };
 }
 

@@ -14,6 +14,11 @@ import {
   formatEventFeeBadge,
   normalizeEventForEditor,
 } from '../../utils/eventDetails';
+import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import { eventRange, getEventStatus } from '../../utils/eventSchedule';
+import { useAllEvents, useNow } from '../../utils/useEvents';
+import { deleteSample, removeSamples, resetSamples, saveSample } from '../../utils/sampleEvents';
+import EventCalendar from '../EventCalendar';
 import MultiImagePickerField from './MultiImagePickerField';
 import { Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
@@ -21,7 +26,7 @@ import { Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from '
  * Reusable dynamic discount editor wired live to `siteData.membershipPlans`.
  * Whenever membership plans are added, renamed, or deleted, this updates automatically.
  */
-function PlanDiscountsEditor({
+export function PlanDiscountsEditor({
   plans = [],
   standardFee = 0,
   isfFee,
@@ -150,23 +155,50 @@ const EMPTY_EVENT = normalizeEventForEditor({
   mode: 'Offline (On Campus)',
 });
 
+const STATUS_TONE = { Upcoming: 'info', Ongoing: 'ok' };
+
+/** Tells the admin what the dates typed so far will do on the calendar. */
+function StatusPreview({ form, now }) {
+  if (!eventRange(form)) return null;
+  const status = getEventStatus(form, now);
+  return (
+    <p className="adm-wide adm-event-status">
+      <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+      <span>
+        On the calendar: <strong>{formatEventDate(form)}</strong>. The status changes by itself from these dates
+        and times. Without times, an event counts as ongoing for the whole day.
+      </span>
+    </p>
+  );
+}
+
 export function EventsAdmin() {
   const { siteData, updateSection } = useSiteData();
-  const [selectedSlug, setSelectedSlug] = useState(siteData.eventDivisions[0]?.slug || '');
+  const allEvents = useAllEvents();
+  const now = useNow();
+  const [view, setView] = useState('calendar'); // 'calendar' or a division's slug
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_EVENT);
+  const [savedDay, setSavedDay] = useState('');
 
-  const division =
-    siteData.eventDivisions.find((d) => d.slug === selectedSlug) || siteData.eventDivisions[0];
+  const divisions = siteData.eventDivisions;
+  const division = divisions.find((d) => d.slug === view);
+  const listed = allEvents.filter((evt) => evt.divisionSlug === view);
+  const sampleCount = allEvents.filter((evt) => evt.sample).length;
 
-  const startNew = () => {
+  const startNew = (day = '') => {
     setEditing('new');
-    setForm({ ...EMPTY_EVENT, id: `evt-${Date.now()}` });
+    setForm({
+      ...EMPTY_EVENT,
+      id: `evt-${Date.now()}`,
+      divisionSlug: division?.slug || divisions[0]?.slug || '',
+      startDate: day,
+    });
   };
 
   const startEdit = (evt) => {
     setEditing(evt.id);
-    setForm(normalizeEventForEditor(evt));
+    setForm({ ...normalizeEventForEditor(evt), divisionSlug: evt.divisionSlug, sample: evt.sample });
   };
 
   const handleSave = (e) => {
@@ -192,7 +224,7 @@ export function EventsAdmin() {
     const record = {
       id: form.id,
       title: form.title.trim(),
-      status: form.status,
+      status: form.status, // only used while the event has no date; otherwise the dates decide
       date: dateLine,
       startDate: form.startDate || '',
       endDate: form.endDate || '',
@@ -217,34 +249,46 @@ export function EventsAdmin() {
       contactInfo: (form.contactInfo || '').trim(),
       format: formatLine,
       summary: (form.summary || '').trim(),
+      calendarNote: (form.calendarNote || '').trim(),
       fullDescription: (form.fullDescription || '').trim(),
       festLinkedId: form.festLinkedId?.trim() || undefined,
       images: form.images || [],
     };
 
-    updateSection('eventDivisions', (prev) =>
-      prev.map((div) => {
-        if (div.slug !== division.slug) return div;
-        if (editing === 'new') {
-          return { ...div, events: [record, ...div.events] };
-        }
-        return {
-          ...div,
-          events: div.events.map((item) => (item.id === editing ? record : item)),
-        };
-      })
-    );
+    if (form.sample) {
+      saveSample({ ...record, sample: true, divisionSlug: form.divisionSlug });
+    } else {
+      updateSection('eventDivisions', (prev) =>
+        prev.map((div) => {
+          const known = div.events.some((item) => item.id === record.id);
+          if (div.slug !== form.divisionSlug) {
+            // Moved to another event type: take it out of the old one.
+            return known ? { ...div, events: div.events.filter((item) => item.id !== record.id) } : div;
+          }
+          return {
+            ...div,
+            events: known
+              ? div.events.map((item) => (item.id === record.id ? record : item))
+              : [record, ...div.events],
+          };
+        })
+      );
+    }
+    if (division) setView(form.divisionSlug);
+    setSavedDay(eventRange(record)?.start || '');
     setEditing(null);
   };
 
-  const handleDelete = (evtId) => {
-    updateSection('eventDivisions', (prev) =>
-      prev.map((div) =>
-        div.slug !== division.slug
-          ? div
-          : { ...div, events: div.events.filter((item) => item.id !== evtId) }
-      )
-    );
+  const handleDelete = (evt) => {
+    if (!window.confirm(`Delete "${evt.title}"? It will be removed from the calendar and the Events pages.`)) return;
+    if (evt.sample) {
+      deleteSample(evt.id);
+    } else {
+      updateSection('eventDivisions', (prev) =>
+        prev.map((div) => ({ ...div, events: div.events.filter((item) => item.id !== evt.id) }))
+      );
+    }
+    if (editing === evt.id) setEditing(null);
   };
 
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
@@ -252,30 +296,42 @@ export function EventsAdmin() {
   return (
     <>
       <PageHeader title="Events" text="Hackathons, workshops, conferences and competitions shown on the Events pages.">
-        <Button variant="primary" icon={Plus} onClick={startNew}>Add event</Button>
+        <Button variant="primary" icon={Plus} onClick={() => startNew()}>Add event</Button>
       </PageHeader>
       <Tabs
         label="Event type"
-        value={division?.slug}
-        onChange={(slug) => {
-          setSelectedSlug(slug);
+        value={view}
+        onChange={(next) => {
+          setView(next);
           setEditing(null);
         }}
-        items={siteData.eventDivisions.map((d) => ({ id: d.slug, label: d.shortName || d.name, count: d.events.length }))}
+        items={[
+          { id: 'calendar', label: 'Calendar' },
+          ...divisions.map((d) => ({
+            id: d.slug,
+            label: d.shortName || d.name,
+            count: allEvents.filter((evt) => evt.divisionSlug === d.slug).length,
+          })),
+        ]}
       />
 
       {editing && (
         <EditorForm
-          key={editing}
-          title={editing === 'new' ? `New event in ${division.shortName}` : 'Edit event'}
+          key={form.id}
+          title={editing === 'new' ? 'New event' : form.sample ? 'Edit sample event' : 'Edit event'}
           saveLabel="Save event"
           onSubmit={handleSave}
           onCancel={() => setEditing(null)}
+          onDelete={editing === 'new' ? undefined : () => handleDelete(form)}
         >
           {/* 1. Basic Info */}
           <h4 className="adm-section-title adm-wide">Basic Info</h4>
           <Field label="Event title" wide required placeholder="e.g. Hands-On PCB Design Bootcamp" {...set('title')} />
-          <Field label="Status" options={['Upcoming', 'Completed']} {...set('status')} />
+          <Field
+            label="Event type"
+            options={divisions.map((d) => [d.slug, d.shortName || d.name])}
+            {...set('divisionSlug')}
+          />
           <Field
             label="Event mode"
             options={['Offline (On Campus)', 'Online', 'Hybrid']}
@@ -290,6 +346,13 @@ export function EventsAdmin() {
             {...set('summary')}
           />
           <Field
+            label="One line for the calendar (optional, up to 60 characters)"
+            wide
+            maxLength={60}
+            placeholder="e.g. Design and solder your own board. Left empty, the summary is used."
+            {...set('calendarNote')}
+          />
+          <Field
             label="Full description (optional)"
             wide
             rows={3}
@@ -300,7 +363,7 @@ export function EventsAdmin() {
           {/* 2. Date, Time & Venue */}
           <h4 className="adm-section-title adm-wide">Schedule &amp; Venue</h4>
           <Field label="Start date" type="date" required={!form.eventDateText} {...set('startDate')} />
-          <Field label="End date (optional)" type="date" {...set('endDate')} />
+          <Field label="End date (if more than one day)" type="date" min={form.startDate || undefined} {...set('endDate')} />
           {!form.startDate && form.eventDateText && (
             <Field
               label="Current date text (pick Start date above to update)"
@@ -308,10 +371,14 @@ export function EventsAdmin() {
               {...set('eventDateText')}
             />
           )}
+          {!eventRange(form) && form.eventDateText && (
+            <Field label="Status (until a date is set)" wide options={['Upcoming', 'Completed']} {...set('status')} />
+          )}
           <Field label="Duration" required placeholder="e.g. 2 Days, 3 Hours, Full Day" {...set('duration')} />
           <Field label="Venue / Platform" required placeholder="e.g. CBIT ECE Seminar Hall" {...set('venue')} />
           <Field label="Start time (optional)" type="time" {...set('startTime')} />
           <Field label="End time (optional)" type="time" {...set('endTime')} />
+          <StatusPreview form={form} now={now} />
 
           {/* 3. Participation & Registration */}
           <h4 className="adm-section-title adm-wide">Participation &amp; Registration</h4>
@@ -340,7 +407,7 @@ export function EventsAdmin() {
             wide
             options={[
               ['', 'Reserve Seat form (no fest registration)'],
-              ...siteData.festEvents.map((fe) => [fe.id, `Fest registration: ${fe.name}`]),
+              ...getDhyuthiFestEvents(siteData).map((fe) => [fe.id, `DHYUTHI registration: ${fe.name}`]),
             ]}
             {...set('festLinkedId')}
           />
@@ -354,7 +421,7 @@ export function EventsAdmin() {
             />
           ) : (
             <div className="adm-wide adm-discounts-empty">
-              This event uses checkout &amp; member discounts from its linked <strong>Fest arena</strong> event. Edit discounts there to change what members pay.
+              This event uses checkout &amp; member discounts from its linked <strong>DHYUTHI event</strong>. Edit discounts there to change what members pay.
             </div>
           )}
 
@@ -405,32 +472,57 @@ export function EventsAdmin() {
         </EditorForm>
       )}
 
-      <div className="adm-list">
-        {division?.events.length === 0 && <p className="adm-empty">No events here yet.</p>}
-        {division?.events.map((evt) => {
-          const dLabel = formatEventDate(evt);
-          const durLabel = formatEventDuration(evt);
-          return (
-            <div key={evt.id} className="adm-item">
-              <div className="adm-item-body">
-                <div>
-                  <h3>{evt.title}</h3>
-                  <div className="adm-event-sub">
-                    {dLabel && <span>{dLabel}</span>}
-                    {durLabel && <span>· {durLabel}</span>}
-                    {evt.venue && <span>· {evt.venue}</span>}
+      {import.meta.env.DEV && (
+        <div className="adm-event-samples">
+          <p>
+            {sampleCount > 0
+              ? `${sampleCount} sample events are showing. They are saved only in this browser and never appear on the live website.`
+              : 'Sample events are hidden.'}
+          </p>
+          <Button size="sm" onClick={resetSamples}>{sampleCount > 0 ? 'Reset samples' : 'Show samples'}</Button>
+          {sampleCount > 0 && <Button size="sm" onClick={removeSamples}>Remove samples</Button>}
+        </div>
+      )}
+
+      {!division && (
+        <>
+          <p className="adm-event-hint">Click a date to add an event, or click an event to edit it.</p>
+          <EventCalendar events={allEvents} now={now} onSelect={startEdit} onAddDay={startNew} showDay={savedDay} />
+        </>
+      )}
+
+      {division && (
+        <div className="adm-list">
+          {listed.length === 0 && <p className="adm-empty">No events here yet.</p>}
+          {listed.map((evt) => {
+            const status = getEventStatus(evt, now);
+            const dLabel = formatEventDate(evt);
+            const durLabel = formatEventDuration(evt);
+            return (
+              <div key={evt.id} className="adm-item">
+                <div className="adm-item-body">
+                  <div>
+                    <h3>{evt.title}</h3>
+                    <div className="adm-event-sub">
+                      {dLabel && <span>{dLabel}</span>}
+                      {durLabel && <span>· {durLabel}</span>}
+                      {evt.venue && <span>· {evt.venue}</span>}
+                    </div>
+                    <div className="adm-event-sub">
+                      {[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}
+                    </div>
                   </div>
-                  <div className="adm-event-sub">
-                    {[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}
-                  </div>
+                  <span className="adm-event-badges">
+                    {evt.sample && <Badge>Sample</Badge>}
+                    <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+                  </span>
                 </div>
-                <Badge tone={evt.status === 'Upcoming' ? 'ok' : undefined}>{evt.status}</Badge>
+                <EditDelete name={evt.title} onEdit={() => startEdit(evt)} onDelete={() => handleDelete(evt)} />
               </div>
-              <EditDelete name={evt.title} onEdit={() => startEdit(evt)} onDelete={() => handleDelete(evt.id)} />
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }

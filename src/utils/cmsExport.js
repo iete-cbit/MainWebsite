@@ -36,11 +36,12 @@ export const INITIAL_CMS_STATE = {
 export const PRIVATE_FEST_FIELDS = ['whatsappLink', 'defaultSlot', 'instructions'];
 
 export function withoutPrivateFestDetails(content) {
+  const strip = (evt) =>
+    Object.fromEntries(Object.entries(evt).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)));
   return {
     ...content,
-    festEvents: (content.festEvents || []).map((evt) =>
-      Object.fromEntries(Object.entries(evt).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)))
-    ),
+    festEvents: (content.festEvents || []).map(strip),
+    dhyuthiEvents: (content.dhyuthiEvents || []).map(strip),
   };
 }
 

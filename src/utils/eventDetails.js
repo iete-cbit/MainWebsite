@@ -3,6 +3,7 @@
  * Works identically for new events (separate date/duration/time/venue/fee fields)
  * and older events saved before the upgrade (combined `date` and `format` strings).
  */
+import { eventRange } from './eventSchedule.js';
 
 function parseIsoDate(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return null;
@@ -30,8 +31,9 @@ export function formatTime12h(raw) {
 
 export function formatEventDate(evt) {
   if (!evt) return '';
-  const start = fmtShortDate(evt.startDate);
-  const end = fmtShortDate(evt.endDate);
+  const range = evt.startDate ? eventRange(evt) : null;
+  const start = fmtShortDate(range?.start);
+  const end = fmtShortDate(range?.end);
   if (start && end && end !== start) return `${start} – ${end}`;
   if (start) return start;
   if (evt.eventDateText) return String(evt.eventDateText).trim();
@@ -104,6 +106,7 @@ export function normalizeEventForEditor(evt = {}) {
     title: evt.title || '',
     status: evt.status || 'Upcoming',
     summary: evt.summary || '',
+    calendarNote: evt.calendarNote || '',
     fullDescription: evt.fullDescription || '',
     startDate,
     endDate,

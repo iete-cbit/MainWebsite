@@ -47,9 +47,15 @@
 }
 
 .ev-pill-upcoming {
-  background-color: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  background-color: #0304d2;
+  color: #ffffff;
+  border: 1px solid #0304d2;
+}
+
+.ev-pill-ongoing {
+  background-color: #047857;
+  color: #ffffff;
+  border: 1px solid #047857;
 }
 
 .ev-pill-completed {
@@ -279,4 +285,49 @@
   font-size: 0.75rem;
   color: #64748b;
   margin-top: 0.15rem;
+}
+
+.adm-event-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.adm-event-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.65rem;
+  background-color: #f3f5ff;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.adm-event-status strong {
+  color: #05053a;
+}
+
+.adm-event-hint {
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.adm-event-samples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px dashed #c5ccff;
+  border-radius: 0.75rem;
+  background-color: #f8f9ff;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.adm-event-samples p {
+  flex: 1 1 18rem;
 }

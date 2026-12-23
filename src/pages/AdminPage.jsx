@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   Calendar,
-  Ticket,
   ShoppingBag,
   Cpu,
   MessageCircle,
@@ -37,7 +36,7 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
 import { generateSiteDataModule, downloadTextFile } from '../utils/cmsExport';
-import { EventsAdmin, FestAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
+import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
 import { MembersHubAdmin } from '../components/admin/AdminMembersHub';
 import {
   WingsAdmin,
@@ -490,7 +489,6 @@ function Overview({ setActiveTab, showToast }) {
       tab: 'dhyuthi',
     },
     { label: 'Events', val: totalEvents, tab: 'events' },
-    { label: 'Fest events', val: siteData.festEvents.length, tab: 'fest' },
     { label: 'Vault merch', val: siteData.merchProducts.length, tab: 'merch' },
     { label: 'Vault IDs', val: (siteData.vaultIds || []).length, tab: 'vault-ids' },
     { label: 'Project wings', val: siteData.projectWings.length, tab: 'wings' },
@@ -712,7 +710,6 @@ const NAV = [
       { id: 'announcements', label: 'Announcements', icon: Megaphone },
       { id: 'dhyuthi', label: 'DHYUTHI events', icon: Sparkles },
       { id: 'events', label: 'Events', icon: Calendar },
-      { id: 'fest', label: 'Fest arena', icon: Ticket },
       { id: 'merch', label: 'Vault: Merch', icon: ShoppingBag },
       { id: 'vault-ids', label: 'Vault: IDs', icon: IdCard },
       { id: 'wings', label: 'Project wings', icon: Cpu },
@@ -904,9 +901,8 @@ export default function AdminPage() {
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
           {activeTab === 'announcements' && <AnnouncementsAdmin />}
-          {activeTab === 'dhyuthi' && <DhyuthiAdmin />}
+          {(activeTab === 'dhyuthi' || activeTab === 'fest') && <DhyuthiAdmin />}
           {activeTab === 'events' && <EventsAdmin />}
-          {activeTab === 'fest' && <FestAdmin />}
           {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
           {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}
           {activeTab === 'wings' && <WingsAdmin />}

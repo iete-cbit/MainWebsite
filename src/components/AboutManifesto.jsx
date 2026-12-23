@@ -88,7 +88,6 @@ export default function AboutManifesto() {
                     style={{ '--mf-delay': word.delay }}
                   >
                     <span className="abt-manifesto-glyph">{word.text}</span>
-                    {word.accent && <span className="abt-manifesto-underline" aria-hidden="true" />}
                   </span>
                 </span>
               ))}

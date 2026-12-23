@@ -68,7 +68,11 @@ function EventRow({ event, index, isLast, onOpenGallery }) {
 
   const isReversed = index % 2 === 1;
   const images = (Array.isArray(event.images) ? event.images : []).filter(Boolean);
-  const safeLink = safeAnnouncementLink(event.link);
+  const rawLink = safeAnnouncementLink(event.link);
+  const safeLink =
+    rawLink === '/fest-registrations' && event.id
+      ? `/fest-registrations?event=${encodeURIComponent(event.id)}`
+      : rawLink;
   const hasRedirect = Boolean(safeLink);
   const isExternal = safeLink.startsWith('http://') || safeLink.startsWith('https://');
   const redirectLabel = String(event.linkLabel || '').trim() || 'Register Now';

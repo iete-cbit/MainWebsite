@@ -23,6 +23,7 @@ import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
 import { CBIT_BRANCHES } from '../../data/siteData';
+import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
 
 /* ---------------------------------------------------------------- helpers */
@@ -1303,10 +1304,10 @@ export function RegistrationsAdmin({ showToast }) {
   };
 
   const events = useMemo(() => {
-    const names = new Map(siteData.festEvents.map((e) => [e.id, e.name]));
+    const names = new Map(getDhyuthiFestEvents(siteData).map((e) => [e.id, e.name]));
     records.forEach((r) => names.set(r.eventId, r.eventName));
     return [...names.entries()];
-  }, [siteData.festEvents, records]);
+  }, [siteData.dhyuthiEvents, records]);
 
   const ofEvent = records.filter((r) => eventId === 'all' || r.eventId === eventId);
   const filters = STATUS_FILTERS.map((t) => ({ ...t, count: ofEvent.filter(statusFilter(t.id)).length }));
@@ -1317,11 +1318,13 @@ export function RegistrationsAdmin({ showToast }) {
   );
 
   const exportCsv = () => {
-    const rows = [['Pass', 'Registered', 'Event', 'Team', 'College', 'Track', 'Leader', 'Roll No', 'Email', 'Phone', 'Teammates', 'ISF member', 'ISF ID', 'Waiver verified', 'Slot', 'Fee', 'Status', 'Payment ID', 'Checked in']];
+    const rows = [['Pass', 'Registered', 'Event', 'Team', 'College', 'Track', 'Leader', 'Roll No', 'Email', 'Phone', 'Teammates', 'Custom Fields', 'ISF member', 'ISF ID', 'Waiver verified', 'Slot', 'Fee', 'Status', 'Payment ID', 'Checked in']];
     visible.forEach((r) =>
       rows.push([
         r.id, r.createdAt, r.eventName, r.teamName, r.college, r.track, r.leader?.name, r.leader?.rollNo, r.leader?.email, r.leader?.phone,
-        (r.teammates || []).join('; '), r.isIsfMember ? 'yes' : 'no', r.isfMemberId, r.waiverVerified === null ? '' : r.waiverVerified ? 'yes' : 'NO',
+        (r.teammates || []).join('; '),
+        (r.customAnswers || []).map((a) => `${a.label}: ${a.value}`).join(' | '),
+        r.isIsfMember ? 'yes' : 'no', r.isfMemberId, r.waiverVerified === null ? '' : r.waiverVerified ? 'yes' : 'NO',
         r.slot || '', r.amount, r.status + (r.paymentMode === 'simulator' ? ' (test)' : ''), r.paymentId, r.checkedIn ? 'yes' : 'no',
       ])
     );
@@ -1371,6 +1374,15 @@ export function RegistrationsAdmin({ showToast }) {
                     <div>Leader: {r.leader?.name} ({r.leader?.rollNo})</div>
                     <div>{[r.leader?.email, r.leader?.phone].filter(Boolean).join(' · ')}</div>
                     {r.teammates?.length > 0 && <div>Team: {r.teammates.join(', ')}</div>}
+                    {r.customAnswers?.length > 0 && (
+                      <div className="mt-1 space-y-0.5">
+                        {r.customAnswers.map((a) => (
+                          <div key={a.id || a.label} className="adm-muted">
+                            <strong>{a.label}:</strong> {a.value}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {r.slot && <div>Slot: <strong>{r.slot}</strong></div>}
                     {r.whatsappLink && <div className="adm-ok">Custom WhatsApp link set</div>}
                     {r.specialNotes && <div>Portal note: {r.specialNotes}</div>}

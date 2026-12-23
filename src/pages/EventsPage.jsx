@@ -1,25 +1,44 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, Clock, MapPin } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useSiteData } from '../context/SiteDataContext';
-import { formatEventDate, formatEventDuration, formatEventFeeBadge } from '../utils/eventDetails';
+import { useAllEvents, useNow } from '../utils/useEvents';
+import { removeSamples } from '../utils/sampleEvents';
+import EventCalendar from '../components/EventCalendar';
+import EventDialog from '../components/EventDialog';
 import ScrollRevealText from '../components/ScrollRevealText';
 import ScrollRevealImage from '../components/ScrollRevealImage';
 
 export default function EventsPage() {
   const { siteData } = useSiteData();
   const { eventDivisions } = siteData;
-  const [statusFilter, setStatusFilter] = useState('All');
+  const events = useAllEvents();
+  const now = useNow();
+  const [selected, setSelected] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { hash } = useLocation();
 
-  const allEvents = eventDivisions
-    .flatMap((d) =>
-      d.events.map((e) => ({
-        ...e,
-        divisionName: d.shortName,
-        divisionSlug: d.slug,
-      }))
-    )
-    .filter((e) => statusFilter === 'All' || e.status === statusFilter);
+  const rawDivision = searchParams.get('division') || 'all';
+  const validDivision =
+    rawDivision === 'all' || eventDivisions.some((d) => d.slug === rawDivision)
+      ? rawDivision
+      : 'all';
+
+  const handleDivisionChange = (slug) => {
+    const next = new URLSearchParams(searchParams);
+    if (!slug || slug === 'all') next.delete('division');
+    else next.set('division', slug);
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    if (hash !== '#calendar' && rawDivision === 'all') return;
+    const el = document.getElementById('calendar');
+    if (!el) return;
+    const t = setTimeout(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [hash, rawDivision]);
 
   return (
     <div className="bg-white">
@@ -71,115 +90,35 @@ export default function EventsPage() {
         </div>
       </section>
 
-      {/* Clean Editorial Event List */}
-      <section className="py-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
+      {/* Month calendar */}
+      <section id="calendar" className="cal-section">
+        <div className="cal-wrap">
+          <div className="cal-intro">
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
               Event Calendar
             </ScrollRevealText>
-            <div className="inline-flex bg-iete-50 p-1 rounded-lg border border-slate-200">
-              {['All', 'Upcoming', 'Completed'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setStatusFilter(tab)}
-                  className={`px-4 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
-                    statusFilter === tab
-                      ? 'bg-iete-950 text-white'
-                      : 'text-slate-600 hover:text-iete-950'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
+            <p>Select an event to see its time, venue and how to join.</p>
           </div>
 
-          <div className="divide-y divide-slate-200 border-y border-slate-200">
-            {allEvents.map((evt) => {
-              const dateLabel = String(formatEventDate(evt) || evt.date || '').trim();
-              const durationLabel = String(formatEventDuration(evt) || '').trim();
-              const venueLabel = String(evt.venue ?? '').trim();
-              const feeBadge = String(formatEventFeeBadge(evt) || '').trim();
-              const divName = String(evt.divisionName ?? '').trim();
-              const evtStatus = String(evt.status ?? '').trim();
-              const hasMeta = Boolean(dateLabel || durationLabel || venueLabel || feeBadge);
-              return (
-                <div
-                  key={evt.id}
-                  className="py-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 max-w-2xl">
-                    {(divName || evtStatus) && (
-                      <div className="flex items-center gap-3 text-xs font-mono-tech">
-                        {divName && (
-                          <Link
-                            to={`/events/${evt.divisionSlug}`}
-                            className="text-iete-600 font-semibold hover:underline"
-                          >
-                            {divName}
-                          </Link>
-                        )}
-                        {divName && evtStatus && <span className="text-slate-300">·</span>}
-                        {evtStatus && (
-                          <span
-                            className={
-                              evtStatus === 'Upcoming' ? 'text-emerald-700 font-semibold' : 'text-slate-500'
-                            }
-                          >
-                            {evtStatus}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <h3 className="font-display font-bold text-lg text-iete-950">{evt.title}</h3>
-                    {hasMeta && (
-                      <div className="flex flex-wrap gap-4 text-xs text-slate-500">
-                        {dateLabel && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-iete-600" /> {dateLabel}
-                          </span>
-                        )}
-                        {durationLabel && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-iete-600" /> {durationLabel}
-                          </span>
-                        )}
-                        {venueLabel && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-iete-600" /> {venueLabel}
-                          </span>
-                        )}
-                        {feeBadge && (
-                          <span className="font-semibold text-emerald-700">{feeBadge}</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+          <EventCalendar
+            events={events}
+            now={now}
+            onSelect={setSelected}
+            divisions={eventDivisions}
+            initialDivision={validDivision}
+            onDivisionChange={handleDivisionChange}
+          />
 
-                  <div className="shrink-0">
-                    {evt.festLinkedId ? (
-                      <Link
-                        to={`/fest-registrations?event=${evt.festLinkedId}`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-iete-600 text-white text-xs font-semibold"
-                      >
-                        Register <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                    ) : (
-                      <Link
-                        to={`/events/${evt.divisionSlug}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-iete-600 hover:underline"
-                      >
-                        Details <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {events.some((e) => e.sample) && (
+            <p className="cal-sample-note">
+              Sample events are showing. They are saved only in this browser and never appear on the live website.
+              <button type="button" onClick={removeSamples}>Remove them</button>
+            </p>
+          )}
         </div>
       </section>
+
+      {selected && <EventDialog event={selected} now={now} onClose={() => setSelected(null)} />}
     </div>
   );
 }

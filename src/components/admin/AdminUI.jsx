@@ -158,7 +158,7 @@ export function FormActions({ onCancel, cancelLabel = 'Cancel', children }) {
 }
 
 /** Add / edit form used by all website content screens. */
-export function EditorForm({ title, onSubmit, onCancel, saveLabel = 'Save', children }) {
+export function EditorForm({ title, onSubmit, onCancel, onDelete, saveLabel = 'Save', children }) {
   const ref = useRef(null);
   // Edit can be pressed far down a list, so bring the form into view when it opens.
   useEffect(() => {
@@ -172,6 +172,11 @@ export function EditorForm({ title, onSubmit, onCancel, saveLabel = 'Save', chil
       </div>
       <div className="adm-fields">{children}</div>
       <FormActions onCancel={onCancel}>
+        {onDelete && (
+          <Button variant="danger" icon={Trash2} onClick={onDelete}>
+            Delete
+          </Button>
+        )}
         <Button type="submit" variant="primary">
           {saveLabel}
         </Button>

@@ -873,20 +873,6 @@
   filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.42));
 }
 
-.abt-manifesto-underline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -0.02em;
-  height: clamp(3px, 0.42vw, 5px);
-  border-radius: 999px;
-  background: linear-gradient(90deg, #0304d2, #38bdf8, #e0f2fe);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 820ms 880ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 .abt-manifesto.is-in .abt-manifesto-word {
   opacity: 1;
   letter-spacing: -0.025em;
@@ -897,10 +883,6 @@
 .abt-manifesto.is-in .abt-manifesto-glyph {
   animation: abt-manifesto-shimmer 6s linear infinite;
   animation-delay: calc(var(--mf-delay, 0ms) + 750ms);
-}
-
-.abt-manifesto.is-in .abt-manifesto-underline {
-  transform: scaleX(1);
 }
 
 /* Focus-on-hover: lifts hovered word and softly dims the others */
@@ -928,7 +910,6 @@
 @media (prefers-reduced-motion: reduce) {
   .abt-manifesto-word,
   .abt-manifesto-glyph,
-  .abt-manifesto-underline,
   .abt-manifesto-line,
   .abt-manifesto-diamond,
   .abt-manifesto-aura,

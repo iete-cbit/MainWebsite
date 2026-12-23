@@ -32,6 +32,9 @@ import {
   hasExtraEventDetails,
 } from '../utils/eventDetails';
 import { computeFestPlanPricing } from '../utils/pricing';
+import { getDhyuthiFestEvents } from '../utils/dhyuthi';
+import { getEventStatus } from '../utils/eventSchedule';
+import { useEventDivisions, useNow } from '../utils/useEvents';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
 
@@ -39,9 +42,11 @@ export default function EventDivisionPage() {
   const { divisionSlug } = useParams();
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { eventDivisions, festEvents = [], membershipPlans = [] } = siteData;
+  const { membershipPlans = [] } = siteData;
+  const eventDivisions = useEventDivisions();
+  const now = useNow();
   const division = eventDivisions.find((d) => d.slug === divisionSlug);
-  const festMap = new Map(festEvents.map((fe) => [fe.id, fe]));
+  const festMap = new Map(getDhyuthiFestEvents(siteData).map((fe) => [fe.id, fe]));
   const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
   const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
 
@@ -178,7 +183,7 @@ export default function EventDivisionPage() {
                     const agendaItems = Array.isArray(evt.agenda)
                       ? evt.agenda.map(txt).filter(Boolean)
                       : [];
-                    const evtStatus = txt(evt.status);
+                    const evtStatus = getEventStatus(evt, now);
                     const evtSummary = txt(evt.summary);
 
                     const linkedFest = evt.festLinkedId ? festMap.get(evt.festLinkedId) : null;
@@ -235,9 +240,7 @@ export default function EventDivisionPage() {
                             <div className="ev-pills">
                               {evtStatus && (
                                 <span
-                                  className={`ev-pill ${
-                                    evtStatus === 'Upcoming' ? 'ev-pill-upcoming' : 'ev-pill-completed'
-                                  }`}
+                                  className={`ev-pill ev-pill-${evtStatus.toLowerCase()}`}
                                 >
                                   {evtStatus}
                                 </span>
@@ -411,14 +414,14 @@ export default function EventDivisionPage() {
                             <span />
                           )}
 
-                          {evt.festLinkedId ? (
+                          {evtStatus === 'Completed' ? null : evt.festLinkedId ? (
                             <Link
                               to={`/fest-registrations?event=${evt.festLinkedId}`}
                               className="ev-cta-btn"
                             >
                               Register in Fest Portal <ArrowRight size={14} />
                             </Link>
-                          ) : evtStatus === 'Upcoming' ? (
+                          ) : evtStatus === 'Upcoming' && !evt.sample ? (
                             <button
                               type="button"
                               onClick={() => {

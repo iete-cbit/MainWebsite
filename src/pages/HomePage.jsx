@@ -255,9 +255,8 @@ export default function HomePage() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {eventDivisions.map((div) => (
-              <Link
+              <div
                 key={div.slug}
-                to={`/events/${div.slug}`}
                 className="group rounded-xl bg-iete-50 hover:bg-white border border-slate-200/80 p-6 hover:shadow-md transition-all flex flex-col"
               >
                 <h3 className="font-display font-bold text-lg text-iete-950 group-hover:text-iete-600 mb-2">
@@ -266,11 +265,33 @@ export default function HomePage() {
                 <p className="text-sm text-slate-600 leading-relaxed flex-1 mb-5">
                   {div.tagline}
                 </p>
-                <span className="text-xs font-semibold text-iete-600">
-                  View Division →
-                </span>
-              </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200/80">
+                  <Link
+                    to={`/events/${div.slug}`}
+                    className="text-xs font-semibold text-iete-600 hover:text-iete-700"
+                  >
+                    View Division →
+                  </Link>
+                  <Link
+                    to={`/events?division=${encodeURIComponent(div.slug)}#calendar`}
+                    className="text-xs font-semibold text-slate-600 hover:text-iete-600"
+                  >
+                    View Calendar →
+                  </Link>
+                </div>
+              </div>
             ))}
+          </div>
+
+          <div className="mt-6 pt-2 flex justify-center">
+            <ScrollRevealLink
+              to="/events#calendar"
+              tone="blue"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
+              icon={<ArrowRight className="w-4 h-4" />}
+            >
+              View Calendar
+            </ScrollRevealLink>
           </div>
         </div>
       </section>

@@ -128,7 +128,30 @@ export default function WingDetailPage() {
               Wing Projects
             </ScrollRevealText>
             <div className="space-y-5">
-              {wing.projects.map((proj) => {
+              {wing.projects.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-iete-50 p-8 sm:p-10 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 text-iete-600 flex items-center justify-center mx-auto">
+                    <Rocket className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display font-bold text-lg text-iete-950">
+                    No Projects Listed Yet
+                  </h3>
+                  <p className="text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
+                    New projects for the {wing.shortName || wing.name} are coming soon. Have an idea you&apos;d like to build with our team?
+                  </p>
+                  {!hidePitch && (
+                    <div className="pt-2">
+                      <Link
+                        to={`/projects/${wing.slug}/pitch`}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-xs sm:text-sm transition-colors"
+                      >
+                        <Rocket className="w-4 h-4" /> Pitch a Project
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              ) : (
+              wing.projects.map((proj) => {
                 const projStatus = String(proj.status ?? '').trim();
                 const projMeta = [proj.year, proj.teamSize]
                   .map((v) => String(v ?? '').trim())
@@ -174,7 +197,8 @@ export default function WingDetailPage() {
                     <PhotoGalleryStrip images={proj.images || []} title={proj.title} />
                   </article>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
         </div>

@@ -2,6 +2,17 @@ import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, Check, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { MEMBERSHIP_PLANS } from '../../data/siteData';
+import {
+  buildNormalizedPlanDiscounts,
+  computeFestPlanPricing,
+} from '../../utils/pricing';
+import {
+  DEFAULT_FEST_NAME,
+  CUSTOM_FIELD_TYPES,
+  normalizeFormConfig,
+  normalizeCustomFields,
+} from '../../utils/dhyuthi';
+import { PlanDiscountsEditor } from './AdminCatalogEditors';
 import { AnnouncementTicker, safeAnnouncementLink } from '../AnnouncementBar';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
@@ -901,8 +912,27 @@ export function DhyuthiAdmin() {
     title: '',
     tag: '',
     description: '',
-    link: '',
+    link: '/fest-registrations',
     linkLabel: 'Register Now',
+    festName: DEFAULT_FEST_NAME,
+    badge: '',
+    date: '',
+    time: '',
+    venue: '',
+    teamSize: '1 – 4 Members',
+    minTeam: 1,
+    maxTeam: 4,
+    isfFee: 0,
+    standardFee: 100,
+    planDiscounts: {},
+    prizePool: '',
+    tracksText: '',
+    rulesText: '',
+    defaultSlot: '',
+    whatsappLink: '',
+    instructions: '',
+    formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
+    customFields: [],
     images: [],
   });
 
@@ -916,6 +946,25 @@ export function DhyuthiAdmin() {
       description: '',
       link: '/fest-registrations',
       linkLabel: 'Register Now',
+      festName: DEFAULT_FEST_NAME,
+      badge: 'DHYUTHI EVENT',
+      date: '',
+      time: '',
+      venue: 'CBIT ECE Block',
+      teamSize: '1 – 4 Members',
+      minTeam: 1,
+      maxTeam: 4,
+      isfFee: 0,
+      standardFee: 100,
+      planDiscounts: {},
+      prizePool: '',
+      tracksText: '',
+      rulesText: 'Carry valid college ID card.\nReport 15 mins before event start.',
+      defaultSlot: '',
+      whatsappLink: '',
+      instructions: '',
+      formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
+      customFields: [],
       images: [],
     });
   };
@@ -925,13 +974,84 @@ export function DhyuthiAdmin() {
     setEditing(item.id);
     setForm({
       id: item.id,
-      title: item.title || '',
+      title: item.title || item.name || '',
       tag: item.tag || '',
       description: item.description || '',
-      link: item.link || '',
+      link: item.link || '/fest-registrations',
       linkLabel: item.linkLabel || 'Register Now',
+      festName: item.festName || DEFAULT_FEST_NAME,
+      badge: item.badge || '',
+      date: item.date || '',
+      time: item.time || '',
+      venue: item.venue || '',
+      teamSize: item.teamSize || '',
+      minTeam: Number(item.minTeam) || 1,
+      maxTeam: Number(item.maxTeam) || 4,
+      isfFee: Number(item.isfFee) || 0,
+      standardFee: Number(item.standardFee) || 0,
+      planDiscounts: item.planDiscounts || {},
+      prizePool: item.prizePool || '',
+      tracksText: Array.isArray(item.tracks) ? item.tracks.join(', ') : '',
+      rulesText: Array.isArray(item.rules) ? item.rules.join('\n') : '',
+      defaultSlot: item.defaultSlot || '',
+      whatsappLink: item.whatsappLink || '',
+      instructions: item.instructions || '',
+      formConfig: normalizeFormConfig(item),
+      customFields: normalizeCustomFields(item.customFields).map((f) => ({
+        ...f,
+        optionsText: (f.options || []).join(', '),
+      })),
       images: Array.isArray(item.images) ? item.images : [],
     });
+  };
+
+  const addCustomField = () => {
+    setForm((prev) => ({
+      ...prev,
+      customFields: [
+        ...(prev.customFields || []),
+        {
+          id: `cf_${Date.now()}`,
+          label: '',
+          type: 'text',
+          required: false,
+          placeholder: '',
+          optionsText: '',
+        },
+      ],
+    }));
+  };
+
+  const updateCustomField = (idx, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      customFields: (prev.customFields || []).map((f, i) => (i === idx ? { ...f, ...patch } : f)),
+    }));
+  };
+
+  const moveCustomField = (idx, delta) => {
+    setForm((prev) => {
+      const next = [...(prev.customFields || [])];
+      const target = idx + delta;
+      if (target < 0 || target >= next.length) return prev;
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, customFields: next };
+    });
+  };
+
+  const removeCustomField = (idx) => {
+    setForm((prev) => ({
+      ...prev,
+      customFields: (prev.customFields || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const setFc = (key, val) => {
+    setForm((prev) => ({
+      ...prev,
+      formConfig: { ...normalizeFormConfig(prev), [key]: val },
+    }));
   };
 
   const handleSave = (e) => {
@@ -951,13 +1071,58 @@ export function DhyuthiAdmin() {
       setFormError('Enter an internal path starting with / (e.g. /fest-registrations) or a valid https:// URL.');
       return;
     }
+    const minTeam = Math.max(1, Number(form.minTeam) || 1);
+    const maxTeam = Math.max(minTeam, Number(form.maxTeam) || minTeam);
+    const stdFee = Math.max(0, Number(form.standardFee) || 0);
+    const isfFeeNum = Math.max(0, Number(form.isfFee) || 0);
+    const mergedDiscounts = {
+      ...(form.planDiscounts || {}),
+      ...buildNormalizedPlanDiscounts(siteData.membershipPlans || [], {
+        standardFee: stdFee,
+        isfFee: isfFeeNum,
+        planDiscounts: form.planDiscounts,
+      }),
+    };
     const record = {
       id: form.id,
       title,
       tag: form.tag.trim(),
       description,
-      link: cleanLink,
+      link: cleanLink || '/fest-registrations',
       linkLabel: form.linkLabel.trim() || 'Register Now',
+      festName: form.festName.trim() || DEFAULT_FEST_NAME,
+      badge: form.badge.trim(),
+      date: form.date.trim(),
+      time: form.time.trim(),
+      venue: form.venue.trim(),
+      teamSize: form.teamSize.trim(),
+      minTeam,
+      maxTeam,
+      isfFee: isfFeeNum,
+      standardFee: stdFee,
+      planDiscounts: mergedDiscounts,
+      prizePool: form.prizePool.trim(),
+      tracks: form.tracksText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      rules: form.rulesText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      defaultSlot: form.defaultSlot.trim(),
+      whatsappLink: form.whatsappLink.trim(),
+      instructions: form.instructions.trim(),
+      formConfig: {
+        showTeamName: form.formConfig?.showTeamName !== false,
+        requireTeamName: Boolean(form.formConfig?.requireTeamName),
+        showCollege: form.formConfig?.showCollege !== false,
+        requireCollege: form.formConfig?.requireCollege !== false,
+        showTrack: form.formConfig?.showTrack !== false,
+        requireTrack: form.formConfig?.requireTrack !== false,
+        showTeammates: form.formConfig?.showTeammates !== false,
+      },
+      customFields: normalizeCustomFields(form.customFields),
       images: (form.images || []).filter(Boolean),
     };
     updateSection('dhyuthiEvents', (prev) => {
@@ -1000,7 +1165,7 @@ export function DhyuthiAdmin() {
     <>
       <PageHeader
         title="DHYUTHI events"
-        text={`${list.length} event${list.length === 1 ? '' : 's'} shown inside the DHYUTHI showcase on the Home page. Changes save live automatically.`}
+        text={`${list.length} event${list.length === 1 ? '' : 's'} shown in BOTH the Home page DHYUTHI showcase and the Fest Registrations page (/fest-registrations). Sign-ups appear under Fest registrations.`}
       >
         <Button variant="primary" icon={Plus} onClick={startNew}>
           Add DHYUTHI event
@@ -1023,6 +1188,8 @@ export function DhyuthiAdmin() {
               {formError}
             </div>
           )}
+
+          <h4 className="adm-section-title adm-wide">Showcase Details (Home page &amp; Fest card)</h4>
           <Field
             label="Event title"
             required
@@ -1046,20 +1213,192 @@ export function DhyuthiAdmin() {
             {...set('description')}
           />
           <Field
-            label="Redirect link (optional — /path or https:// URL)"
+            label="Redirect link (defaults to /fest-registrations)"
             maxLength={400}
-            placeholder="e.g. /fest-registrations or https://forms.gle/..."
+            placeholder="/fest-registrations"
             {...set('link')}
           />
           <Field
-            label="Redirect button label (optional)"
+            label="Redirect button label"
             maxLength={40}
-            placeholder="e.g. Register Now, Learn More"
+            placeholder="Register Now"
             {...set('linkLabel')}
           />
+
+          <h4 className="adm-section-title adm-wide">Registration Details (/fest-registrations)</h4>
+          <Field label="Fest name" placeholder={DEFAULT_FEST_NAME} {...set('festName')} />
+          <Field label="Prize pool (optional)" placeholder="e.g. ₹10,000 + Certificates" {...set('prizePool')} />
+          <Field label="Date (optional)" placeholder="e.g. 24 Feb 2027" {...set('date')} />
+          <Field label="Time (optional)" placeholder="e.g. 10:00 AM – 01:00 PM" {...set('time')} />
+          <Field label="Venue (optional)" wide placeholder="e.g. CBIT ECE Block" {...set('venue')} />
+          <div className="adm-fields adm-fields--3 adm-wide">
+            <Field label="Smallest team" type="number" min={1} {...set('minTeam')} />
+            <Field label="Largest team" type="number" min={1} {...set('maxTeam')} />
+            <Field label="Team size shown" placeholder="e.g. 2 – 4 Members" {...set('teamSize')} />
+          </div>
+          <Field label="Default member fee (₹)" type="number" min={0} {...set('isfFee')} />
+          <Field label="Non-member fee (₹)" type="number" min={0} {...set('standardFee')} />
+          <PlanDiscountsEditor
+            plans={siteData.membershipPlans || []}
+            standardFee={form.standardFee}
+            isfFee={form.isfFee}
+            planDiscounts={form.planDiscounts || {}}
+            onChange={(next) => setForm({ ...form, planDiscounts: next })}
+          />
+          <Field
+            label="Tracks / categories (optional, comma-separated)"
+            wide
+            placeholder="e.g. Hardware, Software, General"
+            {...set('tracksText')}
+          />
+          <Field
+            label="Rules & guidelines (optional, one per line)"
+            wide
+            rows={3}
+            placeholder={"Carry valid college ID card.\nReport 15 mins before event start."}
+            {...set('rulesText')}
+          />
+
+          <h4 className="adm-section-title adm-wide">Registration Form Fields (Unique to this event)</h4>
+          <p className="adm-muted adm-wide" style={{ marginTop: '-0.35rem' }}>
+            <strong>Team Leader Name, Roll No., Email &amp; Mobile</strong> are always collected (needed for entry QR &amp; member discounts). Toggle optional built-in fields and add custom questions below.
+          </p>
+
+          <div className="adm-wide adm-form-toggles">
+            {[
+              { key: 'showTeamName', reqKey: 'requireTeamName', label: 'Team Name' },
+              { key: 'showCollege', reqKey: 'requireCollege', label: 'College Name' },
+              { key: 'showTrack', reqKey: 'requireTrack', label: 'Track dropdown (when tracks listed)' },
+              { key: 'showTeammates', reqKey: null, label: 'Teammates list (when max team > 1)' },
+            ].map((item) => {
+              const shown = form.formConfig?.[item.key] !== false;
+              return (
+                <div key={item.key} className="adm-form-toggle-row">
+                  <label className="adm-check">
+                    <input
+                      type="checkbox"
+                      checked={shown}
+                      onChange={(e) => setFc(item.key, e.target.checked)}
+                    />
+                    <strong>{item.label}</strong>
+                  </label>
+                  {item.reqKey && (
+                    <label className="adm-check">
+                      <input
+                        type="checkbox"
+                        disabled={!shown}
+                        checked={shown && Boolean(form.formConfig?.[item.reqKey])}
+                        onChange={(e) => setFc(item.reqKey, e.target.checked)}
+                      />
+                      <span>Required</span>
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="adm-wide adm-cf-list">
+            <div className="adm-cf-head">
+              <span className="adm-label">Custom fields ({(form.customFields || []).length})</span>
+              <Button size="sm" icon={Plus} disabled={(form.customFields || []).length >= 25} onClick={addCustomField}>
+                Add field
+              </Button>
+            </div>
+            {(form.customFields || []).length === 0 && (
+              <p className="adm-muted">No custom fields yet. Add fields like &ldquo;Pitch Deck URL&rdquo;, &ldquo;Bot Weight (kg)&rdquo;, or &ldquo;Branch&rdquo;.</p>
+            )}
+            {(form.customFields || []).map((cf, idx) => (
+              <div key={cf.id || idx} className="adm-cf-card">
+                <div className="adm-fields adm-fields--3">
+                  <Field
+                    label="Field label"
+                    placeholder="e.g. Startup Pitch Deck URL"
+                    value={cf.label}
+                    onChange={(v) => updateCustomField(idx, { label: v })}
+                  />
+                  <Field
+                    label="Input type"
+                    options={CUSTOM_FIELD_TYPES}
+                    value={cf.type}
+                    onChange={(v) => updateCustomField(idx, { type: v })}
+                  />
+                  {cf.type === 'select' ? (
+                    <Field
+                      label="Options (comma-separated)"
+                      placeholder="e.g. Beginner, Intermediate, Pro"
+                      value={cf.optionsText ?? (cf.options || []).join(', ')}
+                      onChange={(v) => updateCustomField(idx, { optionsText: v })}
+                    />
+                  ) : cf.type === 'checkbox' ? (
+                    <div className="adm-cf-placeholder-note">Tick-box confirmation field</div>
+                  ) : (
+                    <Field
+                      label="Placeholder (optional)"
+                      placeholder="e.g. Paste Google Drive link"
+                      value={cf.placeholder || ''}
+                      onChange={(v) => updateCustomField(idx, { placeholder: v })}
+                    />
+                  )}
+                </div>
+                <div className="adm-cf-actions">
+                  <label className="adm-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(cf.required)}
+                      onChange={(e) => updateCustomField(idx, { required: e.target.checked })}
+                    />
+                    Required
+                  </label>
+                  <div className="adm-cf-btns">
+                    <button
+                      type="button"
+                      className="adm-ann-move"
+                      disabled={idx === 0}
+                      onClick={() => moveCustomField(idx, -1)}
+                      title="Move up"
+                      aria-label="Move field up"
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-ann-move"
+                      disabled={idx === (form.customFields || []).length - 1}
+                      onClick={() => moveCustomField(idx, 1)}
+                      title="Move down"
+                      aria-label="Move field down"
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </button>
+                    <Button
+                      size="icon"
+                      variant="danger"
+                      icon={Trash2}
+                      title="Remove field"
+                      aria-label="Remove field"
+                      onClick={() => removeCustomField(idx)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <h4 className="adm-section-title adm-wide">Only registered students see these, after signing in</h4>
+          <Field label="Default slot or batch" placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
+          <Field label="WhatsApp group link" type="url" placeholder="https://chat.whatsapp.com/..." {...set('whatsappLink')} />
+          <Field
+            label="Instructions"
+            wide
+            rows={2}
+            placeholder="e.g. Bring a laptop and report at the ECE desk."
+            {...set('instructions')}
+          />
+
           <div className="adm-wide">
             <MultiImagePickerField
-              label="Event photos (first 3 fan out in the card stack; extra photos show +MORE)"
+              label="Event photos (first 3 fan out on Home; all show on gallery & Fest Registrations)"
               images={form.images || []}
               onChange={(imgs) => setForm({ ...form, images: imgs })}
             />
@@ -1075,6 +1414,15 @@ export function DhyuthiAdmin() {
         )}
         {list.map((item, idx) => {
           const imgs = (Array.isArray(item.images) ? item.images : []).filter(Boolean);
+          const feeLabel = (siteData.membershipPlans || [])
+            .map((p) => {
+              const pp = computeFestPlanPricing(item, p.id);
+              if (!pp.hasDiscount) return null;
+              return `${p.year || p.badge || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+            })
+            .filter(Boolean)
+            .join(' · ');
+          const stdFee = Number(item.standardFee) || 0;
           return (
             <div key={item.id || idx} className="adm-item">
               <div className="adm-item-body">
@@ -1106,9 +1454,8 @@ export function DhyuthiAdmin() {
                     {String(idx + 1).padStart(2, '0')} · {item.title}
                   </h3>
                   <div>
-                    {item.link
-                      ? `${item.linkLabel || 'Register Now'} → ${item.link}`
-                      : 'No redirect link'}
+                    {[item.date, item.venue, stdFee > 0 ? `Standard ₹${stdFee}` : 'Free'].filter(Boolean).join(' · ')}
+                    {feeLabel ? ` · ${feeLabel}` : ''}
                   </div>
                   <div className="adm-ann-badges">
                     {item.tag && <Badge tone="info">{item.tag}</Badge>}

@@ -1451,3 +1451,77 @@ textarea.adm-input {
   width: 11.75rem;
 }
 
+/* ---------------- Per-event Registration Form Builder ---------------- */
+
+.adm-form-toggles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (min-width: 48rem) {
+  .adm-form-toggles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.adm-form-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.625rem 0.85rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.625rem;
+  background-color: #ffffff;
+  font-size: 0.78rem;
+}
+
+.adm-cf-list {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 0.25rem;
+}
+
+.adm-cf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.adm-cf-card {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  background-color: #f8fafc;
+}
+
+.adm-cf-placeholder-note {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 0.55rem;
+  font-size: 0.75rem;
+  color: var(--color-slate-500);
+}
+
+.adm-cf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--color-slate-200);
+}
+
+.adm-cf-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+

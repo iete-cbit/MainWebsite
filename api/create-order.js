@@ -16,6 +16,11 @@ import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
 import { isExecutiveBoard } from './_lib/interviews.js';
+import {
+  getDhyuthiFestEvents,
+  normalizeFormConfig,
+  validateAndCleanCustomAnswers,
+} from '../src/utils/dhyuthi.js';
 import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
 import {
   priceMerch,
@@ -256,21 +261,48 @@ async function buildFest(body, content, { session, student } = {}) {
     }
   }
 
-  const priced = priceFest(content.festEvents, clean(body.eventId, 80), {
+  const priced = priceFest(getDhyuthiFestEvents(content), clean(body.eventId, 80), {
     isIsfMember,
     planId: appliedPlanId,
   });
   const { event, total, standardFee, memberDiscount, discountAmount } = priced;
-  const teammates = (Array.isArray(body.teammates) ? body.teammates : [])
-    .map((t) => clean(t, 100))
-    .filter(Boolean);
+  const fc = normalizeFormConfig(event);
+
+  const rawTeamName = fc.showTeamName ? clean(body.teamName, 80) : '';
+  if (fc.showTeamName && fc.requireTeamName && !rawTeamName) {
+    throw httpError(400, 'Please enter your team name.');
+  }
+
+  const rawCollege = fc.showCollege ? clean(body.college, 120) : '';
+  if (fc.showCollege && fc.requireCollege && !rawCollege) {
+    throw httpError(400, 'Please enter your college name.');
+  }
+
+  const teammates =
+    fc.showTeammates && event.maxTeam > 1
+      ? (Array.isArray(body.teammates) ? body.teammates : [])
+          .map((t) => clean(t, 100))
+          .filter(Boolean)
+      : [];
   if (event.maxTeam && teammates.length + 1 > event.maxTeam) {
     throw httpError(400, `This event allows at most ${event.maxTeam} members per team.`);
   }
-  const track = clean(body.track, 120);
-  if (event.tracks?.length && track && !event.tracks.includes(track)) {
-    throw httpError(400, 'Please pick one of the listed tracks.');
+
+  const track = fc.showTrack && event.tracks?.length ? clean(body.track, 120) : '';
+  if (fc.showTrack && event.tracks?.length) {
+    if (fc.requireTrack && !track) {
+      throw httpError(400, 'Please pick one of the listed tracks.');
+    }
+    if (track && !event.tracks.includes(track)) {
+      throw httpError(400, 'Please pick one of the listed tracks.');
+    }
   }
+
+  const { answers: customAnswers, error: customErr } = validateAndCleanCustomAnswers(
+    event,
+    body.customAnswers
+  );
+  if (customErr) throw httpError(400, customErr);
 
   return {
     id: makeId('FEST'),
@@ -279,11 +311,12 @@ async function buildFest(body, content, { session, student } = {}) {
     eventName: event.name,
     eventDate: event.date,
     venue: event.venue,
-    teamName: clean(body.teamName, 80) || leader.name,
-    college: clean(body.college, 120),
+    teamName: rawTeamName || leader.name,
+    college: rawCollege,
     track,
     leader,
     teammates,
+    customAnswers,
     isIsfMember,
     isfMemberId,
     appliedPlanId,

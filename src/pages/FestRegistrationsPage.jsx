@@ -17,18 +17,29 @@ import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
 import { computeFestPlanPricing } from '../utils/pricing';
+import {
+  getDhyuthiFestEvents,
+  normalizeFormConfig,
+  validateAndCleanCustomAnswers,
+} from '../utils/dhyuthi';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { festEvents, membershipPlans = [] } = siteData;
+  const { membershipPlans = [] } = siteData;
+  const festEvents = getDhyuthiFestEvents(siteData);
   const [searchParams] = useSearchParams();
   const initialSlug = searchParams.get('event');
   const [selectedEventId, setSelectedEventId] = useState(
     () => (festEvents.find((f) => f.id === initialSlug) || festEvents[0])?.id || ''
   );
+  useEffect(() => {
+    if (initialSlug && festEvents.some((f) => f.id === initialSlug)) {
+      setSelectedEventId(initialSlug);
+    }
+  }, [initialSlug, festEvents.length]);
   const selectedEvent = festEvents.find((f) => f.id === selectedEventId) || festEvents[0];
 
   const [teamName, setTeamName] = useState('');
@@ -36,6 +47,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   const [selectedTrack, setSelectedTrack] = useState(selectedEvent?.tracks?.[0] || '');
   const [leader, setLeader] = useState({ name: '', rollNo: '', email: '', phone: '' });
   const [members, setMembers] = useState(['']);
+  const [customAnswers, setCustomAnswers] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -50,8 +62,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
 
   useEffect(() => {
     setSelectedTrack(selectedEvent?.tracks?.[0] || '');
+    setCustomAnswers({});
     setError('');
-  }, [selectedEvent]);
+  }, [selectedEvent?.id]);
 
   useEffect(() => {
     localStorage.setItem('cbit_iete_fest_tickets', JSON.stringify(tickets));
@@ -113,11 +126,31 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     setMembers(members.filter((_, i) => i !== idx));
   };
 
+  const fc = normalizeFormConfig(selectedEvent);
+  const customFields = Array.isArray(selectedEvent.customFields) ? selectedEvent.customFields : [];
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     if (!leader.name.trim() || !leader.rollNo.trim() || !leader.email.trim() || !leader.phone.trim()) {
       setError('Please complete all required team leader fields.');
+      return;
+    }
+    if (fc.showTeamName && fc.requireTeamName && !teamName.trim()) {
+      setError('Please enter your team name.');
+      return;
+    }
+    if (fc.showCollege && fc.requireCollege && !college.trim()) {
+      setError('Please enter your college name.');
+      return;
+    }
+    if (fc.showTrack && selectedEvent.tracks.length > 0 && fc.requireTrack && !selectedTrack) {
+      setError('Please choose a track.');
+      return;
+    }
+    const { error: customErr } = validateAndCleanCustomAnswers(selectedEvent, customAnswers);
+    if (customErr) {
+      setError(customErr);
       return;
     }
 
@@ -127,11 +160,12 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         {
           kind: 'fest',
           eventId: selectedEvent.id,
-          teamName,
-          college,
-          track: selectedTrack,
+          teamName: fc.showTeamName ? teamName : '',
+          college: fc.showCollege ? college : '',
+          track: fc.showTrack && selectedEvent.tracks.length > 0 ? selectedTrack : '',
           leader,
-          teammates: members.filter((m) => m.trim()),
+          teammates: fc.showTeammates ? members.filter((m) => m.trim()) : [],
+          customAnswers,
         },
         { onOpenSimulator }
       );
@@ -154,6 +188,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       ]);
       setTeamName('');
       setMembers(['']);
+      setCustomAnswers({});
     } catch (err) {
       setError(err.message);
     } finally {
@@ -189,13 +224,13 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       <section className="bg-iete-950 text-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-            Direct Fest Registrations · No Google Forms
+            DHYUTHI · Direct Fest Registrations
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
-            Fest Arena &amp; Instant Registration
+            DHYUTHI Fest Registrations
           </h1>
           <p className="text-slate-300 max-w-2xl text-base sm:text-lg leading-relaxed">
-            Pick any fest event below to read its guidelines and register your team directly.
+            Pick any DHYUTHI event below to read its details and register your team directly.
           </p>
           <div className="mt-5">
             <Link
@@ -266,6 +301,12 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                 <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl text-iete-950">
                   {String(selectedEvent.name)}
                 </ScrollRevealText>
+
+                {String(selectedEvent.description ?? '').trim() && (
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    {selectedEvent.description}
+                  </p>
+                )}
 
                 <PhotoGalleryStrip
                   images={selectedEvent.images || []}
@@ -428,36 +469,45 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               </div>
             )}
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <input
-                type="text"
-                required={selectedEvent.minTeam > 1}
-                placeholder={selectedEvent.minTeam === 1 ? 'Team Name (Optional)' : 'Team Name *'}
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-              />
-              <input
-                type="text"
-                required
-                placeholder="College Name"
-                value={college}
-                onChange={(e) => setCollege(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
+            {(fc.showTeamName || fc.showCollege) && (
+              <div className={`grid ${fc.showTeamName && fc.showCollege ? 'sm:grid-cols-2' : ''} gap-4`}>
+                {fc.showTeamName && (
+                  <input
+                    type="text"
+                    required={fc.requireTeamName}
+                    placeholder={fc.requireTeamName ? 'Team Name *' : 'Team Name (Optional)'}
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                  />
+                )}
+                {fc.showCollege && (
+                  <input
+                    type="text"
+                    required={fc.requireCollege}
+                    placeholder={fc.requireCollege ? 'College Name *' : 'College Name (Optional)'}
+                    value={college}
+                    onChange={(e) => setCollege(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                  />
+                )}
+              </div>
+            )}
 
-            <select
-              value={selectedTrack}
-              onChange={(e) => setSelectedTrack(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
-            >
-              {selectedEvent.tracks.map((tr) => (
-                <option key={tr} value={tr}>
-                  Track: {tr}
-                </option>
-              ))}
-            </select>
+            {fc.showTrack && selectedEvent.tracks.length > 0 && (
+              <select
+                required={fc.requireTrack}
+                value={selectedTrack}
+                onChange={(e) => setSelectedTrack(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                {selectedEvent.tracks.map((tr) => (
+                  <option key={tr} value={tr}>
+                    Track: {tr}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <div className="grid sm:grid-cols-2 gap-4">
               <input
@@ -494,7 +544,78 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               />
             </div>
 
-            {selectedEvent.maxTeam > 1 && (
+            {customFields.length > 0 && (
+              <div className="space-y-3.5 pt-2 border-t border-slate-100">
+                {customFields.map((field) => {
+                  const val = customAnswers[field.id] ?? '';
+                  const setVal = (next) =>
+                    setCustomAnswers((prev) => ({ ...prev, [field.id]: next }));
+                  if (field.type === 'checkbox') {
+                    return (
+                      <label
+                        key={field.id}
+                        className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          required={field.required}
+                          checked={Boolean(val)}
+                          onChange={(e) => setVal(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          {field.label}
+                          {field.required ? ' *' : ''}
+                        </span>
+                      </label>
+                    );
+                  }
+                  return (
+                    <div key={field.id}>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {field.label}
+                        {field.required ? ' *' : ''}
+                      </label>
+                      {field.type === 'textarea' ? (
+                        <textarea
+                          rows={3}
+                          required={field.required}
+                          placeholder={field.placeholder || ''}
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                        />
+                      ) : field.type === 'select' ? (
+                        <select
+                          required={field.required}
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg bg-white"
+                        >
+                          <option value="">Select {field.label}...</option>
+                          {(field.options || []).map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={field.type}
+                          required={field.required}
+                          placeholder={field.placeholder || ''}
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {fc.showTeammates && selectedEvent.maxTeam > 1 && (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-700">
