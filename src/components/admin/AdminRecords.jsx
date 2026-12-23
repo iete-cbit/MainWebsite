@@ -967,6 +967,9 @@ export function MembersAdmin({ showToast }) {
             <Field
               label="Branch"
               options={CBIT_BRANCHES.map((b) => [b.value, b.label])}
+              allowCustom
+              customLabel="Choose another…"
+              customPlaceholder="e.g. M.Tech VLSI, Visiting Student"
               {...setMember('branch')}
             />
             <Field label="Email" {...setMember('email')} />

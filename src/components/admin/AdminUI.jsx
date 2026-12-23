@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pencil, Search, Trash2, X } from 'lucide-react';
 
 /**
@@ -111,28 +111,104 @@ export function Badge({ tone, icon: Icon, children }) {
   );
 }
 
+const CUSTOM_SENTINEL = '__adm_custom__';
+
 /** Labelled text box, text area (rows) or dropdown (options). onChange receives the new value. */
-export function Field({ label, wide, rows, options, value, onChange, children, ...props }) {
+export function Field({
+  label,
+  wide,
+  rows,
+  options,
+  value,
+  onChange,
+  allowCustom = false,
+  customLabel = 'Choose another…',
+  customPlaceholder = 'Enter custom value',
+  children,
+  ...props
+}) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const customRef = useRef(null);
+
+  const normalizedOptions = options
+    ? options.map((o) => (Array.isArray(o) ? o : [o, o]))
+    : [];
+  const optionValues = new Set(normalizedOptions.map(([val]) => String(val)));
+  const strVal = value ?? '';
+  const hasUnlistedValue =
+    allowCustom && strVal !== '' && !optionValues.has(String(strVal));
+  const showCustomInput = allowCustom && (customOpen || hasUnlistedValue);
+
+  useEffect(() => {
+    if (customOpen) {
+      customRef.current?.focus();
+    }
+  }, [customOpen]);
+
   const shared = {
     className: 'adm-input',
-    value: value ?? '',
+    value: strVal,
     onChange: (e) => onChange(e.target.value),
     ...props,
   };
+
   let control = children;
   if (!control && options) {
-    control = (
-      <select {...shared}>
-        {options.map((o) => {
-          const [val, text] = Array.isArray(o) ? o : [o, o];
-          return (
-            <option key={val} value={val}>
+    if (allowCustom) {
+      const selectValue = showCustomInput ? CUSTOM_SENTINEL : strVal;
+      control = (
+        <div className="adm-field-stack">
+          <select
+            className="adm-input"
+            value={selectValue}
+            disabled={props.disabled}
+            required={props.required && !showCustomInput}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === CUSTOM_SENTINEL) {
+                setCustomOpen(true);
+                if (optionValues.has(String(strVal))) {
+                  onChange('');
+                }
+              } else {
+                setCustomOpen(false);
+                onChange(next);
+              }
+            }}
+          >
+            {normalizedOptions.map(([val, text]) => (
+              <option key={String(val)} value={val}>
+                {text}
+              </option>
+            ))}
+            <option value={CUSTOM_SENTINEL}>{customLabel}</option>
+          </select>
+          {showCustomInput && (
+            <input
+              ref={customRef}
+              type="text"
+              className="adm-input adm-field-custom"
+              value={strVal}
+              disabled={props.disabled}
+              required={props.required}
+              placeholder={customPlaceholder}
+              aria-label={`${label} (custom)`}
+              onChange={(e) => onChange(e.target.value)}
+            />
+          )}
+        </div>
+      );
+    } else {
+      control = (
+        <select {...shared}>
+          {normalizedOptions.map(([val, text]) => (
+            <option key={String(val)} value={val}>
               {text}
             </option>
-          );
-        })}
-      </select>
-    );
+          ))}
+        </select>
+      );
+    }
   } else if (!control) {
     control = rows ? <textarea rows={rows} {...shared} /> : <input type="text" {...shared} />;
   }

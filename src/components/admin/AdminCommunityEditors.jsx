@@ -381,13 +381,38 @@ export function DirectoryAdmin() {
           onCancel={() => setEditing(null)}
         >
           <Field label="Full name" required {...set('name')} />
-          <Field label="Group" options={['Core Committee', 'Alumni']} {...set('roleType')} />
+          <Field
+            label="Group"
+            required
+            options={[
+              ...new Set([
+                'Core Committee',
+                'Alumni',
+                ...siteData.directory.map((p) => p.roleType),
+              ].filter(Boolean)),
+            ]}
+            allowCustom
+            customLabel="Choose another…"
+            customPlaceholder="e.g. Faculty Advisor, Sub-Core, Mentor"
+            {...set('roleType')}
+          />
           <Field label="Role or job title" required {...set('title')} />
           <Field label="Batch" placeholder="e.g. B.E. ECE '27 or Alumni · ECE '24" {...set('batch')} />
           <Field label="Organization or lab" {...set('org')} />
           <Field
             label="Area"
-            options={['VLSI & Silicon', 'Embedded & IoT', 'RF & Telecom', 'Higher Studies / MS / GATE']}
+            options={[
+              ...new Set([
+                'VLSI & Silicon',
+                'Embedded & IoT',
+                'RF & Telecom',
+                'Higher Studies / MS / GATE',
+                ...siteData.directory.map((p) => p.wing),
+              ].filter(Boolean)),
+            ]}
+            allowCustom
+            customLabel="Choose another…"
+            customPlaceholder="e.g. AI & ML, Robotics, Cyber Security"
             {...set('wing')}
           />
           <Field label="LinkedIn" type="url" {...set('linkedin')} />
@@ -515,7 +540,15 @@ export function MembershipAdmin() {
               ['2nd Year', '2nd Year'],
               ['3rd Year', '3rd Year'],
               ['4th Year', '4th Year'],
+              ...siteData.membershipPlans
+                .map((p) => String(p.year || '').trim())
+                .filter((y) => y && !['1st Year', '2nd Year', '3rd Year', '4th Year'].includes(y))
+                .filter((y, i, arr) => arr.indexOf(y) === i)
+                .map((y) => [y, y]),
             ]}
+            allowCustom
+            customLabel="Choose another…"
+            customPlaceholder="e.g. M.Tech, Lateral Entry, Alumni"
             {...set('year')}
           />
           <Field label="Price (₹)" type="number" min={0} required {...set('price')} />

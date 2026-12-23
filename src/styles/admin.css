@@ -1524,4 +1524,23 @@ textarea.adm-input {
   gap: 0.35rem;
 }
 
+/* ---------------- Inline "Choose another…" input inside dropdown fields ---------------- */
+
+.adm-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.adm-field-custom {
+  border-color: var(--color-iete-300);
+  background-color: var(--color-iete-50);
+}
+
+.adm-field-custom:focus {
+  background-color: #ffffff;
+  border-color: var(--color-iete-600);
+}
+
+
 

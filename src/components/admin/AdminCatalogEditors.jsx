@@ -378,7 +378,7 @@ export function EventsAdmin() {
       duration: (form.duration || '').trim(),
       startTime: form.startTime || '',
       endTime: form.endTime || '',
-      mode: form.mode || 'Offline (On Campus)',
+      mode: (form.mode || 'Offline (On Campus)').trim() || 'Offline (On Campus)',
       venue: (form.venue || '').trim(),
       fee: (form.fee || '').trim(),
       standardFee: stdFeeNum,
@@ -541,7 +541,17 @@ export function EventsAdmin() {
           />
           <Field
             label="Event mode"
-            options={['Offline (On Campus)', 'Online', 'Hybrid']}
+            options={[
+              ...new Set([
+                'Offline (On Campus)',
+                'Online',
+                'Hybrid',
+                ...allEvents.map((e) => e.mode),
+              ].filter(Boolean)),
+            ]}
+            allowCustom
+            customLabel="Choose another…"
+            customPlaceholder="e.g. Self-paced, Partner Campus"
             {...set('mode')}
           />
           <Field
@@ -1087,7 +1097,7 @@ export function MerchAdmin({ section = 'merchProducts' }) {
     const record = {
       id: form.id,
       title: form.title,
-      category: form.category,
+      category: (form.category || cfg.categories[0] || 'General').trim(),
       availability: normalizeAvailability(form.availability),
       price: sellPrice,
       mrp: Number(form.mrp) || 699,
@@ -1142,7 +1152,16 @@ export function MerchAdmin({ section = 'merchProducts' }) {
           <Field label="Product title" wide required {...set('title')} />
           <Field
             label="Category"
-            options={[...new Set([...cfg.categories, form.category].filter(Boolean))]}
+            required
+            options={[
+              ...new Set([
+                ...cfg.categories,
+                ...products.map((p) => p.category),
+              ].filter(Boolean)),
+            ]}
+            allowCustom
+            customLabel="Choose another…"
+            customPlaceholder="e.g. Stickers & Decals, Caps, Keychains"
             {...set('category')}
           />
           <Field label="Badge" placeholder="e.g. Limited Drop" {...set('badge')} />

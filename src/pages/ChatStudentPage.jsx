@@ -14,11 +14,17 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
 
-const FILTERS = ['All', 'Core Committee', 'Alumni', 'VLSI & Silicon', 'Embedded & IoT', 'RF & Telecom'];
+const DEFAULT_FILTERS = ['All', 'Core Committee', 'Alumni', 'VLSI & Silicon', 'Embedded & IoT', 'RF & Telecom'];
 
 export default function ChatStudentPage() {
   const { siteData } = useSiteData();
   const directory = siteData.directory;
+  const FILTERS = [
+    ...new Set([
+      ...DEFAULT_FILTERS,
+      ...directory.flatMap((p) => [String(p.roleType || '').trim(), String(p.wing || '').trim()]),
+    ].filter(Boolean)),
+  ];
 
   const [filter, setFilter] = useState('All');
   const [search, setSearch] = useState('');
