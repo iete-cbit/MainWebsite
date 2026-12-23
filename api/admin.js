@@ -49,6 +49,7 @@ import {
   addManualMember,
   getBoardRow,
   formatSlotIST,
+  syncInterviewWithMembership,
 } from './_lib/interviews.js';
 import { sendInterviewInviteEmail, brevoConfigured } from './_lib/brevo.js';
 
@@ -69,6 +70,7 @@ const PATCHABLE = {
   merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', contactEmail: 'email' },
   membership: {
     contactEmail: 'email',
+    ieteMemberId: 'id60',
     cardIssued: 'bool',
     adminNote: 'text',
     certificateIssued: 'bool',
@@ -120,6 +122,7 @@ function applyPatch(rec, patch = {}) {
     const rule = rules[key];
     if (!rule) throw httpError(400, `Cannot change ${key}.`);
     if (rule === 'text') rec[key] = clean(value, 500);
+    else if (rule === 'id60') rec[key] = clean(value, 60);
     else if (rule === 'url') rec[key] = cleanUrl(value);
     else if (rule === 'email') setContactEmail(rec, value);
     else if (rule === 'bool') rec[key] = Boolean(value);
@@ -402,15 +405,20 @@ export default route(async (req, res) => {
     const rec = await getRecord(body.kind, body.id);
     applyPatch(rec, body.patch);
     const saved = await saveRecord(rec);
-    // Keep active_member copy in sync when cardIssued/certificate fields are updated
-    if (saved.kind === 'membership' && saved.hqStatus === 'accepted') {
-      const activeCopy = buildActiveMemberRecord(saved, {
-        acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
-        expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
-        ieteMemberId: saved.ieteMemberId,
-        source: saved.source || 'hq_accepted',
-      });
-      await saveRecord(activeCopy);
+    // Keep active_member copy and current-round interview record in sync
+    if (saved.kind === 'membership') {
+      if (saved.hqStatus === 'accepted') {
+        const activeCopy = buildActiveMemberRecord(saved, {
+          acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
+          expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
+          ieteMemberId: saved.ieteMemberId,
+          source: saved.source || 'hq_accepted',
+        });
+        await saveRecord(activeCopy);
+      }
+      if (body.patch?.contactEmail !== undefined) {
+        await syncInterviewWithMembership(saved.id, { email: saved.customer?.email });
+      }
     }
     return sendJson(res, 200, { record: saved });
   }
@@ -449,8 +457,91 @@ export default route(async (req, res) => {
       expiresAt,
       ieteMemberId,
     });
+    await syncInterviewWithMembership(savedApp.id, { restored: true });
 
     return sendJson(res, 200, { record: savedApp, activeRecord: savedActive });
+  }
+
+  if (action === 'bulk-accept-members') {
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))] : [];
+    if (!ids.length) throw httpError(400, 'Select at least one application to accept.');
+    if (ids.length > 200) throw httpError(400, 'Please accept up to 200 applications at a time.');
+    const acceptedAt = parseFlexibleDate(body.acceptedAt) || new Date().toISOString();
+    const customExpiresAt = parseFlexibleDate(body.expiresAt);
+    const sendEmails = body.sendEmails !== false;
+    let accepted = 0;
+    let skipped = 0;
+    for (const id of ids) {
+      let rec;
+      try {
+        rec = await getRecord('membership', id);
+      } catch {
+        skipped++;
+        continue;
+      }
+      if (rec.status !== 'paid' && rec.status !== 'confirmed') {
+        skipped++;
+        continue;
+      }
+      const expiresAt =
+        customExpiresAt ||
+        computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year);
+      rec.hqStatus = 'accepted';
+      rec.acceptedAt = acceptedAt;
+      rec.expiresAt = expiresAt;
+      rec.rejectedAt = '';
+      rec.rejectionReason = '';
+      if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
+      const savedApp = await saveRecord(rec);
+      const activeRec = buildActiveMemberRecord(savedApp, {
+        acceptedAt,
+        expiresAt,
+        ieteMemberId: savedApp.ieteMemberId || '',
+        source: savedApp.source || 'hq_accepted',
+      });
+      await saveRecord(activeRec);
+      await syncInterviewWithMembership(savedApp.id, { restored: true });
+      if (sendEmails) {
+        await sendMembershipDecisionEmail(savedApp, {
+          decision: 'accepted',
+          acceptedAt,
+          expiresAt,
+          ieteMemberId: savedApp.ieteMemberId || '',
+        }).catch(() => {});
+      }
+      accepted++;
+    }
+    return sendJson(res, 200, { ok: true, accepted, skipped });
+  }
+
+  if (action === 'bulk-card-issued') {
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String).filter(Boolean))] : [];
+    if (!ids.length) throw httpError(400, 'Select at least one member.');
+    if (ids.length > 200) throw httpError(400, 'Please update up to 200 members at a time.');
+    const issued = Boolean(body.issued);
+    let updated = 0;
+    for (const id of ids) {
+      let rec;
+      try {
+        rec = await getRecord('membership', id);
+      } catch {
+        continue;
+      }
+      rec.cardIssued = issued;
+      const saved = await saveRecord(rec);
+      if (saved.hqStatus === 'accepted') {
+        await saveRecord(
+          buildActiveMemberRecord(saved, {
+            acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
+            expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
+            ieteMemberId: saved.ieteMemberId,
+            source: saved.source || 'hq_accepted',
+          })
+        );
+      }
+      updated++;
+    }
+    return sendJson(res, 200, { ok: true, updated });
   }
 
   if (action === 'reject-member') {
@@ -464,8 +555,9 @@ export default route(async (req, res) => {
     if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
     const savedApp = await saveRecord(rec);
 
-    // If previously accepted by mistake, remove from Active Members dataset
+    // If previously accepted by mistake, remove from Active Members dataset AND revoke EB/Vault access
     await hdel(KINDS.activeMember, rec.id).catch(() => {});
+    await syncInterviewWithMembership(rec.id, { rejected: true, rejectionReason: reason });
 
     await sendMembershipDecisionEmail(savedApp, {
       decision: 'rejected',

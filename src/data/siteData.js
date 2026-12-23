@@ -44,6 +44,7 @@ export const IMPACT_STATS = [
 ];
 
 export const ABOUT_CONFIG = {
+  membershipOpen: true,
   introQuote: 'INNOVATE.CONNECT.ENGINEER.',
   chapterTitle: 'Welcome to IETE–ISF, CBIT.',
   chapterSubtitle:

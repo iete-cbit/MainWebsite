@@ -1,22 +1,24 @@
 /**
- * Section-Level Priority Scroll-Reveal Queue
+ * Per-Section Independent Priority Scroll-Reveal Engine
  *
- * Triggering happens per `<section>` (or `<article>`), NOT per individual element's
- * bounding box — so even in multi-column side-by-side layouts where a tall body
- * paragraph starts higher than a vertically-centered heading, the entire section
- * becomes eligible at once and always plays in strict priority order:
- *
- *   1. Main headings (`undissolve`)
- *   2. Sub-headings / eyebrows / blue links (`unblur-fade`) AND images (`image`) — parallel
- *   3. Content / body paragraphs (`unblur-grow`)
- *
- * Scrolling back up rolls the section back smoothly (with hysteresis) so scrolling
- * down replays the exact 1 → 2 → 3 wave every time.
+ * Key design guarantees:
+ *  1. ZERO cross-section blocking — every section animates the exact moment the
+ *     user scrolls to it, even if a previous section is still animating above it.
+ *  2. Trigger timing is measured against the section's actual revealed content
+ *     (`minTop` of its reveal elements), NOT empty section padding.
+ *  3. Within each section, priority order is always preserved with crisp overlap
+ *     so there are no blank dead gaps:
+ *       1. Main headings (`undissolve`)             — starts immediately (t = 0)
+ *       2. Sub-headings / links (`unblur-fade`)
+ *          AND images (`image`) in parallel         — starts at 55% of Wave 1
+ *       3. Content / body paragraphs (`unblur-grow`)— starts at 50% of Wave 2
+ *  4. Scrolling back up cleanly rolls the section back so scrolling down replays
+ *     the animation every time.
  */
 
 const entries = new Map(); // element -> entry
-const activeBatch = new Set(); // current parallel wave animating forward
-const reversing = new Set(); // entries currently animating back to 0
+const activeBatch = new Set(); // all currently animating forward entries (across all visible sections)
+const reversing = new Set(); // all currently reversing entries
 
 let forwardRafId = null;
 let reverseRafId = null;
@@ -25,10 +27,20 @@ let listenersAttached = false;
 let reducedMotion = null;
 let hasSvgFilterSupport = null;
 
-// Hysteresis thresholds measured against the section's top edge (fraction of viewport height)
-const TRIGGER_RATIO = 0.80; // trigger cleanly as the section enters the lower viewport
-const RESET_RATIO = 0.92; // roll back once the section drops back near the bottom edge
-const REVERSE_MS = 220;
+// Viewport ratios measured against the section's first visible reveal element:
+//   - Triggers at 88% of viewport height so the animation is visibly underway
+//     right as the section enters the reader's eye line (never blank mid-screen).
+//   - Rolls back at 97% so scrolling up resets cleanly for replay.
+const TRIGGER_RATIO = 0.88;
+const RESET_RATIO = 0.97;
+const REVERSE_MS = 180;
+
+// Start the next wave once the previous wave has reached this fraction (0..1)
+// so precedence (1 → 2 → 3) is unmistakable without leaving dead blank pauses.
+const WAVE_ADVANCE = {
+  1: 0.55,
+  2: 0.5,
+};
 
 function checkReducedMotion() {
   if (reducedMotion !== null) return reducedMotion;
@@ -66,16 +78,16 @@ function getSectionKey(el) {
 
 function getDurationMs(entry) {
   const len = Math.max(1, entry.size || 1);
-  if (entry.kind === 'image') return 520;
+  if (entry.kind === 'image') return 560;
   if (entry.kind === 'undissolve') {
-    return Math.round(Math.min(560, Math.max(300, len * 13)));
+    return Math.round(Math.min(620, Math.max(440, len * 12)));
   }
   if (entry.kind === 'unblur-grow') {
     // sqrt scaling: smooth on short lines, brisk per-char on heavy paragraphs
-    return Math.round(Math.min(1050, Math.max(400, Math.sqrt(len) * 46)));
+    return Math.round(Math.min(920, Math.max(500, Math.sqrt(len) * 40)));
   }
   // Sub-headings, eyebrows & blue hyperlinks (unblur-fade)
-  return Math.round(Math.min(380, Math.max(200, len * 11)));
+  return Math.round(Math.min(460, Math.max(340, len * 10)));
 }
 
 function setEntryProgress(entry, progress) {
@@ -124,31 +136,110 @@ function startReverse(entry) {
   ensureReverseLoop();
 }
 
+function startEntryForward(entry, now) {
+  reversing.delete(entry);
+  entry.state = 'animating';
+  entry.eligible = false;
+  entry.fwdStartProgress = entry.progress || 0;
+  const remaining = Math.max(0.05, 1 - entry.fwdStartProgress);
+  entry.fwdDuration = getDurationMs(entry) * remaining;
+  entry.fwdStartTime = now;
+  entry.el.classList.remove('sr-waiting', 'sr-done');
+  entry.el.classList.add('sr-animating');
+  activeBatch.add(entry);
+}
+
+/**
+ * Groups all registered elements by their enclosing section/article and starts
+ * the next eligible priority wave INSIDE each eligible section independently.
+ * Because there is no global single-section lock, scrolling quickly into any
+ * section triggers its animation right away.
+ */
+function pump(now = performance.now()) {
+  if (checkReducedMotion()) {
+    finishAllImmediately();
+    return;
+  }
+
+  const sections = new Map();
+  entries.forEach((entry) => {
+    let list = sections.get(entry.section);
+    if (!list) {
+      list = [];
+      sections.set(entry.section, list);
+    }
+    list.push(entry);
+  });
+
+  let startedAny = false;
+
+  sections.forEach((sectionEntries) => {
+    // Check waiting eligible items inside this section
+    const waitingEligible = sectionEntries.filter(
+      (e) => e.state === 'waiting' && e.eligible
+    );
+    if (waitingEligible.length === 0) return;
+
+    const nextPriority = Math.min(...waitingEligible.map((e) => e.priority));
+
+    // Only wait for an earlier wave in this SAME section until it passes WAVE_ADVANCE
+    let blockedByEarlierWave = false;
+    for (const e of sectionEntries) {
+      if (e.priority < nextPriority && e.state === 'animating') {
+        const gate = WAVE_ADVANCE[e.priority] ?? 0.6;
+        if (e.progress < gate) {
+          blockedByEarlierWave = true;
+          break;
+        }
+      }
+    }
+    if (blockedByEarlierWave) return;
+
+    for (const entry of waitingEligible) {
+      if (entry.priority === nextPriority) {
+        startEntryForward(entry, now);
+        startedAny = true;
+      }
+    }
+  });
+
+  if (startedAny || activeBatch.size > 0) {
+    ensureForwardLoop();
+  }
+}
+
 function ensureForwardLoop() {
   if (forwardRafId !== null || activeBatch.size === 0) return;
   const tick = (now) => {
-    let anyFinished = false;
+    let shouldPump = false;
     activeBatch.forEach((entry) => {
       if (!entries.has(entry.el)) {
         activeBatch.delete(entry);
-        anyFinished = true;
+        shouldPump = true;
         return;
       }
       const elapsed = now - entry.fwdStartTime;
       const t = Math.min(1, elapsed / entry.fwdDuration);
       const nextP = entry.fwdStartProgress + (1 - entry.fwdStartProgress) * t;
       setEntryProgress(entry, nextP);
+      const gate = WAVE_ADVANCE[entry.priority] ?? 0.6;
+      if (nextP >= gate) {
+        shouldPump = true;
+      }
       if (t >= 1) {
         markDone(entry);
-        anyFinished = true;
+        shouldPump = true;
       }
     });
+
+    if (shouldPump) {
+      pump(now);
+    }
 
     if (activeBatch.size > 0) {
       forwardRafId = requestAnimationFrame(tick);
     } else {
       forwardRafId = null;
-      if (anyFinished) pump();
     }
   };
   forwardRafId = requestAnimationFrame(tick);
@@ -197,12 +288,14 @@ function finishAllImmediately() {
   });
 }
 
-function compareDomNodes(a, b) {
-  if (a === b) return 0;
-  const pos = a.compareDocumentPosition(b);
-  if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
-  if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
-  return 0;
+function measureSectionContentTop(sectionEntries, fallbackTop) {
+  let minTop = Infinity;
+  for (const entry of sectionEntries) {
+    const r = entry.el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    if (r.top < minTop) minTop = r.top;
+  }
+  return minTop === Infinity ? fallbackTop : minTop;
 }
 
 function evaluateViewport() {
@@ -217,7 +310,6 @@ function evaluateViewport() {
   const scrollH = document.documentElement.scrollHeight || 0;
   const atBottom = vh + (window.scrollY || 0) >= scrollH - 40;
 
-  // Group all registered elements by their enclosing section/article
   const sections = new Map();
   entries.forEach((entry) => {
     let list = sections.get(entry.section);
@@ -234,7 +326,9 @@ function evaluateViewport() {
     const sRect = sectionEl.getBoundingClientRect();
     if (sRect.width === 0 && sRect.height === 0) return;
 
-    // 1. Entire section scrolled above top edge → snap all items in it done
+    const contentTop = measureSectionContentTop(sectionEntries, sRect.top);
+
+    // 1. Entire section already scrolled off the top → snap done
     if (sRect.bottom < -40) {
       sectionEntries.forEach((entry) => {
         if (entry.state !== 'done') {
@@ -245,8 +339,8 @@ function evaluateViewport() {
       return;
     }
 
-    // 2. Entire section off-screen below bottom edge → reset all items for replay
-    if (sRect.top >= vh + 10) {
+    // 2. Content is completely off-screen below → reset for replay
+    if (contentTop >= vh + 24 && sRect.top >= vh) {
       sectionEntries.forEach((entry) => {
         if (entry.state !== 'waiting' || entry.eligible) {
           markWaiting(entry);
@@ -256,8 +350,8 @@ function evaluateViewport() {
       return;
     }
 
-    // 3. Scroll-up rollback band — reverse the whole section cleanly together
-    if (!atBottom && sRect.top > resetY) {
+    // 3. Scroll-up rollback band — smoothly reverse the section when dropped below resetY
+    if (!atBottom && contentTop > resetY) {
       sectionEntries.forEach((entry) => {
         if (entry.state === 'done' || entry.state === 'animating') {
           startReverse(entry);
@@ -269,10 +363,9 @@ function evaluateViewport() {
       return;
     }
 
-    // 4. Trigger band — mark ALL items in this section eligible at the exact same instant
-    //    so priority 1 (heading) ALWAYS beats priority 2 (subheading/image) and 3 (content),
-    //    even in side-by-side multi-column layouts!
-    if (sRect.top <= triggerY || atBottom) {
+    // 4. Trigger band — mark all items in this section eligible immediately so
+    //    this section plays its own 1 → 2 → 3 wave the moment it scrolls into view
+    if (contentTop <= triggerY || sRect.top <= triggerY * 0.85 || atBottom) {
       sectionEntries.forEach((entry) => {
         if (entry.state === 'reversing') {
           reversing.delete(entry);
@@ -287,7 +380,9 @@ function evaluateViewport() {
     }
   });
 
-  if (needsPump || activeBatch.size === 0) pump();
+  if (needsPump) {
+    pump();
+  }
 }
 
 function scheduleEvaluate() {
@@ -303,55 +398,11 @@ function ensureListeners() {
   listenersAttached = true;
   window.addEventListener('scroll', scheduleEvaluate, { passive: true });
   window.addEventListener('resize', scheduleEvaluate, { passive: true });
-}
-
-function pump() {
-  if (checkReducedMotion()) {
-    finishAllImmediately();
-    return;
-  }
-  if (activeBatch.size > 0) return;
-
-  const ready = [];
-  entries.forEach((entry) => {
-    if (entry.state === 'waiting' && entry.eligible) {
-      ready.push(entry);
-    }
-  });
-
-  if (ready.length === 0) return;
-
-  // Pick the earliest section in DOM order that has waiting eligible items
-  const sectionSet = new Set(ready.map((e) => e.section));
-  const sections = Array.from(sectionSet).sort(compareDomNodes);
-  const targetSection = sections[0];
-  const sectionItems = ready.filter((e) => e.section === targetSection);
-
-  // Within that section, run all items of the highest priority tier together:
-  //   1 = Main headings (undissolve)
-  //   2 = Sub-headings, blue links & images (equal, parallel)
-  //   3 = Content paragraphs (unblur & grow)
-  const minPriority = Math.min(...sectionItems.map((e) => e.priority));
-  const batch = sectionItems.filter((e) => e.priority === minPriority);
-  const now = performance.now();
-
-  for (const entry of batch) {
-    reversing.delete(entry);
-    entry.state = 'animating';
-    entry.fwdStartProgress = entry.progress || 0;
-    const remaining = Math.max(0.05, 1 - entry.fwdStartProgress);
-    entry.fwdDuration = getDurationMs(entry) * remaining;
-    entry.fwdStartTime = now;
-    entry.el.classList.remove('sr-waiting', 'sr-done');
-    entry.el.classList.add('sr-animating');
-    activeBatch.add(entry);
-  }
-
-  ensureForwardLoop();
+  window.addEventListener('load', scheduleEvaluate, { passive: true });
 }
 
 /**
- * Registers a DOM node for section-level, priority-ordered, reversible scroll reveal.
+ * Registers a DOM node for per-section, priority-ordered, reversible scroll reveal.
  * Returns an unregister cleanup function.
  */
 export function registerReveal(el, { kind = 'undissolve', size = 20, n = 24, m = 10 } = {}) {
@@ -370,7 +421,7 @@ export function registerReveal(el, { kind = 'undissolve', size = 20, n = 24, m =
     eligible: false,
     fwdStartProgress: 0,
     fwdStartTime: 0,
-    fwdDuration: 400,
+    fwdDuration: 440,
     revStartProgress: 0,
     revStartTime: 0,
   };
@@ -386,14 +437,19 @@ export function registerReveal(el, { kind = 'undissolve', size = 20, n = 24, m =
   scheduleEvaluate();
 
   return () => {
+    const wasAnimating = activeBatch.has(entry);
     activeBatch.delete(entry);
     reversing.delete(entry);
     entries.delete(el);
-    if (activeBatch.size === 0) {
-      if (forwardRafId !== null) {
-        cancelAnimationFrame(forwardRafId);
-        forwardRafId = null;
-      }
+    if (activeBatch.size === 0 && forwardRafId !== null) {
+      cancelAnimationFrame(forwardRafId);
+      forwardRafId = null;
+    }
+    if (reversing.size === 0 && reverseRafId !== null) {
+      cancelAnimationFrame(reverseRafId);
+      reverseRafId = null;
+    }
+    if (wasAnimating && entries.size > 0) {
       pump();
     }
   };

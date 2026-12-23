@@ -553,7 +553,11 @@ export function SiteSettingsAdmin() {
 
   const saveSettings = (e) => {
     e.preventDefault();
-    updateSection('aboutConfig', about);
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      ...about,
+      membershipOpen: prev?.membershipOpen ?? about?.membershipOpen ?? true,
+    }));
     updateSection('impactStats', stats);
     updateSection('heroSlides', slides);
     updateSection(

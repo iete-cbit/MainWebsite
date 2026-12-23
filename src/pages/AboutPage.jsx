@@ -13,6 +13,7 @@ import { useSiteData } from '../context/SiteDataContext';
 import WelcomeSection from '../components/WelcomeSection';
 import ScrollRevealText from '../components/ScrollRevealText';
 import ScrollRevealImage from '../components/ScrollRevealImage';
+import AboutManifesto from '../components/AboutManifesto';
 
 const INITIATIVES = [
   {
@@ -435,6 +436,40 @@ export default function AboutPage() {
           </div>
         </div>
       </section>
+
+      {/* 07 · Beyond Technical Learning */}
+      <section className="abt-section abt-section--white abt-section--divided">
+        <div className="abt-container">
+          <div className="abt-split-grid">
+            <div className="abt-head">
+              <p className="abt-eyebrow">07 · Beyond</p>
+              <ScrollRevealText
+                as="h2"
+                variant="undissolve"
+                tone="navy"
+                className="abt-heading"
+              >
+                Beyond Technical Learning
+              </ScrollRevealText>
+              <span className="abt-rule" aria-hidden="true" />
+            </div>
+
+            <div className="abt-split-body">
+              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
+                At IETE–ISF CBIT, we believe that engineering education extends beyond technical knowledge and classroom learning. We encourage students to take initiative, embrace responsibilities and actively participate in activities that contribute to their overall development.
+              </ScrollRevealText>
+              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
+                Through organizing events, collaborating with teams, interacting with professionals and taking part in various initiatives, students get opportunities to develop essential skills such as leadership, communication, teamwork, time management and problem-solving.
+              </ScrollRevealText>
+              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
+                We strive to create an environment where students not only grow technically but also build the confidence, creativity and professional skills needed to navigate their future careers.
+              </ScrollRevealText>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <AboutManifesto />
     </div>
   );
 }

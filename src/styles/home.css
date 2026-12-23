@@ -220,10 +220,9 @@ html.has-intro {
   }
 }
 
-/* Sections below the first screen are laid out only when scrolled near, so the opening stays smooth */
+/* Keep layout accurate for every section below the first screen so scroll reveals trigger at exact positions */
 .welcome-full ~ * {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 50rem;
+  content-visibility: visible;
 }
 
 .welcome-tagline {

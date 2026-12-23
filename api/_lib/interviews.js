@@ -9,7 +9,7 @@
  * starts clean and old rounds stay on record. Settings live in one key.
  */
 import crypto from 'node:crypto';
-import { getJSON, setJSON, hgetall } from './store.js';
+import { getJSON, setJSON, hget, hgetall } from './store.js';
 import { KINDS, saveRecord } from './records.js';
 import { httpError, clean, isEmail, makeId } from './http.js';
 import { normalizeEmail } from './memberAuth.js';
@@ -158,7 +158,12 @@ export async function loadBoard(settings) {
     mine.delete(app.id);
   }
   // Added by hand, or applications that no longer qualify but were already interviewed
-  for (const rec of mine.values()) rows.push(rec);
+  // (never leak HQ-rejected applications back onto the active interview/EB board)
+  const rejectedIds = new Set(apps.filter((a) => a.hqStatus === 'rejected').map((a) => a.id));
+  for (const rec of mine.values()) {
+    if (rec.source === 'application' && rejectedIds.has(rec.candidateId)) continue;
+    rows.push(rec);
+  }
   return rows;
 }
 
@@ -379,6 +384,46 @@ export async function studentInterview(email) {
   };
 }
 
+/** Keeps an interview record in step when a membership's email or HQ decision changes. */
+export async function syncInterviewWithMembership(
+  appId,
+  { email, rejected = false, rejectionReason = '', restored = false } = {}
+) {
+  if (!appId) return null;
+  const settings = await getSettings();
+  const id = `${roundKey(settings.round)}__${appId}`;
+  const rec = await hget(KINDS.interview, id);
+  if (!rec) return null;
+  let dirty = false;
+  if (email !== undefined) {
+    const nextEmail = clean(email, 120).toLowerCase();
+    if (nextEmail && rec.customer?.email !== nextEmail) {
+      rec.customer = { ...rec.customer, email: nextEmail };
+      dirty = true;
+    }
+  }
+  if (rejected) {
+    if (rec.ebStatus !== 'not_selected') {
+      rec.ebStatus = 'not_selected';
+      dirty = true;
+    }
+    if (!rec.status || rec.status === 'scheduled') {
+      rec.status = 'skipped';
+      dirty = true;
+    }
+    const nextNote = rejectionReason ? `HQ rejected: ${clean(rejectionReason, 200)}` : 'HQ rejected';
+    if (rec.note !== nextNote) {
+      rec.note = nextNote;
+      dirty = true;
+    }
+  } else if (restored && String(rec.note || '').startsWith('HQ rejected')) {
+    rec.note = '';
+    if (rec.status === 'skipped') rec.status = rec.slotAt ? 'scheduled' : '';
+    dirty = true;
+  }
+  return dirty ? saveRecord(rec) : rec;
+}
+
 /** True when this email belongs to a published Executive Board member of the current round. */
 export async function isExecutiveBoard(email) {
   const who = normalizeEmail(email);
@@ -387,7 +432,13 @@ export async function isExecutiveBoard(email) {
   if (!settings.resultsPublished) return null;
   const key = roundKey(settings.round);
   const records = await hgetall(KINDS.interview);
-  return records.find((r) => r.round === key && r.ebStatus === 'selected' && ownsRow(r, who)) || null;
+  const match = records.find((r) => r.round === key && r.ebStatus === 'selected' && ownsRow(r, who));
+  if (!match) return null;
+  if (match.source === 'application' && match.candidateId) {
+    const app = await hget(KINDS.membership, match.candidateId);
+    if (app?.hqStatus === 'rejected') return null;
+  }
+  return match;
 }
 
 export function formatSlotIST(iso) {

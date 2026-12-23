@@ -519,7 +519,20 @@ function HqBadge({ record, fromActive }) {
 }
 
 export function MembersAdmin({ showToast }) {
-  const { siteData } = useSiteData();
+  const { siteData, updateSection } = useSiteData();
+  const applicationsOpen = siteData.aboutConfig?.membershipOpen !== false;
+  const toggleApplications = () => {
+    const next = !applicationsOpen;
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      membershipOpen: next,
+    }));
+    showToast(
+      next
+        ? 'Membership applications are now open. Students can apply on /membership.'
+        : 'Membership applications have been stopped.'
+    );
+  };
   const { records, loading, error, reload, run, remove, add, replace } = useRecords('membership');
   const activeStore = useRecords('active_member');
   const [search, setSearch] = useState('');
@@ -835,6 +848,31 @@ export function MembersAdmin({ showToast }) {
           </>
         }
       />
+
+      <div className="adm-card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '0.9rem', color: '#05053a' }}>Membership applications</strong>
+            {applicationsOpen ? (
+              <Badge tone="ok" icon={CheckCircle2}>Receiving applications</Badge>
+            ) : (
+              <Badge tone="bad" icon={XCircle}>Applications stopped</Badge>
+            )}
+          </div>
+          <p className="adm-head-text" style={{ margin: 0 }}>
+            {applicationsOpen
+              ? 'Students can submit new IETE-ISF membership applications and upload KYC photos on /membership.'
+              : 'New applications and KYC photo uploads are paused until you resume receiving applications.'}
+          </p>
+        </div>
+        <Button
+          variant={applicationsOpen ? 'danger' : 'success'}
+          icon={applicationsOpen ? XCircle : CheckCircle2}
+          onClick={toggleApplications}
+        >
+          {applicationsOpen ? 'Stop applications' : 'Receive applications'}
+        </Button>
+      </div>
 
       {importOpen && (
         <div className="adm-card adm-card--edit">

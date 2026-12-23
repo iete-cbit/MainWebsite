@@ -569,3 +569,385 @@
   font-size: 1rem;
   margin-bottom: 0.55rem;
 }
+
+/* ---------------- Flagship Closing Motto Band ---------------- */
+
+.abt-manifesto {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #040430 0%, #05053a 50%, #030326 100%);
+  color: #ffffff;
+  padding: clamp(5.5rem, 12vw, 9.5rem) 1.25rem;
+  isolation: isolate;
+}
+
+.abt-manifesto-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  background-image:
+    linear-gradient(90deg, rgba(130, 155, 255, 0.085) 1px, transparent 1px),
+    linear-gradient(rgba(130, 155, 255, 0.085) 1px, transparent 1px);
+  background-size: 56px 56px;
+  background-position: center;
+  -webkit-mask-image: radial-gradient(ellipse 74% 80% at 50% 50%, #000 22%, transparent 84%);
+  mask-image: radial-gradient(ellipse 74% 80% at 50% 50%, #000 22%, transparent 84%);
+}
+
+.abt-manifesto-aura {
+  position: absolute;
+  inset: -25% 0;
+  z-index: -2;
+  background: radial-gradient(
+    ellipse 52% 58% at 50% 50%,
+    rgba(3, 4, 210, 0.52),
+    rgba(47, 55, 230, 0.18) 46%,
+    transparent 76%
+  );
+  pointer-events: none;
+  opacity: 0.45;
+  transform: scale(0.88);
+  transition: opacity 950ms ease, transform 1200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.abt-manifesto.is-in .abt-manifesto-aura {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.abt-manifesto-orb {
+  position: absolute;
+  width: clamp(18rem, 34vw, 32rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  z-index: -2;
+  filter: blur(80px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1100ms ease;
+}
+
+.abt-manifesto-orb--l {
+  top: -15%;
+  left: -6%;
+  background: rgba(3, 4, 210, 0.38);
+  animation: abt-orb-drift-l 12s ease-in-out infinite alternate;
+}
+
+.abt-manifesto-orb--r {
+  bottom: -18%;
+  right: -6%;
+  background: rgba(56, 189, 248, 0.24);
+  animation: abt-orb-drift-r 14s ease-in-out infinite alternate;
+}
+
+.abt-manifesto.is-in .abt-manifesto-orb {
+  opacity: 1;
+}
+
+@keyframes abt-orb-drift-l {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(6%, 10%) scale(1.12); }
+}
+
+@keyframes abt-orb-drift-r {
+  from { transform: translate(0, 0) scale(1.05); }
+  to { transform: translate(-7%, -10%) scale(0.95); }
+}
+
+/* Subtle interactive cursor-following spotlight */
+.abt-manifesto-spot {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    30rem circle at var(--mx) var(--my),
+    rgba(96, 165, 250, 0.16),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.abt-manifesto:hover .abt-manifesto-spot {
+  opacity: 1;
+}
+
+/* Quiet radar / signal-wave rings radiating behind the motto */
+.abt-manifesto-rings {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.abt-manifesto-ring {
+  position: absolute;
+  width: clamp(16rem, 32vw, 28rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(125, 211, 252, 0.2);
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.abt-manifesto.is-in .abt-manifesto-ring {
+  animation: abt-signal-ring 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.abt-manifesto.is-in .abt-manifesto-ring--2 {
+  animation-delay: 2.6s;
+}
+
+@keyframes abt-signal-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  20% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+  }
+}
+
+.abt-manifesto-inner {
+  position: relative;
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(2.1rem, 3.8vw, 3.1rem);
+  text-align: center;
+}
+
+/* Precision top & bottom diamond horizon rails */
+.abt-manifesto-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: min(30rem, 78%);
+}
+
+.abt-manifesto-line {
+  flex: 1;
+  height: 1px;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 600ms ease;
+}
+
+.abt-manifesto-rail .abt-manifesto-line:first-child {
+  transform-origin: right center;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.8));
+}
+
+.abt-manifesto-rail .abt-manifesto-line:last-child {
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.8), transparent);
+}
+
+.abt-manifesto-rail--bot .abt-manifesto-line,
+.abt-manifesto-rail--bot .abt-manifesto-diamond {
+  transition-delay: 520ms;
+}
+
+.abt-manifesto-diamond {
+  width: 0.45rem;
+  height: 0.45rem;
+  background-color: #7dd3fc;
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.9);
+  transform: rotate(45deg) scale(0);
+  opacity: 0;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 400ms ease;
+}
+
+.abt-manifesto.is-in .abt-manifesto-line {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.abt-manifesto.is-in .abt-manifesto-diamond {
+  transform: rotate(45deg) scale(1);
+  opacity: 1;
+}
+
+/* Monumental uppercase typography */
+.abt-manifesto-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.45rem, 1.3vw, 0.9rem);
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(2.55rem, 10.2vw, 3.85rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+}
+
+.abt-manifesto-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+@media (min-width: 44rem) {
+  .abt-manifesto-words {
+    font-size: clamp(3rem, 6vw, 5.75rem);
+    gap: clamp(0.5rem, 1.2vw, 1rem);
+  }
+
+  .abt-manifesto-row {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: clamp(1.4rem, 3.4vw, 3.25rem);
+  }
+}
+
+.abt-manifesto-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.16em 0.12em 0.2em;
+  margin: -0.16em -0.12em -0.2em;
+}
+
+.abt-manifesto-word {
+  position: relative;
+  display: inline-block;
+  opacity: 0;
+  letter-spacing: 0.12em;
+  filter: blur(10px);
+  transform: translateY(112%);
+  transition:
+    opacity 780ms var(--mf-delay, 0ms) cubic-bezier(0.16, 1, 0.3, 1),
+    transform 860ms var(--mf-delay, 0ms) cubic-bezier(0.16, 1, 0.3, 1),
+    filter 760ms var(--mf-delay, 0ms) cubic-bezier(0.16, 1, 0.3, 1),
+    letter-spacing 960ms var(--mf-delay, 0ms) cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity, filter;
+  cursor: default;
+}
+
+.abt-manifesto-glyph {
+  display: inline-block;
+  color: #ffffff;
+  background-image: linear-gradient(
+    112deg,
+    #ffffff 0%,
+    #e0e7ff 34%,
+    #93c5fd 50%,
+    #ffffff 66%,
+    #f8fafc 100%
+  );
+  background-size: 260% 100%;
+  background-position: 120% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.abt-manifesto-word.is-accent .abt-manifesto-glyph {
+  background-image: linear-gradient(
+    112deg,
+    #7dd3fc 0%,
+    #38bdf8 28%,
+    #ffffff 50%,
+    #60a5fa 72%,
+    #7dd3fc 100%
+  );
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.42));
+}
+
+.abt-manifesto-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.02em;
+  height: clamp(3px, 0.42vw, 5px);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0304d2, #38bdf8, #e0f2fe);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 820ms 880ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.abt-manifesto.is-in .abt-manifesto-word {
+  opacity: 1;
+  letter-spacing: -0.025em;
+  filter: blur(0);
+  transform: translateY(0);
+}
+
+.abt-manifesto.is-in .abt-manifesto-glyph {
+  animation: abt-manifesto-shimmer 6s linear infinite;
+  animation-delay: calc(var(--mf-delay, 0ms) + 750ms);
+}
+
+.abt-manifesto.is-in .abt-manifesto-underline {
+  transform: scaleX(1);
+}
+
+/* Focus-on-hover: lifts hovered word and softly dims the others */
+@media (hover: hover) {
+  .abt-manifesto.is-in .abt-manifesto-words:hover .abt-manifesto-word {
+    opacity: 0.52;
+    transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .abt-manifesto.is-in .abt-manifesto-words:hover .abt-manifesto-word:hover {
+    opacity: 1;
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes abt-manifesto-shimmer {
+  0% {
+    background-position: 135% 0;
+  }
+  100% {
+    background-position: -135% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .abt-manifesto-word,
+  .abt-manifesto-glyph,
+  .abt-manifesto-underline,
+  .abt-manifesto-line,
+  .abt-manifesto-diamond,
+  .abt-manifesto-aura,
+  .abt-manifesto-orb,
+  .abt-manifesto-ring {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    letter-spacing: -0.025em !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .abt-manifesto-ring {
+    display: none;
+  }
+
+  .abt-manifesto-diamond {
+    transform: rotate(45deg) !important;
+  }
+}
+

@@ -57,9 +57,12 @@ export default route(async (req, res) => {
     throw httpError(400, 'Invalid photo slot.');
   }
 
-  // Never take ID photos for an application that checkout would refuse.
+  // Enforce admin's Receive/Stop applications switch and payment availability before storing ID photos.
+  const { content } = await getPublished();
+  if (content.aboutConfig?.membershipOpen === false) {
+    throw httpError(403, 'Membership applications are currently closed.');
+  }
   if (paymentMode() === 'disabled') {
-    const { content } = await getPublished();
     const plan = content.membershipPlans.find((p) => p.id === body.planId);
     if (!plan || Number(plan.price) > 0) {
       throw httpError(503, 'Membership applications are closed until online payments are switched on.');

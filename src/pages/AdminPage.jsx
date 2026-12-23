@@ -32,14 +32,13 @@ import {
   EyeOff,
   Megaphone,
   Sparkles,
-  Video,
   IdCard,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
 import { generateSiteDataModule, downloadTextFile } from '../utils/cmsExport';
 import { EventsAdmin, FestAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
-import { InterviewsAdmin } from '../components/admin/AdminInterviews';
+import { MembersHubAdmin } from '../components/admin/AdminMembersHub';
 import {
   WingsAdmin,
   DirectoryAdmin,
@@ -50,7 +49,6 @@ import {
 } from '../components/admin/AdminCommunityEditors';
 import {
   OrdersAdmin,
-  MembersAdmin,
   RegistrationsAdmin,
   InboxAdmin,
   isPaid,
@@ -475,7 +473,7 @@ function Overview({ setActiveTab, showToast }) {
     { label: 'Merch to hand over', val: stats?.toHandOver, tab: 'orders', icon: Package, highlight: stats?.toHandOver > 0 },
     { label: 'New messages', val: stats?.newMessages, tab: 'inbox', icon: Inbox, highlight: stats?.newMessages > 0 },
     { label: 'Profile requests', val: stats?.profileRequests, tab: 'inbox', icon: MessageCircle, highlight: stats?.profileRequests > 0 },
-    { label: 'ISF members', val: stats?.members, tab: 'members', icon: Users },
+    { label: 'ISF members & EB', val: stats?.members, tab: 'members', icon: Users },
     { label: 'Fest registrations', val: stats?.registrations, tab: 'registrations', icon: ClipboardList },
     { label: 'Merch orders', val: stats?.orders, tab: 'orders', icon: ShoppingBag },
   ];
@@ -703,8 +701,7 @@ const NAV = [
     items: [
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'orders', label: 'Vault orders', icon: Package },
-      { id: 'members', label: 'ISF members', icon: Users },
-      { id: 'interviews', label: 'Interviews & EB', icon: Video },
+      { id: 'members', label: 'ISF members & EB', icon: Users },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
     ],
@@ -903,14 +900,13 @@ export default function AdminPage() {
           <SystemNotices session={session} errorsOnly={activeTab !== 'overview'} />
           {activeTab === 'overview' && <Overview setActiveTab={setActiveTab} showToast={showToast} />}
           {activeTab === 'orders' && <OrdersAdmin showToast={showToast} />}
-          {activeTab === 'members' && <MembersAdmin showToast={showToast} />}
+          {(activeTab === 'members' || activeTab === 'interviews') && <MembersHubAdmin showToast={showToast} />}
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
           {activeTab === 'announcements' && <AnnouncementsAdmin />}
           {activeTab === 'dhyuthi' && <DhyuthiAdmin />}
           {activeTab === 'events' && <EventsAdmin />}
           {activeTab === 'fest' && <FestAdmin />}
-          {activeTab === 'interviews' && <InterviewsAdmin showToast={showToast} />}
           {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
           {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}
           {activeTab === 'wings' && <WingsAdmin />}

@@ -109,6 +109,12 @@ async function buildMerch(body, content, { session, student } = {}) {
 }
 
 async function buildMembership(body, content, { student } = {}) {
+  if (content.aboutConfig?.membershipOpen === false) {
+    throw httpError(
+      403,
+      'Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.'
+    );
+  }
   const c = body.customer || {};
   const sscName = clean(c.sscName || c.name, 100);
   const email = clean(c.email, 120).toLowerCase();

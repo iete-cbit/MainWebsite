@@ -333,7 +333,8 @@ export default function MembershipPage({ onOpenSimulator }) {
   const needsTshirt = planIncludesTshirt(selectedPlan);
   const planBasePrice = Math.max(0, Number(selectedPlan?.price) || 0);
   const finalPayable = planBasePrice;
-  const closed = payments === 'disabled' && finalPayable > 0;
+  const applicationsClosed = siteData.aboutConfig?.membershipOpen === false;
+  const closed = applicationsClosed || (payments === 'disabled' && finalPayable > 0);
   const canUpload = !closed && Boolean(form.sscName.trim() && form.rollNo.trim());
 
   const handlePhotoSelect = async (slot, file) => {
@@ -554,6 +555,11 @@ export default function MembershipPage({ onOpenSimulator }) {
             </div>
           ) : !student.authed ? (
             <>
+              {applicationsClosed && (
+                <div className="mem-alert mem-alert-warn" style={{ marginBottom: '1.25rem' }}>
+                  Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.
+                </div>
+              )}
               <div className="mem-plans-grid">
                 {membershipPlans.map((plan) => (
                   <div key={plan.id} className="mem-plan-card">
@@ -762,7 +768,9 @@ export default function MembershipPage({ onOpenSimulator }) {
 
                 {closed && (
                   <div className="mem-alert mem-alert-warn">
-                    Online applications are currently closed. Please visit the IETE desk at the ECE Block.
+                    {applicationsClosed
+                      ? 'Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.'
+                      : 'Online applications are currently closed. Please visit the IETE desk at the ECE Block.'}
                   </div>
                 )}
 
@@ -1016,6 +1024,8 @@ export default function MembershipPage({ onOpenSimulator }) {
                       <CreditCard size={17} />
                       {busy
                         ? 'Starting checkout...'
+                        : applicationsClosed
+                        ? 'Applications currently closed'
                         : closed
                         ? 'Applications not open yet'
                         : finalPayable === 0
