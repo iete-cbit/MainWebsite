@@ -48,22 +48,38 @@ function StackedGallery({ event, onOpen }) {
   );
 }
 
-function EventRow({ event, index, isLast, onOpenGallery }) {
-  const rowRef = useRef(null);
-  const [visible, setVisible] = useState(false);
+function EventStage({ event, index, isLast, onOpenGallery }) {
+  const stageRef = useRef(null);
+  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
-    const el = rowRef.current;
-    if (!el) return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[entries.length - 1];
-        setVisible(entry.isIntersecting);
-      },
-      { threshold: 0.16, rootMargin: '0px 0px -30px 0px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const el = stageRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const stickyOffset = window.innerWidth <= 640 ? 88 : 96;
+      const viewH = Math.max(1, window.innerHeight - stickyOffset);
+      const total = Math.max(1, rect.height - viewH);
+      const progress = Math.min(1, Math.max(0, (stickyOffset - rect.top) / total));
+      const next = progress >= 0.32;
+      setRevealed((prev) => (prev === next ? prev : next));
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, []);
 
   const isReversed = index % 2 === 1;
@@ -79,54 +95,65 @@ function EventRow({ event, index, isLast, onOpenGallery }) {
   const redirectLabel = String(event.linkLabel || '').trim() || 'Register Now';
 
   return (
-    <article
-      ref={rowRef}
-      className={`dhy-ev-row${isReversed ? ' is-reverse' : ''}${visible ? ' is-visible' : ''}`}
+    <div
+      ref={stageRef}
+      className={`dhy-ev-stage${revealed ? ' is-revealed' : ''}`}
     >
-      <div className="dhy-ev-media">
-        <StackedGallery event={event} onOpen={onOpenGallery} />
-        <span className="dhy-ev-badge" aria-hidden="true">
-          {String(index + 1).padStart(2, '0')}
-        </span>
-      </div>
-
-      <div className="dhy-ev-text">
-        <h3 className="dhy-ev-title">{event.title}</h3>
-        {String(event.tag || '').trim() && <p className="dhy-ev-tag">{event.tag}</p>}
-        <p className="dhy-ev-desc">{event.description}</p>
-        <div className="dhy-ev-actions">
-          {images.length > 0 && (
-            <button type="button" className="dhy-ev-cta" onClick={onOpenGallery}>
-              <span>View Gallery</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-          {hasRedirect &&
-            (isClosed ? (
-              <span className="dhy-ev-cta dhy-ev-cta--closed" aria-disabled="true">
-                Registrations Closed
-              </span>
-            ) : isExternal ? (
-              <a
-                href={safeLink}
-                target="_blank"
-                rel="noreferrer"
-                className="dhy-ev-cta dhy-ev-cta--redirect"
-              >
-                <span>{redirectLabel}</span>
-                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
-            ) : (
-              <Link to={safeLink} className="dhy-ev-cta dhy-ev-cta--redirect">
-                <span>{redirectLabel}</span>
-                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
-            ))}
+      <div className="dhy-ev-sticky">
+        {/* Step 1 -> Step 2: event heading starts centered & monumental, then recedes into the background */}
+        <div className="dhy-ev-head-bg">
+          <span className="dhy-ev-head-num">{String(index + 1).padStart(2, '0')}</span>
+          <h3 className="dhy-ev-head-title">{event.title}</h3>
         </div>
-      </div>
 
-      {!isLast && <div className="dhy-ev-divider" aria-hidden="true" />}
-    </article>
+        {/* Existing Portfolio-style photos & content arrive with the exact same slide-in animation */}
+        <article
+          className={`dhy-ev-row${isReversed ? ' is-reverse' : ''}${revealed ? ' is-visible' : ''}`}
+        >
+          <div className="dhy-ev-media">
+            <StackedGallery event={event} onOpen={onOpenGallery} />
+            <span className="dhy-ev-badge" aria-hidden="true">
+              {String(index + 1).padStart(2, '0')}
+            </span>
+          </div>
+
+          <div className="dhy-ev-text">
+            <p className="dhy-ev-desc">{event.description}</p>
+            <div className="dhy-ev-actions">
+              {images.length > 0 && (
+                <button type="button" className="dhy-ev-cta" onClick={onOpenGallery}>
+                  <span>View Gallery</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {hasRedirect &&
+                (isClosed ? (
+                  <span className="dhy-ev-cta dhy-ev-cta--closed" aria-disabled="true">
+                    Registrations Closed
+                  </span>
+                ) : isExternal ? (
+                  <a
+                    href={safeLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="dhy-ev-cta dhy-ev-cta--redirect"
+                  >
+                    <span>{redirectLabel}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <Link to={safeLink} className="dhy-ev-cta dhy-ev-cta--redirect">
+                    <span>{redirectLabel}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                ))}
+            </div>
+          </div>
+
+          {!isLast && <div className="dhy-ev-divider" aria-hidden="true" />}
+        </article>
+      </div>
+    </div>
   );
 }
 
@@ -204,10 +231,9 @@ export default function DhyuthiShowcase() {
       <div className="dhyuthi-section">
         <div className="dhyuthi-grid" aria-hidden="true" />
 
-        {/* Monumental DHYUTHI Header */}
+        {/* Monumental DHYUTHI Header — scrolls up normally */}
         <div className="dhyuthi-hero">
           <div className="dhyuthi-aura" aria-hidden="true" />
-          <div className="dhyuthi-beam" aria-hidden="true" />
           <div className="dhyuthi-stage">
             <div className="dhyuthi-rule" aria-hidden="true" />
             <h2 className="dhyuthi-title">DHYUTHI</h2>
@@ -215,13 +241,13 @@ export default function DhyuthiShowcase() {
           </div>
         </div>
 
-        {/* DHYUTHI Events — Portfolio-style alternating stacked cards */}
+        {/* All DHYUTHI Events — each heading zooms into background, then existing slide-in photos & content follow */}
         {events.length > 0 && (
           <div className="dhy-events">
             {events.map((event, idx) => {
               const images = (Array.isArray(event.images) ? event.images : []).filter(Boolean);
               return (
-                <EventRow
+                <EventStage
                   key={event.id || idx}
                   event={event}
                   index={idx}
