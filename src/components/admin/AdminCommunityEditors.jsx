@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, Check, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone, Upload, Video, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, CheckCircle2, XCircle, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone, Upload, Video, X } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { MEMBERSHIP_PLANS } from '../../data/siteData';
 import {
@@ -1503,7 +1503,7 @@ export function AnnouncementsAdmin() {
   );
 }
 
-export function DhyuthiAdmin() {
+export function DhyuthiAdmin({ showToast }) {
   const { siteData, updateSection } = useSiteData();
   const list = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
   const [editing, setEditing] = useState(null);
@@ -1533,6 +1533,7 @@ export function DhyuthiAdmin() {
     whatsappLink: '',
     groupLinks: [],
     instructions: '',
+    registrationOpen: true,
     formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
     customFields: [],
     images: [],
@@ -1566,6 +1567,7 @@ export function DhyuthiAdmin() {
       whatsappLink: '',
       groupLinks: [],
       instructions: '',
+      registrationOpen: true,
       formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
       customFields: [],
       images: [],
@@ -1604,6 +1606,7 @@ export function DhyuthiAdmin() {
         `Join ${item.title || 'Event'} WhatsApp Group`
       ),
       instructions: item.instructions || '',
+      registrationOpen: item.registrationOpen !== false,
       formConfig: normalizeFormConfig(item),
       customFields: normalizeCustomFields(item.customFields).map((f) => ({
         ...f,
@@ -1611,6 +1614,20 @@ export function DhyuthiAdmin() {
       })),
       images: Array.isArray(item.images) ? item.images : [],
     });
+  };
+
+  const toggleRegistration = (item) => {
+    const nextOpen = item.registrationOpen === false;
+    updateSection('dhyuthiEvents', (prev) =>
+      (Array.isArray(prev) ? prev : []).map((ev) =>
+        ev.id === item.id ? { ...ev, registrationOpen: nextOpen } : ev
+      )
+    );
+    showToast?.(
+      nextOpen
+        ? `Registrations reopened for "${item.title}".`
+        : `Registrations stopped for "${item.title}".`
+    );
   };
 
   const addCustomField = () => {
@@ -1722,6 +1739,7 @@ export function DhyuthiAdmin() {
       whatsappLink: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`)[0]?.url || '',
       groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`),
       instructions: form.instructions.trim(),
+      registrationOpen: form.registrationOpen !== false,
       formConfig: {
         showTeamName: form.formConfig?.showTeamName !== false,
         requireTeamName: Boolean(form.formConfig?.requireTeamName),
@@ -1836,6 +1854,15 @@ export function DhyuthiAdmin() {
 
           <h4 className="adm-section-title adm-wide">Registration Details (/fest-registrations)</h4>
           <Field label="Fest name" placeholder={DEFAULT_FEST_NAME} {...set('festName')} />
+          <Field
+            label="Registrations status"
+            options={[
+              ['open', 'Accepting registrations'],
+              ['closed', 'Stopped (closed)'],
+            ]}
+            value={form.registrationOpen === false ? 'closed' : 'open'}
+            onChange={(val) => setForm({ ...form, registrationOpen: val !== 'closed' })}
+          />
           <Field label="Prize pool (optional)" placeholder="e.g. ₹10,000 + Certificates" {...set('prizePool')} />
           <Field label="Date (optional)" placeholder="e.g. 24 Feb 2027" {...set('date')} />
           <Field label="Time (optional)" placeholder="e.g. 10:00 AM – 01:00 PM" {...set('time')} />
@@ -1994,18 +2021,18 @@ export function DhyuthiAdmin() {
             ))}
           </div>
 
-          <h4 className="adm-section-title adm-wide">Only registered students see these (on Next Steps page &amp; portal)</h4>
-          <Field label="Default slot or batch" wide placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
+          <h4 className="adm-section-title adm-wide">After registration (only shown on the Next Steps page)</h4>
+          <Field label="Default slot or batch (optional)" wide placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
           <GroupLinksEditor
             links={form.groupLinks || []}
             onChange={(next) => setForm({ ...form, groupLinks: next })}
             labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
           />
           <Field
-            label="Instructions"
+            label="Important instructions for registered students (optional)"
             wide
             rows={2}
-            placeholder="e.g. Bring a laptop and report at the ECE desk."
+            placeholder="e.g. Join the group before Friday, bring a laptop, and report at the ECE desk."
             {...set('instructions')}
           />
 
@@ -2036,6 +2063,7 @@ export function DhyuthiAdmin() {
             .filter(Boolean)
             .join(' · ');
           const stdFee = Number(item.standardFee) || 0;
+          const regOpen = item.registrationOpen !== false;
           return (
             <div key={item.id || idx} className="adm-item">
               <div className="adm-item-body">
@@ -2071,8 +2099,19 @@ export function DhyuthiAdmin() {
                     {feeLabel ? ` · ${feeLabel}` : ''}
                   </div>
                   <div className="adm-ann-badges">
+                    {!regOpen && <Badge tone="bad">Closed</Badge>}
                     {item.tag && <Badge tone="info">{item.tag}</Badge>}
                     <Badge>{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</Badge>
+                  </div>
+                  <div className="adm-event-reg-bar">
+                    <Button
+                      size="sm"
+                      variant={regOpen ? 'danger' : 'success'}
+                      icon={regOpen ? XCircle : CheckCircle2}
+                      onClick={() => toggleRegistration(item)}
+                    >
+                      {regOpen ? 'Stop registrations' : 'Accept registrations'}
+                    </Button>
                   </div>
                 </div>
               </div>

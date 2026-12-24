@@ -901,7 +901,7 @@ export default function AdminPage() {
           {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
           {activeTab === 'announcements' && <AnnouncementsAdmin />}
-          {(activeTab === 'dhyuthi' || activeTab === 'fest') && <DhyuthiAdmin />}
+          {(activeTab === 'dhyuthi' || activeTab === 'fest') && <DhyuthiAdmin showToast={showToast} />}
           {activeTab === 'events' && <EventsAdmin showToast={showToast} />}
           {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
           {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}

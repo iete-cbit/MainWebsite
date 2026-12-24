@@ -307,6 +307,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               }`}
             >
               {evt.name.split('—')[0].trim()}
+              {evt.registrationOpen === false ? ' (Closed)' : ''}
             </button>
           ))}
         </div>
@@ -485,6 +486,16 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               >
                 {openingNext ? 'Opening...' : 'View Group Links & Info'} <ArrowRight className="w-4 h-4" />
               </button>
+            </div>
+          ) : selectedEvent.registrationOpen === false ? (
+            <div className="p-6 rounded-xl bg-red-50 border border-red-200 text-center space-y-2">
+              <h3 className="font-display font-bold text-lg text-red-900">
+                Registrations Closed
+              </h3>
+              <p className="text-xs text-red-700 leading-relaxed">
+                Applications for <strong>{selectedEvent.name}</strong> are currently stopped.
+                Please check back later or contact the CBIT IETE desk.
+              </p>
             </div>
           ) : (
           <form onSubmit={handleSubmit} className="space-y-5">

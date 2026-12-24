@@ -267,6 +267,9 @@ async function buildFest(body, content, { session, student } = {}) {
     planId: appliedPlanId,
   });
   const { event, total, standardFee, memberDiscount, discountAmount } = priced;
+  if (event.registrationOpen === false) {
+    throw httpError(403, `Registrations for ${event.name || 'this event'} are currently closed.`);
+  }
   const fc = normalizeFormConfig(event);
 
   const rawTeamName = fc.showTeamName ? clean(body.teamName, 80) : '';

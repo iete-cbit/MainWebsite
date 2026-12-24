@@ -161,6 +161,7 @@ export function dhyuthiToFestEvent(evt = {}) {
     linkLabel: String(evt.linkLabel || 'Register Now').trim(),
     formConfig: normalizeFormConfig({ ...evt, minTeam, maxTeam }),
     customFields: normalizeCustomFields(evt.customFields),
+    registrationOpen: evt.registrationOpen !== false,
     // Student-only fields (stripped from public GET /api/content)
     defaultSlot: evt.defaultSlot,
     whatsappLink: evt.whatsappLink,
