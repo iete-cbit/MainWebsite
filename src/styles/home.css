@@ -1388,3 +1388,139 @@ html.has-intro {
     mask-image: none !important;
   }
 }
+
+/* ==========================================================================
+   Life at CBIT: large photos on a strip that scrolls sideways (.cg-*)
+   ========================================================================== */
+
+.cg {
+  /* Largest photo width and height; always sized so a few photos overflow the screen */
+  --cg-w: min(46vw, 88vh, 56rem);
+  --cg-h: calc(var(--cg-w) * 0.5625);
+  display: flex;
+  align-items: center;
+  height: calc(var(--cg-h) * 1.62);
+  margin-bottom: -2.5rem; /* the strip already leaves room for the shadows */
+  padding: 0 7vw;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Photos sit at different depths, so the browser itself moves them at different speeds */
+  perspective: 1px;
+}
+
+.cg::-webkit-scrollbar {
+  display: none;
+}
+
+.cg-photo {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  height: min(var(--cg-w) / var(--ratio), var(--cg-h) * 1.12);
+  aspect-ratio: var(--ratio);
+  margin: 0 -1.4vw;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  /* The scale undoes the shrinking or growing that the depth causes */
+  transform: translateZ(calc(var(--depth) * 1px)) scale(calc(var(--size) * (1 - var(--depth)))) translateY(var(--drop));
+}
+
+/* Centres the strip when there are too few photos to fill it */
+.cg .cg-photo:first-child {
+  margin-left: auto;
+}
+
+.cg .cg-photo:last-child {
+  margin-right: auto;
+}
+
+.cg-photo.is-near {
+  z-index: 2;
+}
+
+.cg-photo:focus-visible {
+  z-index: 3;
+}
+
+.cg-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: clamp(5px, 0.65vw, 11px) solid #ffffff;
+  border-radius: 0.6rem;
+  background: #e3e7ff;
+  box-shadow: 0 22px 55px -18px rgba(5, 5, 58, 0.5);
+  filter: grayscale(1);
+  transition: filter 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.6s ease;
+}
+
+/* Black and white until the cursor is on the photo (on touch screens: until it is in the middle) */
+.cg-photo:focus-visible img,
+.cg-photo.is-middle img {
+  filter: none;
+}
+
+.cg-photo:focus-visible img {
+  transform: scale(1.04);
+  box-shadow: 0 34px 75px -20px rgba(5, 5, 58, 0.62);
+}
+
+/* Only with a real cursor: a tapped photo would otherwise stay "hovered" on phones */
+@media (hover: hover) {
+  .cg-photo:hover {
+    z-index: 3;
+  }
+
+  .cg-photo:hover img {
+    filter: none;
+    transform: scale(1.04);
+    box-shadow: 0 34px 75px -20px rgba(5, 5, 58, 0.62);
+  }
+}
+
+.cg-photo:focus-visible {
+  outline: none;
+}
+
+.cg-photo:focus-visible img {
+  outline: 3px solid #0304d2;
+  outline-offset: 3px;
+}
+
+@media (max-width: 47.99rem) {
+  .cg {
+    --cg-w: min(72vw, 70vh); /* the next photo peeks in, so it is clear there is more */
+    padding: 0 5vw;
+  }
+
+  .cg-photo {
+    margin: 0 -1vw;
+  }
+
+  .cg-photo img,
+  .cg-photo:hover img,
+  .cg-photo:focus-visible img {
+    box-shadow: 0 12px 26px -12px rgba(5, 5, 58, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-photo {
+    margin: 0 0.75rem;
+    transform: none;
+  }
+
+  .cg-photo img {
+    transition: none;
+  }
+
+  .cg-photo:hover img,
+  .cg-photo:focus-visible img {
+    transform: none;
+  }
+}

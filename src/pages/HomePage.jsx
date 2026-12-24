@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Linkedin, Instagram } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
+import CampusGallery from '../components/CampusGallery';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
 import ScrollRevealText from '../components/ScrollRevealText';
@@ -303,41 +303,27 @@ export default function HomePage() {
       {campusGallery.length > 0 && (
         <section className="py-20 sm:py-24 bg-iete-50 border-y border-slate-100">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <ScrollRevealText
-                  as="p"
-                  variant="unblur-fade"
-                  tone="blue"
-                  className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
-                >
-                  Life at CBIT IETE
-                </ScrollRevealText>
-                <ScrollRevealText
-                  as="h2"
-                  variant="undissolve"
-                  tone="navy"
-                  className="font-display font-extrabold text-3xl text-iete-950"
-                >
-                  Campus Labs & Event Moments
-                </ScrollRevealText>
-              </div>
-              <ScrollRevealLink
-                to="/events"
-                tone="blue"
-                className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
-                icon={<ArrowRight className="w-4 h-4" />}
-              >
-                Explore Events
-              </ScrollRevealLink>
-            </div>
-            <ScrollRevealImage>
-              <PhotoGalleryStrip
-                images={campusGallery.map((g) => g.image)}
-                title="CBIT IETE Campus Moments"
-              />
-            </ScrollRevealImage>
+            <ScrollRevealText
+              as="p"
+              variant="unblur-fade"
+              tone="blue"
+              className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
+            >
+              Life at CBIT IETE
+            </ScrollRevealText>
+            <ScrollRevealText
+              as="h2"
+              variant="undissolve"
+              tone="navy"
+              className="font-display font-extrabold text-3xl text-iete-950"
+            >
+              Campus Labs & Event Moments
+            </ScrollRevealText>
           </div>
+          <CampusGallery
+            images={campusGallery.map((g) => g.image)}
+            title="CBIT IETE Campus Moments"
+          />
         </section>
       )}
 
