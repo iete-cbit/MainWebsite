@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Clock, MapPin, Ticket, Users, X } from 'lucide-react';
+import { useSiteData } from '../context/SiteDataContext';
+import { getDhyuthiFestEvents } from '../utils/dhyuthi';
 import { EventStatus } from './EventCalendar';
 import { getEventStatus } from '../utils/eventSchedule';
 import {
@@ -12,12 +14,17 @@ import {
 
 /** Details of the event picked on the calendar. */
 export default function EventDialog({ event, now, onClose }) {
+  const { siteData } = useSiteData();
   const ref = useRef(null);
 
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal();
   }, []);
 
+  const linkedFest = event.festLinkedId
+    ? getDhyuthiFestEvents(siteData).find((fe) => fe.id === event.festLinkedId)
+    : null;
+  const isClosed = event.registrationOpen === false || linkedFest?.registrationOpen === false;
   const status = getEventStatus(event, now);
   const facts = [
     [Calendar, 'Date', formatEventDate(event)],
@@ -65,10 +72,26 @@ export default function EventDialog({ event, now, onClose }) {
           <Link to={`/events/${event.divisionSlug}`} className="cal-link">
             See full details
           </Link>
-          {event.festLinkedId && status !== 'Completed' && (
-            <Link to={`/fest-registrations?event=${event.festLinkedId}`} className="ev-cta-btn">
-              Register <ArrowRight size={14} aria-hidden="true" />
-            </Link>
+          {status !== 'Completed' && isClosed ? (
+            <span
+              className="ev-pill"
+              style={{
+                backgroundColor: '#fef2f2',
+                color: '#b91c1c',
+                border: '1px solid #fecaca',
+                padding: '0.52rem 0.95rem',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+              }}
+            >
+              Registrations Closed
+            </span>
+          ) : (
+            event.festLinkedId && status !== 'Completed' && (
+              <Link to={`/fest-registrations?event=${event.festLinkedId}`} className="ev-cta-btn">
+                Register <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )
           )}
         </div>
       </div>

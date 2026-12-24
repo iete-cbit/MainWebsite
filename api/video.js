@@ -64,18 +64,18 @@ async function proxyGoogleDriveVideo(fileId, req, res) {
     `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`,
     `https://drive.google.com/uc?export=download&confirm=t&id=${encodeURIComponent(fileId)}`,
   ];
-  const fwdHeaders = {};
+  const fwdHeaders = { 'Accept-Encoding': 'identity' };
   if (req.headers.range) fwdHeaders.Range = String(req.headers.range);
 
   let upstream = null;
   for (const url of urls) {
-    const resp = await fetch(url, { headers: fwdHeaders, redirect: 'follow' });
+    const resp = await fetch(url, {
+      method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+      headers: fwdHeaders,
+      redirect: 'follow',
+    });
     const ct = String(resp.headers.get('content-type') || '').toLowerCase();
-    if (resp.ok && !ct.includes('text/html')) {
-      upstream = resp;
-      break;
-    }
-    if (resp.status === 206 && !ct.includes('text/html')) {
+    if ((resp.ok || resp.status === 206) && !ct.includes('text/html')) {
       upstream = resp;
       break;
     }
@@ -83,7 +83,7 @@ async function proxyGoogleDriveVideo(fileId, req, res) {
     await resp.body?.cancel?.().catch(() => {});
   }
 
-  if (!upstream || !upstream.body) {
+  if (!upstream) {
     throw httpError(
       502,
       'Could not stream this Google Drive video. Make sure sharing is set to "Anyone with the link → Viewer" and the file is a video.'
@@ -102,7 +102,26 @@ async function proxyGoogleDriveVideo(fileId, req, res) {
   const contentRange = upstream.headers.get('content-range');
   if (contentRange) res.setHeader('Content-Range', contentRange);
 
-  Readable.fromWeb(upstream.body).pipe(res);
+  if (req.method === 'HEAD' || !upstream.body) {
+    await upstream.body?.cancel?.().catch(() => {});
+    res.end();
+    return;
+  }
+
+  const stream = Readable.fromWeb(upstream.body);
+  const cleanup = () => {
+    if (!stream.destroyed) stream.destroy();
+  };
+  res.on('close', cleanup);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.statusCode = 502;
+      res.end();
+    } else {
+      res.destroy();
+    }
+  });
+  stream.pipe(res);
 }
 
 export default route(async (req, res) => {
@@ -141,7 +160,7 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { url: `/api/video?id=${id}&ext=${ext}`, storage: 'file' });
   }
 
-  if (req.method === 'GET') {
+  if (req.method === 'GET' || req.method === 'HEAD') {
     const { id, ext = 'mp4', gdrive } = getQuery(req);
     if (gdrive) {
       await proxyGoogleDriveVideo(String(gdrive).trim(), req, res);
@@ -173,6 +192,10 @@ export default route(async (req, res) => {
           res.statusCode = 206;
           res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
           res.setHeader('Content-Length', String(end - start + 1));
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
           fs.createReadStream(filePath, { start, end }).pipe(res);
           return;
         }
@@ -181,6 +204,10 @@ export default route(async (req, res) => {
 
     res.statusCode = 200;
     res.setHeader('Content-Length', String(total));
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
     return;
   }

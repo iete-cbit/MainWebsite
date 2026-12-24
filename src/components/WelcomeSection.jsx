@@ -123,6 +123,8 @@ export default function WelcomeSection({ fullScreen = false }) {
   } = aboutConfig;
 
   const videoRef = useRef(null);
+  const userPausedRef = useRef(false);
+  const retriedRef = useRef(false);
   const [paused, setPaused] = useState(false);
 
   const parsed = useMemo(
@@ -140,24 +142,40 @@ export default function WelcomeSection({ fullScreen = false }) {
     return Math.min(0.88, Math.max(0.25, n));
   }, [heroVideoOverlay]);
 
-  useEffect(() => {
-    if (!isDirectVideo || !videoRef.current) return;
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) {
-      videoRef.current.pause();
-      setPaused(true);
-    } else if (!paused) {
-      videoRef.current.play?.().catch(() => {});
+  const attemptPlay = () => {
+    const el = videoRef.current;
+    if (!el || userPausedRef.current) return;
+    // Ensure DOM muted properties are set (React's JSX `muted` attribute alone can miss autoplay checks on some browsers).
+    el.defaultMuted = true;
+    el.muted = true;
+    el.playsInline = true;
+    el.setAttribute('playsinline', 'true');
+    el.setAttribute('webkit-playsinline', 'true');
+    const p = el.play?.();
+    if (p && typeof p.then === 'function') {
+      p.then(() => setPaused(false)).catch(() => {
+        if (el.paused) setPaused(true);
+      });
     }
-  }, [isDirectVideo, parsed.src, paused]);
+  };
+
+  useEffect(() => {
+    userPausedRef.current = false;
+    retriedRef.current = false;
+    if (!isDirectVideo) return;
+    attemptPlay();
+  }, [isDirectVideo, parsed.src]);
 
   const togglePlay = () => {
     const el = videoRef.current;
     if (!el) return;
     if (el.paused) {
-      el.play?.().catch(() => {});
-      setPaused(false);
+      userPausedRef.current = false;
+      el.defaultMuted = true;
+      el.muted = true;
+      el.play?.().then(() => setPaused(false)).catch(() => {});
     } else {
+      userPausedRef.current = true;
       el.pause();
       setPaused(true);
     }
@@ -197,6 +215,22 @@ export default function WelcomeSection({ fullScreen = false }) {
               loop
               playsInline
               preload="auto"
+              onLoadedData={attemptPlay}
+              onCanPlay={attemptPlay}
+              onPlay={() => setPaused(false)}
+              onPause={() => {
+                if (videoRef.current?.paused) setPaused(true);
+              }}
+              onError={() => {
+                if (retriedRef.current || !videoRef.current) return;
+                retriedRef.current = true;
+                setTimeout(() => {
+                  const el = videoRef.current;
+                  if (!el) return;
+                  el.load();
+                  attemptPlay();
+                }, 1800);
+              }}
             />
           )}
           <div className="welcome-video-scrim" />

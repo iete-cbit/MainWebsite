@@ -493,7 +493,7 @@ export default function EventDivisionPage() {
                               );
                             }
                             if (evtStatus === 'Completed') return null;
-                            if (evt.registrationOpen === false) {
+                            if (evt.registrationOpen === false || linkedFest?.registrationOpen === false) {
                               return (
                                 <span
                                   className="ev-pill"

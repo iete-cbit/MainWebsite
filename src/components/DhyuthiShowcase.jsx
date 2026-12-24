@@ -75,6 +75,7 @@ function EventRow({ event, index, isLast, onOpenGallery }) {
       : rawLink;
   const hasRedirect = Boolean(safeLink);
   const isExternal = safeLink.startsWith('http://') || safeLink.startsWith('https://');
+  const isClosed = event.registrationOpen === false;
   const redirectLabel = String(event.linkLabel || '').trim() || 'Register Now';
 
   return (
@@ -101,7 +102,11 @@ function EventRow({ event, index, isLast, onOpenGallery }) {
             </button>
           )}
           {hasRedirect &&
-            (isExternal ? (
+            (isClosed ? (
+              <span className="dhy-ev-cta dhy-ev-cta--closed" aria-disabled="true">
+                Registrations Closed
+              </span>
+            ) : isExternal ? (
               <a
                 href={safeLink}
                 target="_blank"

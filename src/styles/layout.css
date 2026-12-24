@@ -2420,6 +2420,20 @@
   gap: 0.5rem;
 }
 
+@media (min-width: 40rem) {
+  .announcement-bar {
+    flex: 0 1 22rem;
+    max-width: 22rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .announcement-bar {
+    flex: 0 1 28rem;
+    max-width: 28rem;
+  }
+}
+
 .announcement-trigger {
   display: inline-flex;
   align-items: center;
@@ -2472,8 +2486,8 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
 }
 
 .announcement-viewport--empty {

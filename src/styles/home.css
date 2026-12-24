@@ -836,6 +836,16 @@ html.has-intro {
   transform: translateX(2px);
 }
 
+.dhy-ev-cta--closed {
+  padding: 0.5rem 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background-color: rgba(127, 29, 29, 0.35);
+  color: #fecaca;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* Horizontal wipe divider between alternating rows */
 .dhy-ev-divider {
   position: absolute;
