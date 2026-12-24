@@ -50,10 +50,12 @@ function StackedGallery({ event, onOpen }) {
 
 function EventStage({ event, index, isLast, onOpenGallery }) {
   const stageRef = useRef(null);
+  const revealedRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
     let rafId = 0;
+    const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 
     const update = () => {
       rafId = 0;
@@ -63,9 +65,35 @@ function EventStage({ event, index, isLast, onOpenGallery }) {
       const stickyOffset = window.innerWidth <= 640 ? 88 : 96;
       const viewH = Math.max(1, window.innerHeight - stickyOffset);
       const total = Math.max(1, rect.height - viewH);
-      const progress = Math.min(1, Math.max(0, (stickyOffset - rect.top) / total));
-      const next = progress >= 0.32;
-      setRevealed((prev) => (prev === next ? prev : next));
+      const p = Math.min(1, Math.max(0, (stickyOffset - rect.top) / total));
+
+      // Continuous GPU-composited scroll choreography for the receding background title
+      // Phase A (0 -> 0.44): smoothly shrinks, dims, blurs, and lifts into the background
+      // Phase B (0.44 -> 1.0): subtle continuing parallax drift while reading the event
+      const phaseA = Math.min(1, p / 0.44);
+      const easedA = easeOutCubic(phaseA);
+      const phaseB = Math.max(0, (p - 0.44) / 0.56);
+
+      const bgScale = 1.06 - easedA * 0.22 - phaseB * 0.03;
+      const bgY = -(easedA * 22 + phaseB * 28);
+      const bgOpacity = 1 - easedA * 0.8; // 1.00 -> 0.20
+      const bgBlur = easedA * 1.4; // 0px -> 1.4px
+      const bgTrack = easedA * 0.032; // subtle tracking pull-back (em)
+      const numOpacity = Math.max(0, 1 - Math.min(1, p / 0.24));
+
+      el.style.setProperty('--bg-scale', bgScale.toFixed(4));
+      el.style.setProperty('--bg-y', `${bgY.toFixed(1)}px`);
+      el.style.setProperty('--bg-opacity', bgOpacity.toFixed(3));
+      el.style.setProperty('--bg-blur', `${bgBlur.toFixed(2)}px`);
+      el.style.setProperty('--bg-track', `${bgTrack.toFixed(4)}em`);
+      el.style.setProperty('--num-opacity', numOpacity.toFixed(3));
+
+      // Small hysteresis band prevents flicker if the user pauses right at the threshold
+      const next = revealedRef.current ? p >= 0.19 : p >= 0.24;
+      if (next !== revealedRef.current) {
+        revealedRef.current = next;
+        setRevealed(next);
+      }
     };
 
     const onScroll = () => {
