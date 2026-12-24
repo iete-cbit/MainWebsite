@@ -1,48 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Calendar,
-  ShoppingBag,
-  Cpu,
-  MessageCircle,
-  CreditCard,
-  Settings,
-  Download,
-  Upload,
-  Lock,
-  LogOut,
-  ExternalLink,
-  CheckCircle2,
-  AlertTriangle,
-  Package,
-  Users,
-  ClipboardList,
-  Inbox,
-  CloudUpload,
-  Undo2,
-  Loader2,
-  Database,
-  Wallet,
-  Menu,
-  ChevronDown,
-  KeyRound,
-  Eye,
-  EyeOff,
-  Megaphone,
-  Sparkles,
-  IdCard,
+  AlertTriangle, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Cpu, CreditCard,
+  Database, ExternalLink, Eye, EyeOff, FileText, History, IdCard, ImagePlus, Images, Inbox, KeyRound,
+  LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, Settings, ShoppingBag,
+  Sparkles, Undo2, Users, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
-import { generateSiteDataModule, downloadTextFile } from '../utils/cmsExport';
+import AlbumsAdmin from '../components/admin/AlbumsAdmin';
+import FindAnything from '../components/admin/FindAnything';
+import PagesAdmin from '../components/admin/PagesAdmin';
+import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
 import { MembersHubAdmin } from '../components/admin/AdminMembersHub';
 import {
   WingsAdmin,
   DirectoryAdmin,
   MembershipAdmin,
-  SiteSettingsAdmin,
   AnnouncementsAdmin,
   DhyuthiAdmin,
 } from '../components/admin/AdminCommunityEditors';
@@ -52,7 +27,8 @@ import {
   InboxAdmin,
   isPaid,
 } from '../components/admin/AdminRecords';
-import { Button, Field, FileButton, FormActions, PageHeader } from '../components/admin/AdminUI';
+import { Button, Field, FormActions, PageHeader } from '../components/admin/AdminUI';
+import { leaveOk } from '../components/admin/unsaved';
 
 function PasswordInput(props) {
   const [visible, setVisible] = useState(false);
@@ -445,28 +421,16 @@ function useOverviewStats() {
   return stats;
 }
 
-function Overview({ setActiveTab, showToast }) {
-  const { siteData, published, saveState, replaceAllData } = useSiteData();
+const TASKS = [
+  { label: 'Add event photos', icon: ImagePlus, place: { tab: 'albums', item: 'new' } },
+  { label: 'Add an event', icon: CalendarPlus, place: { tab: 'events', new: '1' } },
+  { label: 'Post an announcement', icon: Megaphone, place: { tab: 'announcements', new: '1' } },
+  { label: 'Change a page', icon: FileText, place: { tab: 'pages' } },
+];
+
+function Overview({ setPlace }) {
+  const { published } = useSiteData();
   const stats = useOverviewStats();
-
-  const totalProjects = siteData.projectWings.reduce((s, w) => s + w.projects.length, 0);
-  const totalEvents = siteData.eventDivisions.reduce((s, d) => s + d.events.length, 0);
-
-  const handleImportJson = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        replaceAllData(JSON.parse(String(reader.result)));
-        showToast('Backup imported and saved live to the website.');
-      } catch {
-        showToast('That file is not a valid JSON backup.', 'error');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
 
   const activity = [
     { label: 'Merch to hand over', val: stats?.toHandOver, tab: 'orders', icon: Package, highlight: stats?.toHandOver > 0 },
@@ -477,123 +441,46 @@ function Overview({ setActiveTab, showToast }) {
     { label: 'Merch orders', val: stats?.orders, tab: 'orders', icon: ShoppingBag },
   ];
 
-  const content = [
-    {
-      label: 'Announcements',
-      val: (siteData.announcements || []).filter((a) => a && a.active !== false).length,
-      tab: 'announcements',
-    },
-    {
-      label: 'DHYUTHI events',
-      val: (siteData.dhyuthiEvents || []).length,
-      tab: 'dhyuthi',
-    },
-    { label: 'Events', val: totalEvents, tab: 'events' },
-    { label: 'Vault merch', val: siteData.merchProducts.length, tab: 'merch' },
-    { label: 'Vault IDs', val: (siteData.vaultIds || []).length, tab: 'vault-ids' },
-    { label: 'Project wings', val: siteData.projectWings.length, tab: 'wings' },
-    { label: 'Wing projects', val: totalProjects, tab: 'wings' },
-    { label: 'Directory people', val: siteData.directory.length, tab: 'directory' },
-  ];
-
   return (
     <>
       <PageHeader
         title="Dashboard"
         text={
-          stats
-            ? `₹${stats.revenue.toLocaleString('en-IN')} collected online so far (test payments excluded)${
-                stats.pending ? ` · ${stats.pending} checkout${stats.pending === 1 ? '' : 's'} still awaiting payment` : ''
-              }.`
-            : 'Loading activity...'
+          published.updatedAt
+            ? `Website last changed on ${new Date(published.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`
+            : 'The website is showing its starting content.'
         }
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        {activity.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <button
-              key={kpi.label}
-              onClick={() => setActiveTab(kpi.tab)}
-              className={`rounded-xl border p-5 text-left hover:shadow-md transition-all cursor-pointer ${
-                kpi.highlight ? 'bg-iete-600 border-iete-600 text-white' : 'bg-white border-slate-200 hover:border-iete-300'
-              }`}
-            >
-              <Icon className={`w-5 h-5 ${kpi.highlight ? 'text-iete-100' : 'text-iete-600'}`} />
-              <div className={`font-display font-extrabold text-3xl mt-2 ${kpi.highlight ? 'text-white' : 'text-iete-950'}`}>
-                {kpi.val ?? '–'}
-              </div>
-              <div className={`text-xs font-semibold mt-1 ${kpi.highlight ? 'text-iete-100' : 'text-slate-600'}`}>{kpi.label}</div>
-            </button>
-          );
-        })}
-      </div>
-
       <section className="adm-card">
-        <div>
-          <h3 className="font-display font-bold text-base text-iete-950">Website content</h3>
-          <p className="adm-head-text">
-            {saveState?.status === 'saving'
-              ? saveState.message
-              : saveState?.status === 'error'
-              ? `Save error: ${saveState.message}`
-              : `Everything is live${
-                  published.updatedAt
-                    ? ` · last saved ${new Date(published.updatedAt).toLocaleString('en-IN')}`
-                    : ' · showing the built-in starter content'
-                }.`}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {content.map((c) => (
-            <button
-              key={c.label}
-              onClick={() => setActiveTab(c.tab)}
-              className="rounded-xl border border-slate-200 bg-iete-50 p-4 text-left hover:border-iete-300 cursor-pointer"
-            >
-              <div className="font-display font-extrabold text-2xl text-iete-950">{c.val}</div>
-              <div className="text-xs text-slate-600">{c.label}</div>
-              <div className="text-[11px] text-iete-600 font-semibold mt-1">Edit →</div>
+        <div className="adm-card-head"><h3>What do you want to do?</h3></div>
+        <div className="adm-tasks">
+          {TASKS.map(({ label, icon: Icon, place }) => (
+            <button key={label} type="button" className="adm-task" onClick={() => setPlace(place)}>
+              <Icon aria-hidden="true" />
+              {label}
             </button>
           ))}
         </div>
+        <FindAnything setPlace={setPlace} />
       </section>
 
-      <section className="adm-card">
-        <div>
-          <h3 className="font-display font-bold text-base text-iete-950">Backup &amp; restore</h3>
-          <p className="adm-head-text">
-            Download a backup of all website content now and then. Loading a backup updates the
-            live website automatically. <code>siteData.js</code> is for developers who want to
-            update the starter content in the code.
-          </p>
-        </div>
-        <FormActions>
-          <Button
-            icon={Download}
-            onClick={() => {
-              downloadTextFile('siteData.js', generateSiteDataModule(siteData), 'application/javascript;charset=utf-8');
-              showToast('Downloaded siteData.js.');
-            }}
-          >
-            Export siteData.js
-          </Button>
-          <FileButton icon={Upload} accept="application/json" onChange={handleImportJson}>
-            Load backup
-          </FileButton>
-          <Button
-            variant="primary"
-            icon={Download}
-            onClick={() => {
-              downloadTextFile('cbit-iete-content-backup.json', JSON.stringify(siteData, null, 2), 'application/json');
-              showToast('Backup downloaded.');
-            }}
-          >
-            Download backup
-          </Button>
-        </FormActions>
-      </section>
+      <h3 className="adm-section-title is-plain">Activity</h3>
+      <div className="adm-stats">
+        {activity.map(({ label, val, tab, icon: Icon, highlight }) => (
+          <button key={label} type="button" onClick={() => setPlace({ tab })} className={`adm-stat${highlight ? ' is-new' : ''}`}>
+            <Icon aria-hidden="true" />
+            <strong>{val ?? '–'}</strong>
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      {stats && (
+        <p className="adm-muted">
+          ₹{stats.revenue.toLocaleString('en-IN')} collected online so far, without test payments
+          {stats.pending ? `. ${stats.pending} checkout${stats.pending === 1 ? ' is' : 's are'} still waiting for payment` : ''}.
+        </p>
+      )}
     </>
   );
 }
@@ -694,55 +581,161 @@ function SecurityAdmin({ session, setSession, showToast }) {
 /* ------------------------------------------------------------------ Page */
 
 const NAV = [
+  { items: [{ id: 'overview', label: 'Dashboard', icon: LayoutDashboard }] },
   {
-    group: 'Activity',
+    group: 'Website',
     items: [
-      { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'orders', label: 'Vault orders', icon: Package },
+      { id: 'pages', label: 'Pages', icon: FileText },
+      { id: 'albums', label: 'Photo albums', icon: Images },
+      { id: 'announcements', label: 'Announcements', icon: Megaphone },
+      { id: 'menu', label: 'Menu and footer', icon: PanelsTopLeft },
+      { id: 'site', label: 'Site details', icon: Settings },
+    ],
+  },
+  {
+    group: 'Lists',
+    items: [
+      { id: 'events', label: 'Events', icon: Calendar },
+      { id: 'dhyuthi', label: 'DHYUTHI fest', icon: Sparkles },
+      { id: 'wings', label: 'Project wings', icon: Cpu },
+      { id: 'directory', label: 'People', icon: MessageCircle },
+      { id: 'membership', label: 'Membership', icon: CreditCard },
+      { id: 'merch', label: 'Vault: Merch', icon: ShoppingBag },
+      { id: 'vault-ids', label: 'Vault: IDs', icon: IdCard },
+    ],
+  },
+  {
+    group: 'Students',
+    items: [
       { id: 'members', label: 'ISF members & EB', icon: Users },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
+      { id: 'orders', label: 'Vault orders', icon: Package },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
     ],
   },
   {
-    group: 'Website content',
+    group: 'Tools',
     items: [
-      { id: 'announcements', label: 'Announcements', icon: Megaphone },
-      { id: 'dhyuthi', label: 'DHYUTHI events', icon: Sparkles },
-      { id: 'events', label: 'Events', icon: Calendar },
-      { id: 'merch', label: 'Vault: Merch', icon: ShoppingBag },
-      { id: 'vault-ids', label: 'Vault: IDs', icon: IdCard },
-      { id: 'wings', label: 'Project wings', icon: Cpu },
-      { id: 'directory', label: 'Student chat directory', icon: MessageCircle },
-      { id: 'membership', label: 'Membership plans', icon: CreditCard },
-      { id: 'settings', label: 'Hero & About', icon: Settings },
-    ],
-  },
-  {
-    group: 'Security',
-    items: [
+      { id: 'library', label: 'Photo library', icon: ImagePlus },
+      { id: 'history', label: 'History and backup', icon: History },
       { id: 'security', label: 'Change password', icon: KeyRound },
     ],
   },
 ];
+const TABS = NAV.flatMap((g) => g.items);
+
+/* The open screen is kept in the address (/admin?tab=pages&page=home), so refresh and Back work. */
+const placeFrom = (search) => {
+  const place = Object.fromEntries(new URLSearchParams(search));
+  return TABS.some((t) => t.id === place.tab) ? place : { tab: 'overview' };
+};
+const addressOf = ({ tab, ...rest }) => (tab === 'overview' ? '/admin' : `/admin?${new URLSearchParams({ tab, ...rest })}`);
+
+const SCREENS = {
+  overview: Overview,
+  pages: PagesAdmin,
+  albums: AlbumsAdmin,
+  announcements: AnnouncementsAdmin,
+  menu: MenuAdmin,
+  site: SiteDetailsAdmin,
+  events: EventsAdmin,
+  dhyuthi: DhyuthiAdmin,
+  wings: WingsAdmin,
+  directory: DirectoryAdmin,
+  membership: MembershipAdmin,
+  merch: (props) => <MerchAdmin {...props} section="merchProducts" />,
+  'vault-ids': (props) => <MerchAdmin {...props} section="vaultIds" />,
+  members: MembersHubAdmin,
+  registrations: RegistrationsAdmin,
+  orders: OrdersAdmin,
+  inbox: InboxAdmin,
+  library: LibraryAdmin,
+  history: HistoryAdmin,
+  security: SecurityAdmin,
+};
+
+function SaveStatus() {
+  const { saveState, discardChanges, retrySave } = useSiteData();
+  const { status, message } = saveState;
+  if (status === 'error') {
+    return (
+      <div className="adm-status is-draft">
+        <div className="adm-bar">
+          <div className="adm-status-text" role="alert">
+            <AlertTriangle className="text-iete-300" aria-hidden="true" />
+            <span><strong>Not saved:</strong> {message}</span>
+          </div>
+          <div className="adm-bar-actions">
+            <Button
+              variant="glass"
+              icon={Undo2}
+              onClick={() => window.confirm('Drop the changes that were not saved?') && discardChanges()}
+            >
+              Drop changes
+            </Button>
+            <Button variant="white" icon={CloudUpload} onClick={retrySave}>Try again</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const saving = status === 'saving';
+  const Icon = saving ? Loader2 : CheckCircle2;
+  return (
+    <div className="adm-status">
+      <div className="adm-bar">
+        <div className="adm-status-text" role="status">
+          <Icon className={saving ? 'animate-spin text-iete-600' : 'text-emerald-600'} aria-hidden="true" />
+          <span>
+            {saving ? message : status === 'saved' ? <><strong>Saved.</strong> The change is live on the website.</> : 'Changes go live as soon as you press Save.'}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminPage() {
-  const { hasDraft, saveState, publishDraft, discardDraft, reloadPublished } = useSiteData();
+  const { reloadPublished } = useSiteData();
+  const { search } = useLocation();
+  const navigate = useNavigate();
   const [session, setSession] = useState(null);
-  const [activeTab, setActiveTabState] = useState('overview');
+  const [place, setShownPlace] = useState(() => placeFrom(search));
+  const [visit, setVisit] = useState(0); // opening a screen again from the menu starts it afresh
   const [menuOpen, setMenuOpen] = useState(false); // phones and tablets only
-  const setActiveTab = (id) => {
-    setActiveTabState(id);
-    setMenuOpen(false);
-    if (window.innerWidth < 1024) {
-      document.getElementById('admin-workspace')?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
   const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+
+  /** Opens a screen. ask: first check with the admin if a form has changes that are not saved. */
+  const setPlace = useCallback(
+    (next, ask) => {
+      if (ask && !leaveOk()) return false;
+      setShownPlace(next);
+      navigate(addressOf(next));
+      return true;
+    },
+    [navigate]
+  );
+  const openFromMenu = (tab) => {
+    if (!setPlace({ tab }, true)) return;
+    setVisit((n) => n + 1);
+    setMenuOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+
+  // Back and Forward in the browser
+  useEffect(() => {
+    const wanted = placeFrom(search);
+    if (addressOf(wanted) === addressOf(place)) return;
+    if (leaveOk()) setShownPlace(wanted);
+    else navigate(addressOf(place));
+    // Only a new address matters here; `place` changes together with it
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showToast = useCallback((msg, tone = 'ok') => {
+    clearTimeout(toastTimer.current);
     setToast({ msg, tone });
-    setTimeout(() => setToast(null), tone === 'error' ? 6000 : 3500);
+    toastTimer.current = setTimeout(() => setToast(null), tone === 'error' ? 6000 : 3500);
   }, []);
 
   const loadSession = useCallback(async () => {
@@ -760,11 +753,8 @@ export default function AdminPage() {
     loadSession();
   }, [loadSession]);
 
-  const handleRetrySave = async () => {
-    await publishDraft({ force: true });
-  };
-
   const handleLogout = async () => {
+    if (!leaveOk()) return;
     await api('/api/admin?action=logout', { method: 'POST' }).catch(() => {});
     setSession((s) => ({ ...s, authed: false }));
     reloadPublished();
@@ -777,7 +767,7 @@ export default function AdminPage() {
     return <LoginScreen onLoggedIn={loadSession} />;
   }
 
-  const current = NAV.flatMap((g) => g.items).find((t) => t.id === activeTab);
+  const Screen = SCREENS[place.tab];
 
   return (
     <div className="adm-page">
@@ -785,9 +775,9 @@ export default function AdminPage() {
         <div className="adm-bar">
           <h1>CBIT IETE Admin</h1>
           <div className="adm-bar-actions">
-            <Link to="/" className="adm-btn adm-btn--glass">
+            <a href="/" target="_blank" rel="noreferrer" className="adm-btn adm-btn--glass">
               <ExternalLink aria-hidden="true" /> View site
-            </Link>
+            </a>
             <Button variant="glass" icon={LogOut} onClick={handleLogout}>
               Log out
             </Button>
@@ -795,60 +785,11 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <div className={`adm-status ${saveState?.status === 'error' ? 'is-draft' : ''}`}>
-        <div className="adm-bar">
-          {saveState?.status === 'error' || hasDraft ? (
-            <>
-              <div className="adm-status-text">
-                <AlertTriangle className="text-iete-300" aria-hidden="true" />
-                <span>
-                  <strong>Could not save live:</strong> {saveState?.message || 'Please retry.'}
-                </span>
-              </div>
-              <div className="adm-bar-actions">
-                <Button
-                  variant="glass"
-                  icon={Undo2}
-                  onClick={() => window.confirm('Revert to the last saved live version?') && discardDraft()}
-                >
-                  Revert
-                </Button>
-                <Button variant="white" icon={CloudUpload} onClick={handleRetrySave}>
-                  Retry save
-                </Button>
-              </div>
-            </>
-          ) : saveState?.status === 'saving' ? (
-            <div className="adm-status-text">
-              <Loader2 className="animate-spin text-iete-600" aria-hidden="true" />
-              <span>{saveState.message || 'Saving changes live...'}</span>
-            </div>
-          ) : saveState?.status === 'saved' ? (
-            <div className="adm-status-text">
-              <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
-              <span><strong>Saved live!</strong> Everyone now sees your updated website.</span>
-            </div>
-          ) : (
-            <div className="adm-status-text">
-              <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
-              <span>All changes save automatically to the live website.</span>
-            </div>
-          )}
-        </div>
-      </div>
+      <SaveStatus />
 
       {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-2xl flex items-start gap-2 text-xs font-semibold ${
-            toast.tone === 'error' ? 'bg-red-600 text-white' : 'bg-iete-950 text-white'
-          }`}
-        >
-          {toast.tone === 'error' ? (
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          )}
+        <div role={toast.tone === 'error' ? 'alert' : 'status'} className={`adm-toast${toast.tone === 'error' ? ' is-bad' : ''}`}>
+          {toast.tone === 'error' ? <AlertTriangle aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
           {toast.msg}
         </div>
       )}
@@ -862,56 +803,33 @@ export default function AdminPage() {
             onClick={() => setMenuOpen((v) => !v)}
           >
             <Menu aria-hidden="true" />
-            <span>{current?.label}</span>
+            <span>{TABS.find((t) => t.id === place.tab).label}</span>
             <ChevronDown aria-hidden="true" />
           </button>
           <div className="adm-nav-groups">
             {NAV.map((group) => (
-              <div key={group.group}>
-                <div className="adm-nav-title">{group.group}</div>
-                {group.items.map((t) => {
-                  const Icon = t.icon;
-                  const active = activeTab === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => setActiveTab(t.id)}
-                      className={`adm-nav-item ${active ? 'is-active' : ''}`}
-                    >
-                      <Icon aria-hidden="true" />
-                      {t.label}
-                    </button>
-                  );
-                })}
+              <div key={group.group || 'top'}>
+                {group.group && <div className="adm-nav-title">{group.group}</div>}
+                {group.items.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={place.tab === id ? 'page' : undefined}
+                    onClick={() => openFromMenu(id)}
+                    className={`adm-nav-item ${place.tab === id ? 'is-active' : ''}`}
+                  >
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
               </div>
             ))}
-            <p className="adm-nav-note">
-              Every change you save updates the live website automatically.
-            </p>
           </div>
         </nav>
 
-        <div id="admin-workspace" className="adm-main">
-          <SystemNotices session={session} errorsOnly={activeTab !== 'overview'} />
-          {activeTab === 'overview' && <Overview setActiveTab={setActiveTab} showToast={showToast} />}
-          {activeTab === 'orders' && <OrdersAdmin showToast={showToast} />}
-          {(activeTab === 'members' || activeTab === 'interviews') && <MembersHubAdmin showToast={showToast} />}
-          {activeTab === 'registrations' && <RegistrationsAdmin showToast={showToast} />}
-          {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
-          {activeTab === 'announcements' && <AnnouncementsAdmin />}
-          {(activeTab === 'dhyuthi' || activeTab === 'fest') && <DhyuthiAdmin showToast={showToast} />}
-          {activeTab === 'events' && <EventsAdmin showToast={showToast} />}
-          {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
-          {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}
-          {activeTab === 'wings' && <WingsAdmin />}
-          {activeTab === 'directory' && <DirectoryAdmin />}
-          {activeTab === 'membership' && <MembershipAdmin />}
-          {activeTab === 'settings' && <SiteSettingsAdmin />}
-          {activeTab === 'security' && (
-            <SecurityAdmin session={session} setSession={setSession} showToast={showToast} />
-          )}
+        <div id="admin-workspace" className="adm-main" key={`${place.tab}-${visit}`}>
+          <SystemNotices session={session} errorsOnly={place.tab !== 'overview'} />
+          <Screen place={place} setPlace={setPlace} showToast={showToast} session={session} setSession={setSession} />
         </div>
       </div>
     </div>

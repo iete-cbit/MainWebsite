@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import ScrollRevealImage from '../components/ScrollRevealImage';
+import PageSections from '../components/blocks/PageSections';
 
 export default function ProjectsPage() {
   const { siteData } = useSiteData();
+  const t = useText();
   const student = useStudentProfile();
   const { projectWings } = siteData;
   const [query, setQuery] = useState('');
@@ -20,20 +22,21 @@ export default function ProjectsPage() {
       w.projects.some((p) => p.title.toLowerCase().includes(query.toLowerCase()))
   );
 
-  return (
-    <div className="bg-white">
+  const parts = {
+    top: (
       <section className="bg-iete-950 text-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-              Projects · Technical Wings
-            </p>
+            {t('projects.top.eyebrow') && (
+              <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
+                {t('projects.top.eyebrow')}
+              </p>
+            )}
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
-              Explore Our Project Wings
+              {t('projects.top.title')}
             </h1>
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-              Select a wing below to open its dedicated page, lab infrastructure, and student
-              hardware portfolio.
+              {t('projects.top.text')}
             </p>
           </div>
 
@@ -48,18 +51,19 @@ export default function ProjectsPage() {
                 className="w-full pl-10 pr-4 py-2.5 text-sm rounded-lg bg-white text-iete-950 focus:outline-none"
               />
             </div>
-            {!hidePitch && (
+            {!hidePitch && t('projects.top.button') && (
               <Link
                 to="/projects/pitch"
                 className="px-4 py-2.5 rounded-lg bg-iete-600 hover:bg-iete-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
               >
-                Pitch a Project <ArrowRight className="w-4 h-4" />
+                {t('projects.top.button')} <ArrowRight className="w-4 h-4" />
               </Link>
             )}
           </div>
         </div>
       </section>
-
+    ),
+    list: (
       <section className="py-20 bg-iete-50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -78,7 +82,7 @@ export default function ProjectsPage() {
                 </ScrollRevealImage>
                 <div className="p-7 flex-1 flex flex-col">
                   <span className="text-[11px] font-mono-tech text-iete-600 font-semibold mb-1.5">
-                    {wing.projects.length} Active Projects
+                    {wing.projects.length} {t('projects.list.count')}
                   </span>
                   <h2 className="font-display font-bold text-xl text-iete-950 group-hover:text-iete-600 transition-colors mb-2">
                     {wing.name}
@@ -95,6 +99,12 @@ export default function ProjectsPage() {
           </div>
         </div>
       </section>
+    ),
+  };
+
+  return (
+    <div className="bg-white">
+      <PageSections page="projects" parts={parts} />
     </div>
   );
 }

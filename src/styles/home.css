@@ -159,7 +159,7 @@ html.has-intro {
 
 .welcome-full.has-video {
   background-image: none;
-  background-color: #05053a;
+  background-color: var(--color-iete-950);
 }
 
 .welcome-video-wrap {
@@ -443,7 +443,7 @@ html.has-intro {
   padding: 0 clamp(1.25rem, 4vw, 2.5rem) clamp(5rem, 10vw, 8.5rem);
   background:
     radial-gradient(ellipse 72% 48% at 50% 14%, rgba(3, 4, 210, 0.42) 0%, rgba(7, 7, 92, 0.22) 48%, transparent 74%),
-    linear-gradient(180deg, #030324 0%, #05053a 42%, #030322 100%);
+    linear-gradient(180deg, #030324 0%, var(--color-iete-950) 42%, #030322 100%);
   box-shadow: 0 28px 64px -24px rgba(5, 5, 58, 0.42);
   isolation: isolate;
 }
@@ -1453,7 +1453,7 @@ html.has-intro {
   object-fit: cover;
   border: clamp(5px, 0.65vw, 11px) solid #ffffff;
   border-radius: 0.6rem;
-  background: #e3e7ff;
+  background: var(--color-iete-100);
   box-shadow: 0 22px 55px -18px rgba(5, 5, 58, 0.5);
   filter: grayscale(1);
   transition: filter 0.5s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.6s ease;
@@ -1488,7 +1488,7 @@ html.has-intro {
 }
 
 .cg-photo:focus-visible img {
-  outline: 3px solid #0304d2;
+  outline: 3px solid var(--color-iete-600);
   outline-offset: 3px;
 }
 
@@ -1523,4 +1523,27 @@ html.has-intro {
   .cg-photo:focus-visible img {
     transform: none;
   }
+}
+
+/* Wide menu: items that do not fit move under "More" */
+.nav-row { position: relative; flex: 1; min-width: 0; justify-content: flex-end; }
+.nav-measure { position: absolute; top: 0; right: 0; display: flex; gap: 0.25rem; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.nav-measure > * { flex-shrink: 0; }
+.nav-drop { max-height: calc(100vh - 8rem); overflow-y: auto; }
+.nav-sub { padding-left: 1rem; }
+
+/* Footer: the first column is wider, link columns share the rest */
+.footer-grid { display: grid; gap: 2.5rem; }
+.footer-social { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.footer-social a { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 0.5rem; transition: background 0.2s, color 0.2s; }
+.footer-social a:hover { background: #ffffff; color: var(--color-iete-950); }
+.footer-social svg { width: 1.05rem; height: 1.05rem; }
+
+@media (min-width: 768px) {
+  .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .footer-grid { grid-template-columns: minmax(0, 4fr) repeat(var(--columns), minmax(0, 2.7fr)); }
+  .footer-grid.has-3 { grid-template-columns: minmax(0, 336fr) minmax(0, 148fr) repeat(2, minmax(0, 242fr)); }
 }

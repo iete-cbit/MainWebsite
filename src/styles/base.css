@@ -1,6 +1,6 @@
 /* ==========================================================================
    CBIT IETE Student Forum — Base Styles & Theme Variables (Traditional CSS)
-   Brand palette sampled from the official IETE logo (#0304D2)
+   Brand palette sampled from the official IETE logo (var(--color-iete-600))
    ========================================================================== */
 
 :root,:host {
@@ -412,12 +412,12 @@ button,input:where([type=button],[type=reset],[type=submit]) {
 }
 
 :root {
-  --iete-blue:#0304d2;
-  --iete-blue-dark:#0203a8;
-  --iete-navy:#05053a;
-  --ink-primary:#05053a;
+  --iete-blue:var(--color-iete-600);
+  --iete-blue-dark:var(--color-iete-700);
+  --iete-navy:var(--color-iete-950);
+  --ink-primary:var(--color-iete-950);
   --ink-secondary:#4a505c;
-  --surface-muted:#f3f5ff
+  --surface-muted:var(--color-iete-50)
 }
 
 html {
@@ -500,6 +500,6 @@ h1,h2,h3,h4,.font-display {
 }
 
 .password-toggle:hover {
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 

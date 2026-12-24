@@ -9,6 +9,7 @@
  */
 import { getDhyuthiFestEvents } from '../../src/utils/dhyuthi.js';
 import { normalizeGroupLinks } from '../../src/utils/groupLinks.js';
+import { makeText } from '../../src/utils/siteText.js';
 
 function dedupeLinks(groups) {
   const seen = new Set();
@@ -48,6 +49,7 @@ function findEventAnywhere(content = {}, eventId = '', divisionSlug = '') {
 export function resolveNextSteps(record, content = {}) {
   if (!record) return null;
   const about = content.aboutConfig || {};
+  const t = makeText(content);
 
   const base = {
     kind: record.kind,
@@ -118,14 +120,13 @@ export function resolveNextSteps(record, content = {}) {
       .join('\n\n');
     return {
       ...base,
-      badge: 'Membership Application Submitted',
-      title: 'Welcome to CBIT IETE–ISF!',
+      badge: t('shared.confirm.membershipBadge'),
+      title: t('shared.confirm.membershipTitle'),
       subtitle: record.planName || plan.name || 'IETE–ISF Membership',
       slot: '',
       instructions,
       whatsappGroups: groups,
-      portalHint:
-        'Check your Student Portal for your interview schedule, HQ approval updates, and digital membership pass.',
+      portalHint: t('shared.confirm.membershipHint'),
       backTo: '/membership',
       backLabel: 'Back to Membership',
     };
@@ -162,13 +163,13 @@ export function resolveNextSteps(record, content = {}) {
       .join('\n\n');
     return {
       ...base,
-      badge: 'IETE Vault Order Confirmed',
-      title: 'Your order is confirmed!',
+      badge: t('shared.confirm.orderBadge'),
+      title: t('shared.confirm.orderTitle'),
       subtitle: (record.lines || []).map((l) => `${l.qty}× ${l.title}`).join(' · '),
-      slot: 'Pickup at CBIT ECE Block — IETE Desk',
+      slot: t('shared.confirm.orderPickup'),
       instructions,
       whatsappGroups: groups,
-      portalHint: 'Show your Order ID inside the Student Portal when collecting your order at the campus desk.',
+      portalHint: t('shared.confirm.orderHint'),
       backTo: '/vault',
       backLabel: 'Back to IETE Vault',
     };

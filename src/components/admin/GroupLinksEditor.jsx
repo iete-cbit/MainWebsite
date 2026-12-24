@@ -42,7 +42,7 @@ export default function GroupLinksEditor({
     <div className="adm-wide adm-cf-list">
       <div className="adm-cf-head">
         <span className="adm-label">{title} ({list.length})</span>
-        <Button size="sm" icon={Plus} disabled={list.length >= 12} onClick={add}>
+        <Button size="sm" icon={Plus} disabled={list.length >= 12} data-changes onClick={add}>
           {addLabel}
         </Button>
       </div>
@@ -73,6 +73,7 @@ export default function GroupLinksEditor({
                 type="button"
                 className="adm-ann-move"
                 disabled={idx === 0}
+                data-changes
                 onClick={() => move(idx, -1)}
                 title="Move up"
                 aria-label="Move link up"
@@ -83,6 +84,7 @@ export default function GroupLinksEditor({
                 type="button"
                 className="adm-ann-move"
                 disabled={idx === list.length - 1}
+                data-changes
                 onClick={() => move(idx, 1)}
                 title="Move down"
                 aria-label="Move link down"
@@ -94,6 +96,7 @@ export default function GroupLinksEditor({
                 variant="danger"
                 icon={Trash2}
                 title="Remove link"
+                data-changes
                 aria-label="Remove link"
                 onClick={() => remove(idx)}
               />

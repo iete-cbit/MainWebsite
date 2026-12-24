@@ -9,7 +9,7 @@
 }
 
 .pp-hero {
-  background: linear-gradient(135deg, #05053a 0%, #09105f 65%, #0304d2 100%);
+  background: linear-gradient(135deg, var(--color-iete-950) 0%, #09105f 65%, var(--color-iete-600) 100%);
   color: #ffffff;
   padding: 3rem 0 2.75rem;
 }
@@ -32,12 +32,12 @@
   gap: 0.45rem;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.72rem;
-  color: #c5ccff;
+  color: var(--color-iete-200);
   margin-bottom: 0.85rem;
 }
 
 .pp-breadcrumb a {
-  color: #e3e7ff;
+  color: var(--color-iete-100);
   text-decoration: none;
 }
 
@@ -83,7 +83,7 @@
   margin: 0 auto 1.15rem;
   border-radius: 0.9rem;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -93,7 +93,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.35rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 0.45rem;
 }
 
@@ -170,7 +170,7 @@
 
 .pp-mode-btn.is-active {
   background-color: #ffffff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   box-shadow: 0 4px 12px -6px rgba(3, 4, 210, 0.35);
 }
 
@@ -190,7 +190,7 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 0.7rem;
-  background: linear-gradient(135deg, #0304d2 0%, #05053a 100%);
+  background: linear-gradient(135deg, var(--color-iete-600) 0%, var(--color-iete-950) 100%);
   color: #ffffff;
   font-weight: 800;
   font-size: 0.88rem;
@@ -203,7 +203,7 @@
 .pp-account-name {
   font-size: 0.88rem;
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .pp-account-meta {
@@ -255,7 +255,7 @@
   width: 100%;
   padding: 0.72rem 0.9rem;
   font-size: 0.9rem;
-  color: #05053a;
+  color: var(--color-iete-950);
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 0.65rem;
@@ -267,7 +267,7 @@
 .pp-input:focus,
 .pp-select:focus,
 .pp-textarea:focus {
-  border-color: #0304d2;
+  border-color: var(--color-iete-600);
   box-shadow: 0 0 0 3px rgba(3, 4, 210, 0.12);
 }
 
@@ -294,7 +294,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 0.92rem;
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -351,8 +351,8 @@
 .pp-add-btn {
   appearance: none;
   border: 1px solid #c7d2fe;
-  background-color: #f3f5ff;
-  color: #0304d2;
+  background-color: var(--color-iete-50);
+  color: var(--color-iete-600);
   border-radius: 0.55rem;
   padding: 0.4rem 0.78rem;
   font-size: 0.76rem;
@@ -391,7 +391,7 @@
 
 .pp-dropzone:hover,
 .pp-dropzone.is-drag {
-  border-color: #0304d2;
+  border-color: var(--color-iete-600);
   background-color: #eef1ff;
 }
 
@@ -405,7 +405,7 @@
   height: 2.6rem;
   border-radius: 0.75rem;
   background-color: #e7ecff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -414,7 +414,7 @@
 .pp-drop-title {
   font-size: 0.85rem;
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .pp-drop-sub {
@@ -448,7 +448,7 @@
   height: 2.15rem;
   border-radius: 0.55rem;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -463,7 +463,7 @@
 .pp-file-name {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #05053a;
+  color: var(--color-iete-950);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -525,23 +525,23 @@
 }
 
 .pp-btn-primary {
-  background-color: #0304d2;
+  background-color: var(--color-iete-600);
   color: #ffffff;
 }
 
 .pp-btn-primary:hover:not(:disabled) {
-  background-color: #0203a8;
+  background-color: var(--color-iete-700);
 }
 
 .pp-btn-outline {
   background-color: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
   border: 1px solid #cbd5e1;
 }
 
 .pp-btn-outline:hover {
-  border-color: #0304d2;
-  color: #0304d2;
+  border-color: var(--color-iete-600);
+  color: var(--color-iete-600);
 }
 
 .pp-submit-btn {
@@ -569,7 +569,7 @@
   height: 11rem;
   object-fit: cover;
   display: block;
-  background-color: #05053a;
+  background-color: var(--color-iete-950);
 }
 
 .pp-wing-body {
@@ -585,14 +585,14 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #0304d2;
+  color: var(--color-iete-600);
 }
 
 .pp-wing-name {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.15rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
 }
 
@@ -637,7 +637,7 @@
 .pp-tips-title {
   font-size: 0.84rem;
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 0.7rem;
 }
 
@@ -700,7 +700,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.5rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 0.5rem;
 }
 

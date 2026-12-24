@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Search, Star, Check, ShoppingCart, ShieldCheck, X, Lock, Award, LogIn } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { computePlanDiscount } from '../utils/pricing';
+import { RichLine } from '../components/RichText';
+import PageSections from '../components/blocks/PageSections';
 
 const SECTIONS = {
-  merch: { key: 'merchProducts', label: 'Merch', path: '/vault', search: 'Search hoodies, varsity jackets, tees...' },
-  ids: { key: 'vaultIds', label: 'IDs', path: '/vault/ids', search: 'Search ID cards, lanyards, holders...' },
+  merch: { key: 'merchProducts', path: '/vault' },
+  ids: { key: 'vaultIds', path: '/vault/ids' },
 };
 
 /** Who may buy: shown above the products, so nobody fills a bag they cannot check out. */
 function AccessNote({ student, section }) {
+  const t = useText();
   if (student.loading) return null;
   const next = encodeURIComponent(SECTIONS[section].path);
   if (!student.authed) {
@@ -19,8 +22,7 @@ function AccessNote({ student, section }) {
       <div className="vault-note">
         <Lock aria-hidden="true" />
         <div>
-          <strong>The IETE Vault is for the Executive Board.</strong> The Executive Board is chosen through
-          interviews after the membership drive. Sign in to see whether you can buy.
+          <RichLine text={t('vault.shop.guestNote')} />
         </div>
         <Link to={`/login?next=${next}`} className="vault-note-btn">
           <LogIn aria-hidden="true" /> Sign in
@@ -33,10 +35,13 @@ function AccessNote({ student, section }) {
       <div className="vault-note">
         <Lock aria-hidden="true" />
         <div>
-          <strong>Only Executive Board members can buy from the Vault.</strong>{' '}
-          {student.interview?.slotAt
-            ? 'Your interview result will appear in your Student Portal.'
-            : 'Apply for IETE-ISF membership; applicants are interviewed for the Executive Board.'}
+          <RichLine
+            text={
+              student.interview?.slotAt
+                ? '**Only Executive Board members can buy from the Vault.** Your interview result will appear in your Student Portal.'
+                : t('vault.shop.memberNote')
+            }
+          />
         </div>
         <Link to={student.interview?.slotAt ? '/login' : '/membership'} className="vault-note-btn">
           {student.interview?.slotAt ? 'My portal' : 'Membership'}
@@ -50,9 +55,7 @@ function AccessNote({ student, section }) {
       <Award aria-hidden="true" />
       <div>
         <strong>You're on the Executive Board{role ? ` as ${role}` : ''}.</strong>{' '}
-        {section === 'ids'
-          ? 'ID cards are printed with the name, roll number and post on your Executive Board record.'
-          : 'Order what you need and collect it from the ECE Block desk.'}
+        <RichLine text={t(section === 'ids' ? 'vault.shop.boardIdsNote' : 'vault.shop.boardNote')} />
       </div>
     </div>
   );
@@ -60,9 +63,11 @@ function AccessNote({ student, section }) {
 
 export default function VaultPage({ section = 'merch', cartCount, onAddToCart, onOpenCart }) {
   const { siteData } = useSiteData();
+  const t = useText();
   const student = useStudentProfile();
   const cfg = SECTIONS[section] || SECTIONS.merch;
   const merchProducts = (siteData[cfg.key] || []).filter((p) => p.availability !== 'hidden');
+  const title = t('vault.shop.title').split(/\s+/); // the last word is shown in light blue
   const canBuy = Boolean(student.authed && student.isExecutiveBoard);
   const CATEGORIES = ['All', ...new Set(merchProducts.map((p) => p.category).filter(Boolean))];
 
@@ -106,19 +111,19 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
   if (sortBy === 'price-desc') products = [...products].sort((a, b) => b.price - a.price);
   if (sortBy === 'rating') products = [...products].sort((a, b) => b.rating - a.rating);
 
-  return (
-    <div className="bg-iete-50 min-h-screen">
+  const shop = (
+    <>
       {/* Vault title, Merch / IDs switch and search */}
       <div className="bg-iete-950 text-white py-4">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-stretch md:items-center gap-4 justify-between">
           <div className="flex items-center justify-between md:justify-start gap-5 shrink-0">
             <h1 className="font-display font-extrabold text-lg">
-              IETE <span className="text-iete-300">Vault</span>
+              {title.slice(0, -1).join(' ')} <span className="text-iete-300">{title[title.length - 1]}</span>
             </h1>
             <nav className="vault-switch" aria-label="IETE Vault sections">
               {Object.entries(SECTIONS).map(([id, s]) => (
                 <NavLink key={id} to={s.path} end className={({ isActive }) => `vault-switch-tab${isActive ? ' is-active' : ''}`}>
-                  {s.label}
+                  {t(`vault.shop.${id}`)}
                 </NavLink>
               ))}
             </nav>
@@ -129,7 +134,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={cfg.search}
+              placeholder={t(section === 'ids' ? 'vault.shop.idsSearch' : 'vault.shop.merchSearch')}
               aria-label={cfg.search}
               className="flex-1 min-w-0 px-4 py-2 text-sm text-iete-950 focus:outline-none"
             />
@@ -185,7 +190,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
         <AccessNote student={student} section={section} />
         {products.length === 0 && (
           <p className="text-center text-sm text-slate-500 py-16">
-            {merchProducts.length ? 'Nothing matches your search.' : `Nothing in ${cfg.label} yet. Check back soon.`}
+            {merchProducts.length ? 'Nothing matches your search.' : `Nothing in ${t(`vault.shop.${section}`)} yet. Check back soon.`}
           </p>
         )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-7">
@@ -462,14 +467,22 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
               </div>
               )}
 
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Campus pickup at ECE Block</span>
-              </div>
+              {t('vault.shop.pickup') && (
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{t('vault.shop.pickup')}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <div className="bg-iete-50 min-h-screen">
+      <PageSections page="vault" parts={{ shop }} />
     </div>
   );
 }

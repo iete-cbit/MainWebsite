@@ -13,7 +13,7 @@ import {
   CreditCard,
   ArrowRight,
 } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
 import { startCheckout } from '../utils/razorpay';
@@ -24,11 +24,15 @@ import {
   normalizeFormConfig,
   validateAndCleanCustomAnswers,
 } from '../utils/dhyuthi';
+import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
+import PageHero from '../components/PageHero';
+import PageSections from '../components/blocks/PageSections';
 
 export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { siteData } = useSiteData();
+  const t = useText();
   const student = useStudentProfile();
   const { membershipPlans = [] } = siteData;
   const festEvents = getDhyuthiFestEvents(siteData);
@@ -117,13 +121,26 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     }
   }, [student]);
 
+  const top = (
+    <PageHero eyebrow={t('fest.top.eyebrow')} title={t('fest.top.title')} text={t('fest.top.text')}>
+      {t('fest.top.signIn') && (
+        <div className="mt-5">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-iete-300 transition-colors"
+          >
+            {t('fest.top.signIn')} <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      )}
+    </PageHero>
+  );
+
   if (!selectedEvent) {
+    const empty = <p className="max-w-3xl mx-auto px-4 py-24 text-center text-slate-600">{t('fest.form.empty')}</p>;
     return (
-      <div className="max-w-3xl mx-auto px-4 py-24 text-center">
-        <h1 className="font-display font-bold text-2xl mb-2">No Fest Events Configured</h1>
-        <p className="text-sm text-slate-600">
-          Add a fest event from the Admin Panel to open registrations.
-        </p>
+      <div className="bg-iete-50 min-h-screen">
+        <PageSections page="fest" parts={{ top, form: empty }} />
       </div>
     );
   }
@@ -268,30 +285,8 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="bg-iete-50 min-h-screen">
-      <section className="bg-iete-950 text-white py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-            DHYUTHI · Direct Fest Registrations
-          </p>
-          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
-            DHYUTHI Fest Registrations
-          </h1>
-          <p className="text-slate-300 max-w-2xl text-base sm:text-lg leading-relaxed">
-            Pick any DHYUTHI event below to read its details and register your team directly.
-          </p>
-          <div className="mt-5">
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-iete-300 transition-colors"
-            >
-              Already registered? Sign in for your slot, WhatsApp group &amp; entry QR <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
+  const form = (
+    <>
       {/* Clean Horizontal Event Tabs */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap gap-2">
@@ -362,6 +357,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                   images={selectedEvent.images || []}
                   title={selectedEvent.name}
                 />
+                <EventAlbums event={selectedEvent} />
 
                 <div className="grid sm:grid-cols-2 gap-4 text-xs text-slate-600 py-4 border-y border-slate-100">
                   {dateTimeLabel && (
@@ -393,7 +389,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                 {rulesList.length > 0 && (
                   <div>
                     <ScrollRevealText as="h3" variant="unblur-fade" tone="slate" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
-                      Rules & Guidelines
+                      {t('fest.form.rules')}
                     </ScrollRevealText>
                     <ul className="space-y-2.5">
                       {rulesList.map((r) => (
@@ -457,7 +453,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
           <div>
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-xl text-iete-950">
-              Team Registration
+              {t('fest.form.title')}
             </ScrollRevealText>
             <p className="text-xs text-slate-500 mt-1">{selectedEvent.name}</p>
           </div>
@@ -779,6 +775,12 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
           )}
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div className="bg-iete-50 min-h-screen">
+      <PageSections page="fest" parts={{ top, form }} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, Expand } from 'lucide-react';
+import { asPhoto, asPhotos } from '../utils/photos';
 
 /** Full-size viewer. `index` is the open photo, or null when closed; onChange receives the next one. */
 export function PhotoLightbox({ images, index, onChange, title }) {
@@ -18,6 +19,7 @@ export function PhotoLightbox({ images, index, onChange, title }) {
   }, [index, count, onChange]);
 
   if (index === null || !images[index]) return null;
+  const { image, caption } = asPhoto(images[index]);
 
   return createPortal(
     <div
@@ -50,8 +52,8 @@ export function PhotoLightbox({ images, index, onChange, title }) {
           )}
 
           <img
-            src={images[index]}
-            alt={`${title} ${index + 1}`}
+            src={image}
+            alt={caption || `${title} ${index + 1}`}
             className="max-h-[78vh] max-w-full rounded-xl object-contain"
           />
 
@@ -67,8 +69,9 @@ export function PhotoLightbox({ images, index, onChange, title }) {
           )}
         </div>
 
-        <div className="mt-3 text-xs text-slate-300 font-mono-tech">
-          {title} · Photo {index + 1} of {count}
+        {caption && <p className="mt-3 text-sm text-white text-center">{caption}</p>}
+        <div className={`${caption ? 'mt-1' : 'mt-3'} text-xs text-slate-300 font-mono-tech`}>
+          {title && `${title} · `}Photo {index + 1} of {count}
         </div>
       </div>
     </div>,
@@ -79,14 +82,14 @@ export function PhotoLightbox({ images, index, onChange, title }) {
 export default function PhotoGalleryStrip({ images = [], title = 'Gallery' }) {
   const [lightboxIdx, setLightboxIdx] = useState(null);
 
-  const safeImages = Array.isArray(images) ? images.filter(Boolean) : [];
+  const safeImages = asPhotos(images);
 
   if (safeImages.length === 0) return null;
 
   return (
     <>
       <div className="flex flex-wrap gap-2.5 pt-2">
-        {safeImages.map((src, idx) => (
+        {safeImages.map(({ image: src, caption }, idx) => (
           <button
             type="button"
             key={`${src.slice(0, 24)}-${idx}`}
@@ -95,7 +98,7 @@ export default function PhotoGalleryStrip({ images = [], title = 'Gallery' }) {
           >
             <img
               src={src}
-              alt={`${title} photo ${idx + 1}`}
+              alt={caption || `${title} photo ${idx + 1}`}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
             <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">

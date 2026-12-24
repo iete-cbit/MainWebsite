@@ -1,15 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-
-const ROWS = [
-  [
-    { text: 'LEARN.', delay: '0ms', index: '01' },
-    { text: 'COLLABORATE.', delay: '160ms', index: '02' },
-  ],
-  [
-    { text: 'INNOVATE.', delay: '320ms', index: '03' },
-    { text: 'GROW', delay: '480ms', index: '04', accent: true },
-  ],
-];
+import { useText } from '../context/SiteDataContext';
 
 /**
  * Full-width flagship motto band for the About Us page.
@@ -18,6 +8,14 @@ const ROWS = [
  * cursor-reactive spotlight, and focus-on-hover dimming.
  */
 export default function AboutManifesto() {
+  const t = useText();
+  const words = ['word1', 'word2', 'word3', 'word4'].map((key, i) => ({
+    key,
+    text: t(`about.motto.${key}`),
+    delay: `${i * 160}ms`,
+    accent: i === 3,
+  }));
+  const rows = [words.slice(0, 2), words.slice(2)].map((row) => row.filter((w) => w.text)).filter((row) => row.length);
   const ref = useRef(null);
   const [inView, setInView] = useState(false);
 
@@ -57,7 +55,7 @@ export default function AboutManifesto() {
       ref={ref}
       onMouseMove={handlePointerMove}
       className={`abt-manifesto${inView ? ' is-in' : ''}`}
-      aria-label="LEARN. COLLABORATE. INNOVATE. GROW"
+      aria-label={words.map((w) => w.text).join(' ')}
     >
       <div className="abt-manifesto-grid" aria-hidden="true" />
       <div className="abt-manifesto-aura" aria-hidden="true" />
@@ -79,10 +77,10 @@ export default function AboutManifesto() {
         </div>
 
         <h2 className="abt-manifesto-words">
-          {ROWS.map((row, rIdx) => (
+          {rows.map((row, rIdx) => (
             <span key={rIdx} className="abt-manifesto-row">
               {row.map((word) => (
-                <span key={word.text} className="abt-manifesto-mask">
+                <span key={word.key} className="abt-manifesto-mask">
                   <span
                     className={`abt-manifesto-word${word.accent ? ' is-accent' : ''}`}
                     style={{ '--mf-delay': word.delay }}

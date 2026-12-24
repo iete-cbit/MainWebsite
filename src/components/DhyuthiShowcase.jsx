@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, X } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { safeAnnouncementLink } from './AnnouncementBar';
 
 function StackedGallery({ event, onOpen }) {
@@ -49,6 +49,7 @@ function StackedGallery({ event, onOpen }) {
 }
 
 function EventStage({ event, index, isLast, onOpenGallery }) {
+  const t = useText();
   const stageRef = useRef(null);
   const revealedRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
@@ -148,9 +149,9 @@ function EventStage({ event, index, isLast, onOpenGallery }) {
           <div className="dhy-ev-text">
             <p className="dhy-ev-desc">{event.description}</p>
             <div className="dhy-ev-actions">
-              {images.length > 0 && (
+              {images.length > 0 && t('home.fest.gallery') && (
                 <button type="button" className="dhy-ev-cta" onClick={onOpenGallery}>
-                  <span>View Gallery</span>
+                  <span>{t('home.fest.gallery')}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
@@ -251,11 +252,12 @@ function GalleryLightbox({ gallery, onClose }) {
 
 export default function DhyuthiShowcase() {
   const { siteData } = useSiteData();
+  const t = useText();
   const events = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
   const [activeGallery, setActiveGallery] = useState(null);
 
   return (
-    <section className="dhyuthi-outer" aria-label="DHYUTHI">
+    <section className="dhyuthi-outer" aria-label={t('home.fest.title') || 'Fest events'}>
       <div className="dhyuthi-section">
         <div className="dhyuthi-grid" aria-hidden="true" />
 
@@ -264,7 +266,7 @@ export default function DhyuthiShowcase() {
           <div className="dhyuthi-aura" aria-hidden="true" />
           <div className="dhyuthi-stage">
             <div className="dhyuthi-rule" aria-hidden="true" />
-            <h2 className="dhyuthi-title">DHYUTHI</h2>
+            <h2 className="dhyuthi-title">{t('home.fest.title')}</h2>
             <div className="dhyuthi-rule" aria-hidden="true" />
           </div>
         </div>

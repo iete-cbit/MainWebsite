@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pencil, Search, Trash2, X } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Pencil, Search, Trash2, X } from 'lucide-react';
+import { leaveOk, useUnsaved } from './unsaved';
 
 /**
  * Building blocks shared by every admin screen, so buttons, forms and lists keep the
@@ -25,7 +26,7 @@ export function Button({ variant = 'secondary', size, icon: Icon, spin, classNam
 /** Looks like a button, opens the file chooser. */
 export function FileButton({ variant = 'secondary', size, icon: Icon, children, ...inputProps }) {
   return (
-    <label className={cx('adm-btn', `adm-btn--${variant}`, size && `adm-btn--${size}`)}>
+    <label className={cx('adm-btn', `adm-btn--${variant}`, size && `adm-btn--${size}`, inputProps.disabled && 'is-disabled')}>
       {Icon && <Icon aria-hidden="true" />}
       {children}
       <input type="file" className="adm-file" {...inputProps} />
@@ -101,6 +102,30 @@ export function EditDelete({ name, onEdit, onDelete }) {
   );
 }
 
+/** Up and down arrows for the order of a list. onMove(-1) or onMove(1) */
+export function MoveButtons({ name, index, count, onMove }) {
+  return (
+    <div className="adm-ann-order">
+      <button type="button" className="adm-ann-move" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${name} up`} title="Move up">
+        <ArrowUp aria-hidden="true" />
+      </button>
+      <button type="button" className="adm-ann-move" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${name} down`} title="Move down">
+        <ArrowDown aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** A copy of the list with one item moved by `step` places. */
+export function moved(list, index, step) {
+  const to = index + step;
+  if (index < 0 || to < 0 || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
 /** tone: ok | wait | bad | info | new */
 export function Badge({ tone, icon: Icon, children }) {
   return (
@@ -125,6 +150,7 @@ export function Field({
   customLabel = 'Choose another…',
   customPlaceholder = 'Enter custom value',
   children,
+  note,
   ...props
 }) {
   const [customOpen, setCustomOpen] = useState(false);
@@ -219,6 +245,7 @@ export function Field({
         {props.required && ' *'}
       </span>
       {control}
+      {note && <span className="adm-muted">{note}</span>}
     </label>
   );
 }
@@ -233,30 +260,67 @@ export function FormActions({ onCancel, cancelLabel = 'Cancel', children }) {
   );
 }
 
-/** Add / edit form used by all website content screens. */
-export function EditorForm({ title, onSubmit, onCancel, onDelete, saveLabel = 'Save', children }) {
+/**
+ * For links that lead straight to one item ("Add an event", a search result): calls open(place)
+ * once, then takes the item out of the address so a refresh shows the list again.
+ */
+export function useOpenAtStart(place, setPlace, open) {
+  useEffect(() => {
+    if (!place.item && !place.new) return;
+    open(place);
+    setPlace({ tab: place.tab, ...(place.view && place.tab === 'membership' ? { view: place.view } : {}) });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+const ChangedContext = createContext(() => {});
+
+/**
+ * For fields that are not plain inputs (such as photos), to tell their form that something changed.
+ * A button that changes something at once can have data-changes instead.
+ */
+export const useMarkChanged = () => useContext(ChangedContext);
+
+/**
+ * Add / edit form used by all website content screens. Asks before closing with unsaved changes.
+ * Without onCancel it is a settings form that is always open.
+ */
+export function EditorForm({ title, note, onSubmit, onCancel, onDelete, saveLabel = 'Save', children, after }) {
   const ref = useRef(null);
+  const [changed, setChanged] = useState(false);
+  const markChanged = useRef(() => setChanged(true)).current;
+  useUnsaved(changed);
   // Edit can be pressed far down a list, so bring the form into view when it opens.
   useEffect(() => {
-    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (onCancel) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+  const cancel = onCancel && (() => leaveOk() && onCancel());
   return (
-    <form ref={ref} onSubmit={onSubmit} className="adm-card adm-card--edit">
-      <div className="adm-card-head">
-        <h3>{title}</h3>
-        <Button size="icon" icon={X} onClick={onCancel} aria-label="Close" title="Close" />
-      </div>
-      <div className="adm-fields">{children}</div>
-      <FormActions onCancel={onCancel}>
-        {onDelete && (
-          <Button variant="danger" icon={Trash2} onClick={onDelete}>
-            Delete
+    <ChangedContext.Provider value={markChanged}>
+      <form
+        ref={ref}
+        onSubmit={onSubmit}
+        onChange={markChanged}
+        onClick={(e) => e.target.closest('[data-changes]') && markChanged()}
+        className={cx('adm-card', cancel && 'adm-card--edit')}
+      >
+        <div className="adm-card-head">
+          <h3>{title}</h3>
+          {cancel && <Button size="icon" icon={X} onClick={cancel} aria-label="Close" title="Close" />}
+        </div>
+        {note && <p className="adm-head-text">{note}</p>}
+        <div className="adm-fields">{children}</div>
+        <FormActions onCancel={cancel}>
+          {onDelete && (
+            <Button variant="danger" icon={Trash2} onClick={onDelete}>
+              Delete
+            </Button>
+          )}
+          <Button type="submit" variant="primary" disabled={!cancel && !changed}>
+            {saveLabel}
           </Button>
-        )}
-        <Button type="submit" variant="primary">
-          {saveLabel}
-        </Button>
-      </FormActions>
-    </form>
+        </FormActions>
+      </form>
+      {after}
+    </ChangedContext.Provider>
   );
 }

@@ -1,0 +1,91 @@
+import React, { useMemo, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useSiteData } from '../../context/SiteDataContext';
+import { BLOCK_TYPES } from '../../data/blockTypes';
+import { PAGES, SHARED_TEXTS } from '../../data/pageContent';
+import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import { pageSections } from '../../utils/siteLayout';
+import { readField } from '../../utils/siteText';
+import { SearchBar } from './AdminUI';
+
+/** All the words inside a value, for searching. */
+const wordsOf = (value) => {
+  if (typeof value === 'string') return /^(https?:|\/|data:)/.test(value) ? '' : value;
+  if (value && typeof value === 'object') return Object.values(value).map(wordsOf).join(' ');
+  return '';
+};
+
+/** Words that are not on the website itself but that an admin may type: [name, words, place]. */
+const SCREENS = [
+  ['Menu and footer links', 'menu navigation header footer links dropdown', { tab: 'menu' }],
+  ['Name and logo', 'logo brand name title browser google description favicon icon share', { tab: 'site', view: 'name' }],
+  ['Contact and social links', 'contact email phone address desk instagram linkedin youtube whatsapp facebook twitter social', { tab: 'site', view: 'contact' }],
+  ['Website colours', 'colour color theme blue', { tab: 'site', view: 'colours' }],
+  ['Pop-up notice', 'popup pop-up notice message banner', { tab: 'site', view: 'notice' }],
+  ['Branches and T-shirt sizes', 'branch branches tshirt t-shirt size form choices', { tab: 'membership', view: 'choices' }],
+  ['Undo a change', 'undo history backup restore version', { tab: 'history' }],
+];
+
+/** Type a word seen on the website and go to the place where it is edited. */
+export default function FindAnything({ setPlace }) {
+  const { siteData } = useSiteData();
+  const [query, setQuery] = useState('');
+
+  const index = useMemo(() => {
+    const out = SCREENS.map(([name, words, place]) => ({ name, words: `${name} ${words}`, place }));
+    const add = (name, value, place) => out.push({ name, words: `${name} ${wordsOf(value)}`, place });
+    PAGES.forEach((page) => {
+      add(`${page.label} page`, '', { tab: 'pages', page: page.id });
+      page.sections.forEach((s) =>
+        add(
+          `${page.label}: ${s.label}`,
+          [s.hint, ...s.fields.map((f) => readField(siteData, `${page.id}.${s.id}.${f.key}`))],
+          { tab: 'pages', page: page.id, section: s.id }
+        )
+      );
+      pageSections(siteData, page.id).filter((s) => s.block).forEach((s) =>
+        add(`${page.label}: ${s.block.title || BLOCK_TYPES[s.block.type]?.label}`, s.block, { tab: 'pages', page: page.id, section: s.id })
+      );
+    });
+    siteData.customPages.forEach((p) => add(`Page: ${p.title}`, p, { tab: 'pages', page: p.id }));
+    SHARED_TEXTS.forEach((s) =>
+      add(s.label, [s.hint, ...s.fields.map((f) => readField(siteData, `shared.${s.id}.${f.key}`))], { tab: 'pages', view: 'texts', section: s.id })
+    );
+    siteData.photoAlbums.forEach((a) => add(`Album: ${a.title}`, a, { tab: 'albums', item: a.id }));
+    siteData.eventDivisions.forEach((d) => d.events.forEach((e) => add(`Event: ${e.title}`, e, { tab: 'events', view: d.slug, item: e.id })));
+    getDhyuthiFestEvents(siteData).forEach((e) => add(`Fest event: ${e.title}`, e, { tab: 'dhyuthi', item: e.id }));
+    siteData.projectWings.forEach((w) => add(`Wing: ${w.name}`, w, { tab: 'wings', item: w.slug }));
+    siteData.directory.forEach((p) => add(`Person: ${p.name}`, p, { tab: 'directory', item: p.id }));
+    siteData.membershipPlans.forEach((p) => add(`Plan: ${p.name}`, p, { tab: 'membership', item: p.id }));
+    siteData.merchProducts.forEach((p) => add(`Merch: ${p.title}`, p, { tab: 'merch', item: p.id }));
+    siteData.vaultIds.forEach((p) => add(`Vault ID: ${p.title}`, p, { tab: 'vault-ids', item: p.id }));
+    siteData.announcements.forEach((a) => add(`Announcement: ${a.text}`, a, { tab: 'announcements', item: a.id }));
+    return out.map((x) => ({ ...x, words: x.words.toLowerCase() }));
+  }, [siteData]);
+
+  const typed = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const inName = (x) => typed.every((w) => x.name.toLowerCase().includes(w));
+  const found = typed.length
+    ? index.filter((x) => typed.every((w) => x.words.includes(w))).sort((a, b) => inName(b) - inName(a))
+    : [];
+
+  return (
+    <div>
+      <SearchBar value={query} onChange={setQuery} placeholder="Or type any words from the website to find where to change them" />
+      {typed.length > 0 && (
+        <ul className="adm-found">
+          {found.slice(0, 8).map((x, i) => (
+            <li key={i}>
+              <button type="button" onClick={() => setPlace(x.place)}>
+                <span>{x.name}</span>
+                <ChevronRight aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+          {!found.length && <li className="adm-muted">Nothing found. Try fewer words.</li>}
+          {found.length > 8 && <li className="adm-muted">{found.length - 8} more. Type another word to narrow it down.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}

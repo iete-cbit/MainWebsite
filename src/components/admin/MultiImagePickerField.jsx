@@ -1,150 +1,174 @@
 import React, { useState } from 'react';
-import { Upload, Plus, X, ArrowUp } from 'lucide-react';
-import { Button, FileButton } from './AdminUI';
+import { ArrowLeft, ArrowRight, Images, Link2, Loader2, Upload, X } from 'lucide-react';
+import { uploadPhotos } from '../../utils/imageFiles';
+import { asPhoto } from '../../utils/photos';
+import { Button, FileButton, useMarkChanged } from './AdminUI';
+import PhotoLibraryDialog from './PhotoLibrary';
 
-const PRESET_IMAGES = [
-  { label: 'ECE Lab', url: '/images/hero-electronics-lab.jpg' },
-  { label: 'PCB Lab', url: '/images/pcb-hardware-workshop.jpg' },
-  { label: 'VLSI Wafer', url: '/images/vlsi-semiconductor-clean.jpg' },
-  { label: 'Seminar', url: '/images/campus-auditorium-seminar.jpg' },
-  { label: 'IoT Expo', url: '/images/iot-robotics-showcase.jpg' },
-  { label: 'Black Hoodie', url: '/images/merch-hoodie-black.jpg' },
-  { label: 'Cobalt Tee', url: '/images/merch-tshirt-royal.jpg' },
-  { label: 'Varsity', url: '/images/merch-varsity-jacket.jpg' },
-  { label: 'Bundle', url: '/images/merch-tech-bundle.jpg' },
-];
+/**
+ * Many photos in order. Drag a photo, or use its arrows, to move it.
+ * With `captions` the list holds { image, caption }, otherwise plain addresses.
+ */
+export default function MultiImagePickerField({ label = 'Photos', images, onChange, captions, cover = !captions }) {
+  const markChanged = useMarkChanged();
+  const [progress, setProgress] = useState('');
+  const [problems, setProblems] = useState([]);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState('');
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [dragged, setDragged] = useState(null);
+  const [dropping, setDropping] = useState(false);
 
-export function compressImageToDataUrl(file, maxWidth = 1280) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = () => resolve(String(reader.result || ''));
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
+  const list = Array.isArray(images) ? images : [];
+  const set = (next) => {
+    markChanged();
+    onChange(next);
+  };
+  // `onChange` may be called after other edits, so new photos are added to the latest list
+  const latest = React.useRef(list);
+  latest.current = list;
+  const add = (urls) => set([...latest.current, ...urls.map((url) => (captions ? { image: url, caption: '' } : url))]);
 
-export default function MultiImagePickerField({
-  label = 'Photos (Multiple supported)',
-  images = [],
-  onChange,
-}) {
-  const [urlInput, setUrlInput] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const safeImages = Array.isArray(images) ? images : [];
-
-  const handleFiles = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    setBusy(true);
-    const dataUrls = await Promise.all(files.map((f) => compressImageToDataUrl(f)));
-    onChange([...safeImages, ...dataUrls.filter(Boolean)]);
-    setBusy(false);
-    e.target.value = '';
+  const upload = async (files) => {
+    const photos = [...files].filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name));
+    if (!photos.length) return;
+    setProblems([]);
+    const result = await uploadPhotos(photos, (done, total) => setProgress(`Uploading ${done} of ${total}...`));
+    setProgress('');
+    setProblems(result.problems);
+    if (result.urls.length) add(result.urls);
   };
 
-  const addUrl = () => {
-    const trimmed = urlInput.trim();
-    if (!trimmed) return;
-    onChange([...safeImages, trimmed]);
-    setUrlInput('');
+  const move = (from, to) => {
+    if (to < 0 || to >= list.length || from === to) return;
+    const next = [...list];
+    const [photo] = next.splice(from, 1);
+    next.splice(to, 0, photo);
+    set(next);
   };
 
-  const removeAt = (idx) => {
-    onChange(safeImages.filter((_, i) => i !== idx));
-  };
-
-  const makePrimary = (idx) => {
-    if (idx === 0) return;
-    const copy = [...safeImages];
-    const [picked] = copy.splice(idx, 1);
-    onChange([picked, ...copy]);
+  const addLink = () => {
+    if (!link.trim()) return;
+    add([link.trim()]);
+    setLink('');
   };
 
   return (
-    <div className="space-y-2">
-      <span className="adm-label">{label} ({safeImages.length})</span>
-      <div className="adm-picker-row has-two">
-        <input
-          type="text"
-          value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              addUrl();
-            }
+    <div
+      className={`adm-wide adm-photos${dropping ? ' is-dropping' : ''}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDropping(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDropping(false);
+        upload(e.dataTransfer.files);
+      }}
+    >
+      <span className="adm-label">
+        {label} ({list.length})
+      </span>
+      <div className="adm-photo-btns">
+        <FileButton
+          icon={progress ? Loader2 : Upload}
+          multiple
+          accept="image/*"
+          disabled={Boolean(progress)}
+          onChange={(e) => {
+            const files = [...e.target.files];
+            e.target.value = '';
+            upload(files);
           }}
-          placeholder="Photo link (https://... or /images/...)"
-          aria-label={`${label} link`}
-          className="adm-input"
-        />
-        <Button icon={Plus} onClick={addUrl}>Add link</Button>
-        <FileButton icon={Upload} multiple accept="image/*" onChange={handleFiles}>
-          {busy ? 'Processing...' : 'Upload photos'}
+        >
+          {progress || 'Upload photos'}
         </FileButton>
+        <Button icon={Images} onClick={() => setLibraryOpen(true)}>Choose from library</Button>
+        <Button size="icon" icon={Link2} aria-expanded={linkOpen} aria-label="Paste a photo link" title="Paste a photo link" onClick={() => setLinkOpen((v) => !v)} />
       </div>
-      <div className="adm-chips">
-        {PRESET_IMAGES.map((preset) => (
-          <button
-            type="button"
-            key={preset.url}
-            onClick={() => onChange([...safeImages, preset.url])}
-            className="adm-chip"
-          >
-            + {preset.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Selected Gallery Grid */}
-      {safeImages.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-1">
-          {safeImages.map((src, idx) => (
-            <div
-              key={`${src.slice(0, 24)}-${idx}`}
-              className="group relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white"
-            >
-              <img src={src} alt={`Upload ${idx + 1}`} className="w-full h-full object-cover" />
-              {idx === 0 && (
-                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-iete-600 text-white text-[9px] font-bold">
-                  COVER
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => removeAt(idx)}
-                title="Remove photo"
-                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-              {idx > 0 && (
-                <button
-                  type="button"
-                  onClick={() => makePrimary(idx)}
-                  title="Make Cover Photo"
-                  className="absolute bottom-1 left-1 right-1 py-0.5 rounded bg-black/70 hover:bg-iete-600 text-white text-[9px] font-semibold flex items-center justify-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                >
-                  <ArrowUp className="w-2.5 h-2.5" /> Cover
-                </button>
-              )}
-            </div>
-          ))}
+      {linkOpen && (
+        <div className="adm-picker-row">
+          <input
+            type="text"
+            className="adm-input"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              addLink();
+            }}
+            placeholder="https://..."
+            aria-label="Photo link"
+          />
+          <Button onClick={addLink}>Add</Button>
         </div>
       )}
+      {problems.map((text, i) => (
+        <p key={i} className="adm-bad" role="alert">{text}</p>
+      ))}
+
+      {list.length === 0 ? (
+        <p className="adm-photos-empty">Choose many photos at once, or drop them here.</p>
+      ) : (
+        <ol className="adm-photos-grid">
+          {list.map((item, i) => {
+            const { image, caption } = asPhoto(item);
+            return (
+              <li
+                key={`${image.slice(-40)}-${i}`}
+                className={dragged === i ? 'is-dragged' : undefined}
+                onDragOver={(e) => dragged !== null && e.preventDefault()}
+                onDrop={(e) => {
+                  if (dragged === null) return;
+                  e.preventDefault();
+                  move(dragged, i);
+                  setDragged(null);
+                }}
+              >
+                <div
+                  className="adm-photos-img"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragged(i);
+                  }}
+                  onDragEnd={() => setDragged(null)}
+                >
+                  <img src={image} alt={caption || `Photo ${i + 1}`} loading="lazy" draggable="false" />
+                  {cover && i === 0 && <span className="adm-photos-cover">Main photo</span>}
+                  <button type="button" className="adm-photos-remove" aria-label={`Remove photo ${i + 1}`} title="Remove" onClick={() => set(list.filter((_, n) => n !== i))}>
+                    <X aria-hidden="true" />
+                  </button>
+                  <span className="adm-photos-move">
+                    <button type="button" disabled={i === 0} aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, i - 1)}>
+                      <ArrowLeft aria-hidden="true" />
+                    </button>
+                    <button type="button" disabled={i === list.length - 1} aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, i + 1)}>
+                      <ArrowRight aria-hidden="true" />
+                    </button>
+                  </span>
+                </div>
+                {captions && (
+                  <input
+                    type="text"
+                    className="adm-input"
+                    value={caption}
+                    maxLength={200}
+                    onChange={(e) => set(list.map((p, n) => (n === i ? { ...asPhoto(p), caption: e.target.value } : p)))}
+                    placeholder="Caption (optional)"
+                    aria-label={`Caption for photo ${i + 1}`}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {libraryOpen && <PhotoLibraryDialog multiple onPick={add} onClose={() => setLibraryOpen(false)} />}
     </div>
   );
 }

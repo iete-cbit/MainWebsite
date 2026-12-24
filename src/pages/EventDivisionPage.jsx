@@ -38,6 +38,7 @@ import { computeFestPlanPricing } from '../utils/pricing';
 import { getDhyuthiFestEvents } from '../utils/dhyuthi';
 import { getEventStatus } from '../utils/eventSchedule';
 import { useEventDivisions, useNow } from '../utils/useEvents';
+import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
 
@@ -388,6 +389,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                         </div>
 
                         <PhotoGalleryStrip images={evt.images || []} title={evt.title} />
+                        <EventAlbums event={evt} />
 
                         {/* Clean Key Details Grid */}
                         {hasMetaGrid && (
@@ -516,7 +518,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
 
                             {contactLabel && (
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: '#475569' }}>
-                                <Phone size={14} color="#0304d2" />
+                                <Phone size={14} color="var(--color-iete-600)" />
                                 <span><strong>Coordinator:</strong> {contactLabel}</span>
                               </div>
                             )}

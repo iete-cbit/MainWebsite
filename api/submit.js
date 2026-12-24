@@ -68,15 +68,7 @@ export default route(async (req, res) => {
     }
     await saveRecord(rec);
     await sendInboxNotification(rec);
-    const { content } = await getPublished();
-    return sendJson(res, 200, {
-      ok: true,
-      id: rec.id,
-      nextSteps: resolveSeatNextSteps(
-        { rec, divisionSlug: clean(body.divisionSlug, 60), eventId: clean(body.eventId, 80) },
-        content
-      ),
-    });
+    return sendJson(res, 200, { ok: true, id: rec.id });
   }
 
   // Project pitches & wing join requests require a logged-in student account and support docs + links.

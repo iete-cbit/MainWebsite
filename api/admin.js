@@ -22,7 +22,7 @@ import {
   createSessionCookie,
   clearSessionCookie,
 } from './_lib/auth.js';
-import { storageMode, mediaMode, hgetall, hdel, getJSON, setJSON } from './_lib/store.js';
+import { storageMode, mediaMode, hgetall, hdel } from './_lib/store.js';
 import { collectionFor, getRecord, saveRecord, markPaid, KINDS } from './_lib/records.js';
 import { sendRecordConfirmationEmails, sendMembershipDecisionEmail } from './_lib/brevo.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
@@ -34,7 +34,7 @@ import {
   downloadPitchFile,
   deletePitchFile,
 } from './_lib/gdrive.js';
-import { CONTENT_KEY, getPublished, mergeWithDefaults } from './_lib/content.js';
+import { getPublished, saveSections } from './_lib/content.js';
 import {
   getSettings as getInterviewSettings,
   saveSettings as saveInterviewSettings,
@@ -822,11 +822,10 @@ export default route(async (req, res) => {
       github: 'https://github.com/',
       email: rec.email || 'cbitietestudentforum@gmail.com',
     };
-    const stored = await getJSON(CONTENT_KEY);
-    const content = mergeWithDefaults(stored?.content);
-    content.directory = [person, ...content.directory.filter((p) => p.id !== person.id)];
-    const updatedAt = new Date().toISOString();
-    await setJSON(CONTENT_KEY, { content, updatedAt });
+    const { updatedAt } = await saveSections(
+      { directory: (list) => [person, ...list.filter((p) => p.id !== person.id)] },
+      { what: `Added ${person.name} to People` }
+    );
     rec.status = 'approved';
     await saveRecord(rec);
     return sendJson(res, 200, { record: rec, person, updatedAt });

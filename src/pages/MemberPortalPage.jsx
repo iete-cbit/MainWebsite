@@ -30,7 +30,8 @@ import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import CollegePicker from '../components/CollegePicker';
 import ScrollRevealText from '../components/ScrollRevealText';
-import { CBIT_BRANCHES } from '../data/siteData';
+import { useSiteData, useText } from '../context/SiteDataContext';
+import SiteLogo from '../components/SiteLogo';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -230,6 +231,7 @@ function drawCertificate(canvas, cert, logoImg) {
 }
 
 function CertificateModal({ cert, onClose }) {
+  const { logo } = useSiteData().siteData.siteDetails;
   const [previewUrl, setPreviewUrl] = useState('');
 
   useEffect(() => {
@@ -252,11 +254,11 @@ function CertificateModal({ cert, onClose }) {
     img.crossOrigin = 'anonymous';
     img.onload = () => render(img);
     img.onerror = () => render(null);
-    img.src = '/IETE_Logo.png';
+    img.src = logo;
     return () => {
       active = false;
     };
-  }, [cert]);
+  }, [cert, logo]);
 
   const handleDownloadPng = () => {
     if (!previewUrl) return;
@@ -523,7 +525,7 @@ function EventPassCard({ f }) {
 
           {/* Allotted Slot */}
           <div className={`mp-slot-box${f.slot ? '' : ' is-pending'}`}>
-            <Clock size={18} color={f.slot ? '#0304d2' : '#64748b'} style={{ flexShrink: 0, marginTop: '0.12rem' }} />
+            <Clock size={18} color={f.slot ? 'var(--color-iete-600)' : '#64748b'} style={{ flexShrink: 0, marginTop: '0.12rem' }} />
             <div>
               <div className="mp-slot-label">Your Allotted Slot</div>
               <div className="mp-slot-value">
@@ -594,6 +596,7 @@ function EventPassCard({ f }) {
 /* ------------------------------------------------------------------ Auth Card (Sign In / Sign Up) */
 
 function MemberLoginCard({ onLoggedIn, redirectNotice }) {
+  const t = useText();
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [step, setStep] = useState('form'); // 'form' | 'otp'
   const [identifier, setIdentifier] = useState('');
@@ -704,12 +707,12 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
       <div className="mp-auth-card">
         <div className="mp-auth-head">
           <div className="mp-auth-logo">
-            <img src="/IETE_Logo.png" alt="CBIT IETE Crest" />
+            <SiteLogo />
           </div>
           <div>
-            <span className="mp-auth-eyebrow">CBIT IETE · Student &amp; Member Portal</span>
+            {t('shared.portal.eyebrow') && <span className="mp-auth-eyebrow">{t('shared.portal.eyebrow')}</span>}
             <h1 className="mp-auth-title">
-              {mode === 'signup' ? 'Create Student Account' : 'Student & Member Login'}
+              {t(mode === 'signup' ? 'shared.portal.signUpTitle' : 'shared.portal.signInTitle')}
             </h1>
           </div>
         </div>
@@ -743,7 +746,7 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
             <form onSubmit={requestCode} className="mp-auth-body">
               {redirectNotice && <div className="mp-alert mp-alert-ok">{redirectNotice}</div>}
               <p className="mp-auth-desc">
-                Enter your email or roll number to sign in.
+                {t('shared.portal.signInText')}
               </p>
 
               {error && <div className="mp-alert mp-alert-error">{error}</div>}
@@ -783,7 +786,7 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
             <form onSubmit={requestCode} className="mp-auth-body">
               {redirectNotice && <div className="mp-alert mp-alert-ok">{redirectNotice}</div>}
               <p className="mp-auth-desc">
-                Create your account using your email and roll number.
+                {t('shared.portal.signUpText')}
               </p>
 
               {error && <div className="mp-alert mp-alert-error">{error}</div>}
@@ -977,7 +980,7 @@ function CollegeNameGateCard({ email, rollNo, onSaved, onLogout }) {
       <div className="mp-auth-card mp-auth-card--college">
         <div className="mp-auth-head">
           <div className="mp-auth-logo">
-            <img src="/IETE_Logo.png" alt="CBIT IETE Crest" />
+            <SiteLogo />
           </div>
           <div>
             <span className="mp-auth-eyebrow">One Quick Step · {rollNo || email}</span>
@@ -1159,6 +1162,7 @@ function AccountDetailsFields({ account, onUpdated }) {
 }
 
 function SavedProfileEditor({ profile, onUpdated }) {
+  const { branches } = useSiteData().siteData.formOptions;
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
     name: profile.name || '',
@@ -1226,7 +1230,7 @@ function SavedProfileEditor({ profile, onUpdated }) {
     <div style={{ marginTop: '1.25rem', paddingTop: '1.1rem', borderTop: '1px solid #e2e8f0' }} className="mp-no-print">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: editing ? '0.9rem' : '0.35rem' }}>
         <div>
-          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#05053a' }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--color-iete-950)' }}>
             Auto-Fill Registration Details
           </div>
           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
@@ -1315,12 +1319,12 @@ function SavedProfileEditor({ profile, onUpdated }) {
               className="mp-input"
             >
               <option value="">Select branch</option>
-              {CBIT_BRANCHES.map((b) => (
+              {branches.map((b) => (
                 <option key={b.value} value={b.value}>
                   {b.label}
                 </option>
               ))}
-              {form.branch && !CBIT_BRANCHES.some((b) => b.value === form.branch) && (
+              {form.branch && !branches.some((b) => b.value === form.branch) && (
                 <option value={form.branch}>{form.branch}</option>
               )}
             </select>
@@ -1392,6 +1396,7 @@ function callLinkFor(link, name) {
 
 /** The Executive Board interview: when it is, the Join button, and later the result. */
 function InterviewCard({ interview, name }) {
+  const { desk } = useSiteData().siteData.siteDetails;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 20000);
@@ -1419,7 +1424,7 @@ function InterviewCard({ interview, name }) {
     return (
       <section className="mp-card mp-iv-card mp-no-print">
         <h2 className="mp-card-title">
-          <Award size={19} color="#0304d2" /> Executive Board interview result
+          <Award size={19} color="var(--color-iete-600)" /> Executive Board interview result
         </h2>
         <p className="mp-iv-text">
           Thank you for interviewing. You were not selected for the Executive Board in the {round} round. You can
@@ -1437,7 +1442,7 @@ function InterviewCard({ interview, name }) {
   return (
     <section className="mp-card mp-iv-card mp-no-print">
       <h2 className="mp-card-title">
-        <Video size={19} color="#0304d2" /> Executive Board interview
+        <Video size={19} color="var(--color-iete-600)" /> Executive Board interview
       </h2>
       {status === 'scheduled' ? (
         <>
@@ -1456,7 +1461,7 @@ function InterviewCard({ interview, name }) {
             </button>
           ) : (
             <div className="mp-alert mp-alert-error">
-              Your interview time has passed. If you missed it, contact the IETE team at the ECE Block for another time.
+              Your interview time has passed. If you missed it, contact the IETE team at the {desk} for another time.
             </div>
           )}
           <ul className="mp-iv-tips">
@@ -1467,7 +1472,7 @@ function InterviewCard({ interview, name }) {
         </>
       ) : status === 'no_show' ? (
         <div className="mp-alert mp-alert-error">
-          You did not join your interview on {fmtInterviewTime(slotAt)}. Contact the IETE team at the ECE Block if
+          You did not join your interview on {fmtInterviewTime(slotAt)}. Contact the IETE team at the {desk} if
           you would like another time.
         </div>
       ) : (
@@ -1480,6 +1485,8 @@ function InterviewCard({ interview, name }) {
 }
 
 export default function MemberPortalPage({ cartCount, onOpenCart }) {
+  const { desk } = useSiteData().siteData.siteDetails;
+  const t = useText();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next') || '';
@@ -1684,7 +1691,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {!isMember && showEvents && (
           <section>
             <h2 className="mp-card-title" style={{ marginBottom: '1rem' }}>
-              <Ticket size={19} color="#0304d2" /> My Event Passes ({festList.length})
+              <Ticket size={19} color="var(--color-iete-600)" /> My Event Passes ({festList.length})
             </h2>
             {festList.length === 0 ? (
               <div className="mp-card mp-empty">
@@ -1711,7 +1718,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             <div className="mp-pass-top">
               <div className="mp-pass-brand">
                 <div className="mp-pass-logo">
-                  <img src="/IETE_Logo.png" alt="IETE Crest" />
+                  <SiteLogo />
                 </div>
                 <div>
                   <div className="mp-pass-org">CBIT IETE Student Forum</div>
@@ -1769,7 +1776,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               <>
                 <div>
                   <h2 className="mp-card-title">
-                    <Calendar size={18} color="#0304d2" /> Membership Validity
+                    <Calendar size={18} color="var(--color-iete-600)" /> Membership Validity
                   </h2>
                   <div className="mp-validity-number">
                     {m.isExpired ? 'Expired' : `${m.daysRemaining} days`}
@@ -1822,7 +1829,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
                   {m.rejectionReason ? ` Reason: ${m.rejectionReason}` : ''}
                 </div>
                 <p className="mp-validity-label" style={{ marginTop: '0.85rem' }}>
-                  Please visit the CBIT IETE desk at the ECE Block if you have any questions or
+                  Please visit the CBIT IETE desk at the {desk} if you have any questions or
                   need to resubmit your form.
                 </p>
               </div>
@@ -1849,7 +1856,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {/* Personal & Payment Details */}
         <section className="mp-card">
           <h2 className="mp-card-title">
-            <User size={18} color="#0304d2" /> Personal &amp; Membership Details
+            <User size={18} color="var(--color-iete-600)" /> Personal &amp; Membership Details
           </h2>
           <div className="mp-details-grid">
             <AccountDetailsFields
@@ -1915,7 +1922,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             <div className="mp-detail-item">
               <div className="mp-detail-label">Printed ID Card</div>
               <div className="mp-detail-value">
-                {m.cardIssued ? 'Issued' : 'Pending pickup at ECE Block'}
+                {m.cardIssued ? 'Issued' : `Pending pickup at ${desk}`}
               </div>
             </div>
             <div className="mp-detail-item">
@@ -1944,7 +1951,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {(m.perks || []).map((perk) => String(perk ?? '').trim()).filter(Boolean).length > 0 && (
           <section className="mp-card mp-no-print">
             <h2 className="mp-card-title">
-              <CreditCard size={18} color="#0304d2" /> Included Plan Benefits
+              <CreditCard size={18} color="var(--color-iete-600)" /> Included Plan Benefits
             </h2>
             <ul className="mp-perks">
               {m.perks
@@ -1988,7 +1995,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {isMember && showEvents && (
           <section>
             <h2 className="mp-card-title" style={{ marginBottom: '1rem' }}>
-              <Ticket size={19} color="#0304d2" /> My Event Passes ({festList.length})
+              <Ticket size={19} color="var(--color-iete-600)" /> My Event Passes ({festList.length})
             </h2>
             {festList.length === 0 ? (
               <div className="mp-card mp-empty">
@@ -2011,7 +2018,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {showCertificates && (
           <section className="mp-card mp-no-print">
             <h2 className="mp-card-title">
-              <Award size={19} color="#0304d2" /> My Certificates ({certsList.length})
+              <Award size={19} color="var(--color-iete-600)" /> My Certificates ({certsList.length})
             </h2>
             {certsList.length === 0 ? (
               <div className="mp-empty">
@@ -2070,7 +2077,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {showOrders && (
           <section className="mp-card mp-no-print">
             <h2 className="mp-card-title">
-              <ShoppingBag size={18} color="#0304d2" /> My Merch Orders ({ordersList.length})
+              <ShoppingBag size={18} color="var(--color-iete-600)" /> My Merch Orders ({ordersList.length})
             </h2>
             {ordersList.length === 0 ? (
               <div className="mp-empty">
@@ -2107,7 +2114,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           <section className="mp-card mp-no-print">
             <div className="mp-section-head">
               <h2 className="mp-card-title" style={{ margin: 0 }}>
-                <Receipt size={19} color="#0304d2" /> Payment History ({paymentsList.length})
+                <Receipt size={19} color="var(--color-iete-600)" /> Payment History ({paymentsList.length})
               </h2>
               {paymentsList.length > 0 && (
                 <button
@@ -2217,15 +2224,15 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         )}
 
         <p className="mp-auth-desc mp-no-print">
-          Something missing? This page shows everything registered with <strong>{p.email}</strong>. If you used
-          another email, sign in with that one or ask the IETE desk at the ECE Block to update it.
+          Something missing? This page shows everything registered with <strong>{p.email}</strong>.{' '}
+          {t('shared.portal.help')}
         </p>
 
         {/* Personal & Account Details for Non-Members */}
         {!isMember && activeTab === 'all' && (
           <section className="mp-card">
             <h2 className="mp-card-title">
-              <User size={18} color="#0304d2" /> Personal &amp; Membership Details
+              <User size={18} color="var(--color-iete-600)" /> Personal &amp; Membership Details
             </h2>
             <div className="mp-details-grid">
               <AccountDetailsFields
@@ -2274,14 +2281,14 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           <div className="mp-join-banner mp-no-print">
             <div>
               <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="mp-join-title">
-                Not an IETE-ISF member yet?
+                {t('shared.portal.joinTitle')}
               </ScrollRevealText>
               <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="mp-join-desc">
-                Get free or discounted entry to future CBIT IETE fest events, priority access to VLSI/IoT lab hardware, and an official student membership ID.
+                {t('shared.portal.joinText')}
               </ScrollRevealText>
             </div>
             <Link to="/membership" className="mp-btn mp-btn-primary">
-              Explore Membership <ArrowRight size={15} />
+              {t('shared.portal.joinButton')} <ArrowRight size={15} />
             </Link>
           </div>
         )}

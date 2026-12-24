@@ -17,7 +17,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
 import ScrollRevealText from '../components/ScrollRevealText';
@@ -54,6 +54,7 @@ export default function ProjectPitchPage() {
   const { wingSlug } = useParams();
   const [searchParams] = useSearchParams();
   const { siteData } = useSiteData();
+  const t = useText();
   const student = useStudentProfile();
   const wings = siteData.projectWings || [];
 
@@ -296,12 +297,10 @@ export default function ProjectPitchPage() {
             <span>{canSeePitch ? 'Pitch & Join' : 'Join Wing'}</span>
           </div>
           <h1 className="pp-hero-title">
-            {effectiveMode === 'pitch' ? 'Pitch a Project' : 'Join a Technical Wing'}
+            {t(effectiveMode === 'pitch' ? 'projects.pitch.pitchTitle' : 'projects.pitch.joinTitle')}
           </h1>
           <p className="pp-hero-sub">
-            {effectiveMode === 'pitch'
-              ? 'Share your idea, links, and supporting documents.'
-              : 'Send your interest, links, and resume to join the wing.'}
+            {t(effectiveMode === 'pitch' ? 'projects.pitch.pitchText' : 'projects.pitch.joinText')}
           </p>
         </div>
       </section>
@@ -563,7 +562,7 @@ export default function ProjectPitchPage() {
                   <div className="pp-section-head">
                     <div>
                       <h3 className="pp-section-title">
-                        <Link2 size={16} color="#0304d2" /> Relevant Links
+                        <Link2 size={16} color="var(--color-iete-600)" /> Relevant Links
                       </h3>
                       <p className="pp-section-sub">GitHub, Figma, Drive folder, slides, or demo video.</p>
                     </div>
@@ -616,7 +615,7 @@ export default function ProjectPitchPage() {
                   <div className="pp-section-head">
                     <div>
                       <h3 className="pp-section-title">
-                        <Upload size={16} color="#0304d2" /> Documents &amp; Images
+                        <Upload size={16} color="var(--color-iete-600)" /> Documents &amp; Images
                       </h3>
                       <p className="pp-section-sub">
                         PDF, DOC, PPT, TXT, or images — up to {MAX_FILES} files (8 MB each).
@@ -744,12 +743,12 @@ export default function ProjectPitchPage() {
                             <div className="pp-wing-meta">
                               {wLab && (
                                 <span className="pp-wing-meta-row">
-                                  <MapPin size={14} color="#0304d2" /> {wLab}
+                                  <MapPin size={14} color="var(--color-iete-600)" /> {wLab}
                                 </span>
                               )}
                               {wTime && (
                                 <span className="pp-wing-meta-row">
-                                  <Clock size={14} color="#0304d2" /> {wTime}
+                                  <Clock size={14} color="var(--color-iete-600)" /> {wTime}
                                 </span>
                               )}
                             </div>
@@ -781,18 +780,12 @@ export default function ProjectPitchPage() {
                     What happens next
                   </ScrollRevealText>
                   <ul className="pp-tips-list">
-                    <li>
-                      <CheckCircle2 size={15} color="#0304d2" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
-                      <span>Wing leads review your proposal and attached files.</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={15} color="#0304d2" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
-                      <span>We&apos;ll reach out to {displayEmail} with next steps.</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={15} color="#0304d2" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
-                      <span>Shortlisted ideas get lab access and mentorship.</span>
-                    </li>
+                    {t.list('projects.pitch.steps', { email: displayEmail }).map((step, i) => (
+                      <li key={i}>
+                        <CheckCircle2 size={15} color="var(--color-iete-600)" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                        <span>{step.text}</span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               </aside>

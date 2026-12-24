@@ -1,25 +1,133 @@
-/** Published website content (what every visitor sees), stored on the server. */
-import { INITIAL_CMS_STATE, PRIVATE_FEST_FIELDS, PRIVATE_ABOUT_FIELDS } from '../../src/utils/cmsExport.js';
-import { getJSON, StorageNotConfiguredError } from './store.js';
+/** Published website content (what every visitor sees), stored on the server, with its history. */
+import {
+  INITIAL_CMS_STATE,
+  PRIVATE_FEST_FIELDS,
+  PRIVATE_ABOUT_FIELDS,
+  SECTION_LABELS,
+  mergeWithDefaults,
+} from '../../src/utils/cmsExport.js';
+import { del, getJSON, setJSON, StorageNotConfiguredError } from './store.js';
+import { httpError } from './http.js';
 
+export { mergeWithDefaults };
 export const CONTENT_KEY = 'site:content';
 export const CONTENT_SECTIONS = Object.keys(INITIAL_CMS_STATE);
 
-export function mergeWithDefaults(content = {}) {
-  return {
-    ...INITIAL_CMS_STATE,
-    ...content,
-    announcements: Array.isArray(content.announcements)
-      ? content.announcements
-      : INITIAL_CMS_STATE.announcements,
-    dhyuthiEvents: Array.isArray(content.dhyuthiEvents)
-      ? content.dhyuthiEvents
-      : INITIAL_CMS_STATE.dhyuthiEvents,
-    aboutConfig: {
-      ...INITIAL_CMS_STATE.aboutConfig,
-      ...(content.aboutConfig || {}),
-    },
-  };
+const HISTORY_KEY = 'site:history';
+const KEEP_VERSIONS = 40;
+const versionKey = (id) => `site:version:${id}`;
+
+const MAX_CONTENT_BYTES = 3.5 * 1024 * 1024;
+
+/** Saves run one after another, so two admins saving at the same moment cannot undo each other. */
+let queue = Promise.resolve();
+function oneAtATime(job) {
+  const run = queue.then(job);
+  queue = run.catch(() => {});
+  return run;
+}
+
+function checkContent(content) {
+  const unknown = Object.keys(content).filter((k) => !CONTENT_SECTIONS.includes(k));
+  if (unknown.length) throw httpError(400, `Unknown content sections: ${unknown.join(', ')}`);
+  for (const [key, value] of Object.entries(content)) {
+    const list = Array.isArray(INITIAL_CMS_STATE[key]);
+    if (list ? !Array.isArray(value) : !value || typeof value !== 'object' || Array.isArray(value)) {
+      throw httpError(400, `${SECTION_LABELS[key]}: this content is damaged and was not saved.`);
+    }
+  }
+  const text = JSON.stringify(content);
+  if (text.includes('data:image/')) {
+    throw httpError(400, 'Images must be uploaded before publishing (found an embedded image).');
+  }
+  if (Buffer.byteLength(text) > MAX_CONTENT_BYTES) {
+    throw httpError(413, 'Website content is too large to publish. Remove some items or images.');
+  }
+}
+
+/** Writes the new content, and keeps a copy of it for Admin → History. */
+async function store(current, content, keys, entry) {
+  // Two saves in the same millisecond still need different ids
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(current?.updatedAt || 0) + 1)).toISOString();
+  const changed = { ...current?.changed, ...Object.fromEntries(keys.map((k) => [k, updatedAt])) };
+  await setJSON(CONTENT_KEY, { content, updatedAt, changed });
+
+  try {
+    const history = await getHistory();
+    // Content saved before history existed gets a version too, so the first change can be undone
+    if (current && !history.some((v) => v.id === current.updatedAt)) {
+      await setJSON(versionKey(current.updatedAt), current.content);
+      history.unshift({ id: current.updatedAt, what: 'Website before the next change' });
+    }
+    await setJSON(versionKey(updatedAt), content);
+    history.unshift({ id: updatedAt, ...entry });
+    const dropped = history.splice(KEEP_VERSIONS);
+    await setJSON(HISTORY_KEY, history);
+    await Promise.all(dropped.map((v) => del(versionKey(v.id))));
+  } catch (err) {
+    // The change itself is saved; only its history entry is missing
+    console.error('[content history]', err);
+  }
+  return { content, updatedAt };
+}
+
+/**
+ * Changes some sections and leaves the rest as they are on the live website.
+ * `changes`: { section: newValue | (currentValue) => newValue }.
+ * With `base` (when the admin's copy was loaded), a section someone else changed since then is
+ * refused with a 409 so their work is not lost.
+ */
+export function saveSections(changes, { base, what } = {}) {
+  return oneAtATime(async () => {
+    const keys = Object.keys(changes);
+    const current = await getJSON(CONTENT_KEY);
+    const live = mergeWithDefaults(current?.content);
+    if (base !== undefined && keys.some((k) => (current?.changed?.[k] || '') > (base || ''))) {
+      throw httpError(409, 'Someone else changed this part of the website a moment ago.');
+    }
+    const next = { ...live };
+    for (const key of keys) {
+      next[key] = typeof changes[key] === 'function' ? changes[key](live[key]) : changes[key];
+    }
+    checkContent(next);
+    return store(
+      current,
+      keepPrivateFestDetails(mergeWithDefaults(next), live),
+      keys,
+      { what: what || keys.map((k) => SECTION_LABELS[k]).join(', ') }
+    );
+  });
+}
+
+/** Loads a backup. Sections an older backup does not have yet stay as they are. */
+export function replaceContent(content, what) {
+  return oneAtATime(async () => {
+    checkContent(content);
+    const current = await getJSON(CONTENT_KEY);
+    const next = keepPrivateFestDetails(
+      mergeWithDefaults({ ...current?.content, ...content }),
+      current?.content
+    );
+    return store(current, next, CONTENT_SECTIONS, { what });
+  });
+}
+
+export async function getHistory() {
+  return (await getJSON(HISTORY_KEY)) || [];
+}
+
+/** Puts an earlier version back on the live website. The current one stays in the history. */
+export function restoreVersion(id) {
+  return oneAtATime(async () => {
+    const version = (await getHistory()).find((v) => v.id === id);
+    const content = version && (await getJSON(versionKey(version.id)));
+    if (!content) throw httpError(404, 'That version is no longer kept. Please choose a newer one.');
+    const current = await getJSON(CONTENT_KEY);
+    return store(current, mergeWithDefaults(content), CONTENT_SECTIONS, {
+      what: 'Went back to an earlier version',
+      from: id,
+    });
+  });
 }
 
 /**

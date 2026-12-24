@@ -24,7 +24,6 @@ import {
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
-import { CBIT_BRANCHES } from '../../data/siteData';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import QrCheckInScanner from './QrCheckInScanner';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
@@ -969,7 +968,7 @@ export function MembersAdmin({ showToast }) {
             <Field label="Year" placeholder="e.g. 2nd Year" {...setMember('year')} />
             <Field
               label="Branch"
-              options={CBIT_BRANCHES.map((b) => [b.value, b.label])}
+              options={siteData.formOptions.branches.map((b) => [b.value, b.label])}
               allowCustom
               customLabel="Choose another…"
               customPlaceholder="e.g. M.Tech VLSI, Visiting Student"

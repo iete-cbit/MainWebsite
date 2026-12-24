@@ -5,7 +5,7 @@
 
 .abt-page {
   background-color: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .abt-container {
@@ -64,7 +64,7 @@
   line-height: 1.4;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #0304d2;
+  color: var(--color-iete-600);
   margin: 0 0 0.55rem;
 }
 
@@ -74,7 +74,7 @@
   font-weight: 800;
   line-height: 1.18;
   letter-spacing: -0.025em;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
 }
 
@@ -82,7 +82,7 @@
   width: 2.75rem;
   height: 3px;
   border-radius: 999px;
-  background-color: #0304d2;
+  background-color: var(--color-iete-600);
   margin: 1rem 0 0;
 }
 
@@ -113,7 +113,7 @@
   font-weight: 700;
   line-height: 1.38;
   letter-spacing: -0.01em;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
 }
 
@@ -145,7 +145,7 @@
   border-radius: 1rem;
   background: #f5f7ff;
   border: 1px solid #dde3f4;
-  border-top: 3px solid #0304d2;
+  border-top: 3px solid var(--color-iete-600);
   padding: 2rem;
   box-shadow: 0 18px 40px -28px rgba(5, 5, 58, 0.25);
   display: flex;
@@ -199,7 +199,7 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #0304d2;
+  color: var(--color-iete-600);
   margin-bottom: 0.2rem;
 }
 
@@ -208,7 +208,7 @@
   font-size: 1.2rem;
   font-weight: 700;
   line-height: 1.3;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .abt-motto-english {
@@ -247,7 +247,7 @@
 }
 
 .abt-meta-val {
-  color: #05053a;
+  color: var(--color-iete-950);
   font-weight: 700;
   text-align: right;
 }
@@ -280,25 +280,25 @@
 }
 
 .abt-btn--primary {
-  background-color: #0304d2;
-  border: 1px solid #0304d2;
+  background-color: var(--color-iete-600);
+  border: 1px solid var(--color-iete-600);
   color: #ffffff;
 }
 
 .abt-btn--primary:hover {
-  background-color: #0203a8;
-  border-color: #0203a8;
+  background-color: var(--color-iete-700);
+  border-color: var(--color-iete-700);
 }
 
 .abt-btn--outline {
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .abt-btn--outline:hover {
-  border-color: #0304d2;
-  color: #0304d2;
+  border-color: var(--color-iete-600);
+  color: var(--color-iete-600);
 }
 
 /* ---------------- Section 2: Bridging Academics & Initiatives ---------------- */
@@ -332,7 +332,7 @@
 }
 
 .abt-initiative-card:hover {
-  border-color: #c5ccff;
+  border-color: var(--color-iete-200);
   box-shadow: 0 12px 26px -18px rgba(5, 5, 58, 0.2);
 }
 
@@ -341,7 +341,7 @@
   height: 2.35rem;
   border-radius: 0.6rem;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -359,7 +359,7 @@
   margin-top: 2rem;
   max-width: 54rem;
   padding: 0.25rem 0 0.25rem 1.25rem;
-  border-left: 3px solid #0304d2;
+  border-left: 3px solid var(--color-iete-600);
 }
 
 .abt-callout .abt-body {
@@ -432,7 +432,7 @@
 }
 
 .abt-mission-card:hover {
-  border-color: #c5ccff;
+  border-color: var(--color-iete-200);
   box-shadow: 0 12px 24px -18px rgba(5, 5, 58, 0.2);
 }
 
@@ -446,7 +446,7 @@
 .abt-mission-icon {
   width: 1.15rem;
   height: 1.15rem;
-  color: #0304d2;
+  color: var(--color-iete-600);
   flex-shrink: 0;
 }
 
@@ -520,7 +520,7 @@
   border-radius: 0.7rem;
   background-color: #f0f3ff;
   border: 1px solid #dfe5ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -557,7 +557,7 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #0304d2;
+  color: var(--color-iete-600);
   background-color: #eef1ff;
   border: 1px solid #d9e0ff;
   border-radius: 999px;
@@ -577,7 +577,7 @@
   --my: 50%;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #040430 0%, #05053a 50%, #030326 100%);
+  background: linear-gradient(180deg, #040430 0%, var(--color-iete-950) 50%, #030326 100%);
   color: #ffffff;
   padding: clamp(5.5rem, 12vw, 9.5rem) 1.25rem;
   isolation: isolate;

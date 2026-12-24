@@ -203,7 +203,6 @@ export function priceMembership(plans, planId) {
   return { plan, subtotal: total, total };
 }
 
-export const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 
 /** Whether a membership plan comes with a T-shirt, so we only ask for a size when one is needed. */
 export function planIncludesTshirt(plan) {

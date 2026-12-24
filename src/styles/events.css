@@ -47,9 +47,9 @@
 }
 
 .ev-pill-upcoming {
-  background-color: #0304d2;
+  background-color: var(--color-iete-600);
   color: #ffffff;
-  border: 1px solid #0304d2;
+  border: 1px solid var(--color-iete-600);
 }
 
 .ev-pill-ongoing {
@@ -66,7 +66,7 @@
 
 .ev-pill-mode {
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   border: 1px solid #d5dcff;
 }
 
@@ -86,7 +86,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.25rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
   line-height: 1.28;
 }
@@ -116,7 +116,7 @@
 }
 
 .ev-meta-icon {
-  color: #0304d2;
+  color: var(--color-iete-600);
   flex-shrink: 0;
   margin-top: 0.14rem;
 }
@@ -133,7 +133,7 @@
 .ev-meta-val {
   font-size: 0.81rem;
   font-weight: 600;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin-top: 0.15rem;
   line-height: 1.35;
 }
@@ -180,7 +180,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: #0304d2;
+  color: var(--color-iete-600);
   margin-bottom: 0.25rem;
   display: inline-flex;
   align-items: center;
@@ -216,7 +216,7 @@
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.68rem;
   font-weight: 700;
-  color: #0304d2;
+  color: var(--color-iete-600);
   background-color: #eef1ff;
   border-radius: 999px;
   padding: 0.08rem 0.42rem;
@@ -239,7 +239,7 @@
   appearance: none;
   border: 1px solid #d5daf0;
   background-color: #f8faff;
-  color: #05053a;
+  color: var(--color-iete-950);
   border-radius: 0.6rem;
   padding: 0.48rem 0.85rem;
   font-size: 0.78rem;
@@ -252,8 +252,8 @@
 }
 
 .ev-toggle-btn:hover {
-  border-color: #0304d2;
-  color: #0304d2;
+  border-color: var(--color-iete-600);
+  color: var(--color-iete-600);
   background-color: #eef1ff;
 }
 
@@ -263,7 +263,7 @@
   gap: 0.4rem;
   padding: 0.58rem 1.05rem;
   border-radius: 0.65rem;
-  background-color: #0304d2;
+  background-color: var(--color-iete-600);
   color: #ffffff;
   font-size: 0.82rem;
   font-weight: 700;
@@ -274,7 +274,7 @@
 }
 
 .ev-cta-btn:hover {
-  background-color: #0203a8;
+  background-color: var(--color-iete-700);
 }
 
 /* Admin Event Row Helper */
@@ -300,14 +300,14 @@
   gap: 0.6rem;
   padding: 0.7rem 0.85rem;
   border-radius: 0.65rem;
-  background-color: #f3f5ff;
+  background-color: var(--color-iete-50);
   font-size: 0.8rem;
   line-height: 1.55;
   color: #475569;
 }
 
 .adm-event-status strong {
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .adm-event-hint {
@@ -321,7 +321,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.7rem 0.9rem;
-  border: 1px dashed #c5ccff;
+  border: 1px dashed var(--color-iete-200);
   border-radius: 0.75rem;
   background-color: #f8f9ff;
   font-size: 0.8rem;
@@ -330,4 +330,34 @@
 
 .adm-event-samples p {
   flex: 1 1 18rem;
+}
+
+/* Buttons to an event's photo albums */
+.ev-albums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.ev-albums a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-iete-200);
+  border-radius: 0.6rem;
+  background-color: var(--color-iete-50);
+  color: var(--color-iete-700);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.ev-albums a:hover {
+  border-color: var(--color-iete-600);
+}
+
+.ev-albums svg {
+  width: 1rem;
+  height: 1rem;
 }

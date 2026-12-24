@@ -915,7 +915,7 @@ export async function requestMemberOtp(req, identifier) {
   if (!email) {
     throw httpError(
       400,
-      'Your record has no email address attached. Please ask the IETE desk at the ECE Block to update it.'
+      'Your record has no email address attached. Please ask the IETE desk to update it.'
     );
   }
 

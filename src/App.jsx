@@ -7,7 +7,11 @@ import ChatTab from './components/ChatTab';
 import RazorpayModal from './components/RazorpayModal';
 import IntroScreen from './components/IntroScreen';
 import ScrollRevealFilters from './components/ScrollRevealFilters';
-import { SiteDataProvider } from './context/SiteDataContext';
+import SiteHead from './components/SiteHead';
+import SiteNotice from './components/SiteNotice';
+import HiddenPage from './components/HiddenPage';
+import { SiteDataProvider, useSiteData } from './context/SiteDataContext';
+import { isPageHidden, pageForPath } from './utils/siteLayout';
 
 import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
@@ -21,6 +25,9 @@ import FestRegistrationsPage from './pages/FestRegistrationsPage';
 import VaultPage from './pages/VaultPage';
 import ChatStudentPage from './pages/ChatStudentPage';
 import NextStepsPage from './pages/NextStepsPage';
+import GalleryPage from './pages/GalleryPage';
+import AlbumPage from './pages/AlbumPage';
+import CustomPage from './pages/CustomPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
@@ -31,6 +38,14 @@ function ScrollToTop() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
   return null;
+}
+
+/** Checks whether the page at this address was hidden in Admin → Pages. */
+function PageGate({ children }) {
+  const { siteData } = useSiteData();
+  const { pathname } = useLocation();
+  const page = pageForPath(pathname);
+  return <HiddenPage hidden={Boolean(page && isPageHidden(siteData, page.id))}>{children}</HiddenPage>;
 }
 
 export default function App() {
@@ -104,85 +119,98 @@ export default function App() {
     <SiteDataProvider>
       <div className="min-h-screen flex flex-col bg-white text-iete-950">
         <ScrollToTop />
+        <SiteHead />
         {!isAdminRoute && <ScrollRevealFilters />}
         {openedOnHome && <IntroScreen />}
         {!isAdminRoute && <Navbar />}
 
         <main className="flex-1">
-          <Routes>
-            <Route path="/" element={<HomePage onAddToCart={handleAddToCart} />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route
-              path="/membership"
-              element={<MembershipPage onOpenSimulator={setRazorpaySession} />}
-            />
-            <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/projects/pitch" element={<ProjectPitchPage />} />
-            <Route path="/projects/:wingSlug/pitch" element={<ProjectPitchPage />} />
-            <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route
-              path="/events/:divisionSlug"
-              element={<EventDivisionPage onOpenSimulator={setRazorpaySession} />}
-            />
-            <Route
-              path="/fest-registrations"
-              element={<FestRegistrationsPage onOpenSimulator={setRazorpaySession} />}
-            />
-            {[['/vault', 'merch'], ['/vault/ids', 'ids']].map(([routePath, section]) => (
+          <PageGate>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/about" element={<AboutPage />} />
               <Route
-                key={routePath}
-                path={routePath}
-                element={
-                  <VaultPage
-                    key={section}
-                    section={section}
-                    cartCount={cartCount}
-                    onAddToCart={handleAddToCart}
-                    onOpenCart={() => setCartOpen(true)}
-                  />
-                }
+                path="/membership"
+                element={<MembershipPage onOpenSimulator={setRazorpaySession} />}
               />
-            ))}
-            <Route path="/merch" element={<Navigate to="/vault" replace />} />
-            <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
-            <Route path="/next-steps" element={<NextStepsPage />} />
-            {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
+              <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/projects/pitch" element={<ProjectPitchPage />} />
+              <Route path="/projects/:wingSlug/pitch" element={<ProjectPitchPage />} />
+              <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
+              <Route path="/events" element={<EventsPage />} />
               <Route
-                key={routePath}
-                path={routePath}
+                path="/events/:divisionSlug"
+                element={<EventDivisionPage onOpenSimulator={setRazorpaySession} />}
+              />
+              <Route
+                path="/fest-registrations"
+                element={<FestRegistrationsPage onOpenSimulator={setRazorpaySession} />}
+              />
+              {[['/vault', 'merch'], ['/vault/ids', 'ids']].map(([routePath, section]) => (
+                <Route
+                  key={routePath}
+                  path={routePath}
+                  element={
+                    <VaultPage
+                      key={section}
+                      section={section}
+                      cartCount={cartCount}
+                      onAddToCart={handleAddToCart}
+                      onOpenCart={() => setCartOpen(true)}
+                    />
+                  }
+                />
+              ))}
+              <Route path="/merch" element={<Navigate to="/vault" replace />} />
+              <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
+              <Route path="/gallery" element={<GalleryPage />} />
+              <Route path="/gallery/:albumSlug" element={<AlbumPage />} />
+              <Route path="/next-steps" element={<NextStepsPage />} />
+              {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
+                <Route
+                  key={routePath}
+                  path={routePath}
+                  element={
+                    <Suspense
+                      fallback={
+                        <div className="py-24 text-center text-sm text-slate-500">
+                          Loading Student Portal...
+                        </div>
+                      }
+                    >
+                      <MemberPortalPage cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />
+                    </Suspense>
+                  }
+                />
+              ))}
+              <Route
+                path="/admin"
                 element={
                   <Suspense
                     fallback={
                       <div className="py-24 text-center text-sm text-slate-500">
-                        Loading Student Portal...
+                        Loading Admin Console...
                       </div>
                     }
                   >
-                    <MemberPortalPage cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />
+                    <AdminPage />
                   </Suspense>
                 }
               />
-            ))}
-            <Route
-              path="/admin"
-              element={
-                <Suspense
-                  fallback={
-                    <div className="py-24 text-center text-sm text-slate-500">
-                      Loading Admin Console...
-                    </div>
-                  }
-                >
-                  <AdminPage />
-                </Suspense>
-              }
-            />
-            <Route path="*" element={<HomePage onAddToCart={handleAddToCart} />} />
-          </Routes>
+              <Route
+                path="*"
+                element={
+                  <CustomPage>
+                    <HomePage />
+                  </CustomPage>
+                }
+              />
+            </Routes>
+          </PageGate>
         </main>
 
         {!isAdminRoute && <Footer />}
+        {!isAdminRoute && <SiteNotice />}
 
         {!isAdminRoute && pathname !== '/chat-with-a-student' && <ChatTab />}
 

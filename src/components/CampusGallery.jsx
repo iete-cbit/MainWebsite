@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PhotoLightbox } from './PhotoGalleryStrip';
+import { asPhotos } from '../utils/photos';
 
 /**
  * Large photos on a strip that scrolls sideways, each at its own depth so they drift past
@@ -123,9 +124,9 @@ export default function CampusGallery({ images = [], title }) {
   const scroller = useRef(null);
   const [open, setOpen] = useState(null);
   const [ratios, setRatios] = useState({});
-  const photos = images.filter(Boolean);
+  const photos = asPhotos(images);
   useSidewaysWheel(scroller);
-  const middle = useMiddlePhoto(scroller, photos);
+  const middle = useMiddlePhoto(scroller, photos.map((p) => p.image));
 
   // Photos are drawn as 16:9 until their real shape is known.
   const noteShape = (src, img) => {
@@ -137,7 +138,7 @@ export default function CampusGallery({ images = [], title }) {
   return (
     <>
       <div ref={scroller} className="cg" role="group" aria-label={title}>
-        {photos.map((src, i) => {
+        {photos.map(({ image: src, caption }, i) => {
           const { depth, drop, size } = LAYERS[i % LAYERS.length];
           return (
             <button
@@ -150,7 +151,7 @@ export default function CampusGallery({ images = [], title }) {
                 if (e.detail) e.currentTarget.blur();
                 setOpen(i);
               }}
-              aria-label={`Open photo ${i + 1} of ${photos.length}`}
+              aria-label={`Open photo ${i + 1} of ${photos.length}${caption ? `: ${caption}` : ''}`}
             >
               <img
                 src={src}

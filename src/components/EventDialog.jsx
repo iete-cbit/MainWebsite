@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Clock, MapPin, Ticket, Users, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { getDhyuthiFestEvents } from '../utils/dhyuthi';
+import EventAlbums from './EventAlbums';
 import { EventStatus } from './EventCalendar';
 import { getEventStatus } from '../utils/eventSchedule';
 import {
@@ -67,6 +68,8 @@ export default function EventDialog({ event, now, onClose }) {
             ))}
           </dl>
         )}
+
+        <EventAlbums event={event} />
 
         <div className="cal-dialog-actions">
           <Link to={`/events/${event.divisionSlug}`} className="cal-link">

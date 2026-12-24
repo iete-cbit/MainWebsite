@@ -2567,7 +2567,7 @@
   border-radius: 9999px;
   background-color: rgba(47, 55, 230, 0.5);
   border: 1px solid rgba(155, 166, 255, 0.4);
-  color: #e3e7ff;
+  color: var(--color-iete-100);
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.5625rem;
   font-weight: 700;

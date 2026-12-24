@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useAllEvents, useNow } from '../utils/useEvents';
 import { removeSamples } from '../utils/sampleEvents';
 import EventCalendar from '../components/EventCalendar';
 import EventDialog from '../components/EventDialog';
 import ScrollRevealText from '../components/ScrollRevealText';
 import ScrollRevealImage from '../components/ScrollRevealImage';
+import PageHero from '../components/PageHero';
+import PageSections from '../components/blocks/PageSections';
 
 export default function EventsPage() {
   const { siteData } = useSiteData();
+  const t = useText();
   const { eventDivisions } = siteData;
   const events = useAllEvents();
   const now = useNow();
@@ -34,29 +37,15 @@ export default function EventsPage() {
     if (hash !== '#calendar' && rawDivision === 'all') return;
     const el = document.getElementById('calendar');
     if (!el) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [hash, rawDivision]);
 
-  return (
-    <div className="bg-white">
-      <section className="bg-iete-950 text-white py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-            Events &amp; Divisions
-          </p>
-          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
-            Hackathons, Workshops &amp; Conferences
-          </h1>
-          <p className="text-slate-300 max-w-2xl text-base sm:text-lg leading-relaxed">
-            Browse our four technical event divisions or jump straight into upcoming campus sessions.
-          </p>
-        </div>
-      </section>
-
-      {/* 4 Clean Division Cards */}
+  const parts = {
+    top: <PageHero eyebrow={t('events.top.eyebrow')} title={t('events.top.title')} text={t('events.top.text')} />,
+    divisions: (
       <section className="py-20 bg-iete-50 border-b border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -81,7 +70,7 @@ export default function EventsPage() {
                     {div.tagline}
                   </p>
                   <span className="text-xs font-semibold text-iete-600 group-hover:text-iete-600">
-                    Open Division →
+                    {t('events.divisions.cardLink')}
                   </span>
                 </div>
               </Link>
@@ -89,15 +78,15 @@ export default function EventsPage() {
           </div>
         </div>
       </section>
-
-      {/* Month calendar */}
+    ),
+    calendar: (
       <section id="calendar" className="cal-section">
         <div className="cal-wrap">
           <div className="cal-intro">
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
-              Event Calendar
+              {t('events.calendar.title')}
             </ScrollRevealText>
-            <p>Select an event to see its time, venue and how to join.</p>
+            {t('events.calendar.text') && <p>{t('events.calendar.text')}</p>}
           </div>
 
           <EventCalendar
@@ -117,7 +106,12 @@ export default function EventsPage() {
           )}
         </div>
       </section>
+    ),
+  };
 
+  return (
+    <div className="bg-white">
+      <PageSections page="events" parts={parts} />
       {selected && <EventDialog event={selected} now={now} onClose={() => setSelected(null)} />}
     </div>
   );

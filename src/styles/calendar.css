@@ -39,7 +39,7 @@
 .cal button:focus-visible,
 .cal-dialog button:focus-visible,
 .cal-dialog a:focus-visible {
-  outline: 2px solid #0304d2;
+  outline: 2px solid var(--color-iete-600);
   outline-offset: 2px;
 }
 
@@ -59,7 +59,7 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.2;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-month span {
@@ -82,7 +82,7 @@
   border: 0;
   background: none;
   font-weight: 600;
-  color: #0304d2;
+  color: var(--color-iete-600);
   cursor: pointer;
 }
 
@@ -107,7 +107,7 @@
   border: 1px solid #d5daf0;
   border-radius: 0.65rem;
   background: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -128,8 +128,8 @@
 
 .cal-today:hover,
 .cal-arrow:hover {
-  background: #f3f5ff;
-  border-color: #9ba6ff;
+  background: var(--color-iete-50);
+  border-color: var(--color-iete-300);
 }
 
 .cal-filter-row {
@@ -171,13 +171,13 @@
 }
 
 .cal .cal-div-filter:hover {
-  border-color: #9ba6ff;
-  color: #05053a;
+  border-color: var(--color-iete-300);
+  color: var(--color-iete-950);
 }
 
 .cal .cal-div-filter[aria-pressed='true'] {
-  background: #0304d2;
-  border-color: #0304d2;
+  background: var(--color-iete-600);
+  border-color: var(--color-iete-600);
   color: #ffffff;
 }
 
@@ -197,12 +197,12 @@
 }
 
 .cal-filter:hover {
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-filter[aria-pressed='true'] {
   background: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
   box-shadow: 0 1px 3px rgba(5, 5, 58, 0.16);
 }
 
@@ -214,7 +214,7 @@
 }
 
 .cal-filter.is-upcoming .cal-dot {
-  background: #0304d2;
+  background: var(--color-iete-600);
 }
 
 .cal-filter.is-ongoing .cal-dot {
@@ -261,7 +261,7 @@
   padding: 0.45rem 0 0;
   border: 0;
   background: none;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-day + .cal-day {
@@ -295,7 +295,7 @@
 }
 
 .is-today .cal-num {
-  background: #0304d2;
+  background: var(--color-iete-600);
   color: #ffffff;
   font-weight: 700;
 }
@@ -306,7 +306,7 @@
 }
 
 button.cal-day:hover {
-  background: #f3f5ff;
+  background: var(--color-iete-50);
 }
 
 button.cal-day:focus-visible {
@@ -330,8 +330,8 @@ button.cal-day:focus-visible {
 }
 
 .cal-event.is-upcoming {
-  background: #e3e7ff;
-  color: #05057f;
+  background: var(--color-iete-100);
+  color: var(--color-iete-800);
 }
 
 .cal-event.is-upcoming:hover {
@@ -399,7 +399,7 @@ button.cal-day:focus-visible {
 }
 
 .cal-status.is-upcoming {
-  color: #0304d2;
+  color: var(--color-iete-600);
 }
 
 .cal-status.is-ongoing {
@@ -468,7 +468,7 @@ button.cal-day:focus-visible {
 
 .cal-list-title {
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-list-line {
@@ -504,11 +504,11 @@ button.cal-day:focus-visible {
   background: #ffffff;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-undated button:hover {
-  border-color: #0304d2;
+  border-color: var(--color-iete-600);
 }
 
 .cal-undated button span {
@@ -578,7 +578,7 @@ button.cal-day:focus-visible {
   border: 0;
   border-radius: 50%;
   background: #f1f4fc;
-  color: #05053a;
+  color: var(--color-iete-950);
   cursor: pointer;
 }
 
@@ -593,7 +593,7 @@ button.cal-day:focus-visible {
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.25;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-dialog p {
@@ -623,7 +623,7 @@ button.cal-day:focus-visible {
   width: 1.05rem;
   height: 1.05rem;
   margin-top: 0.08rem;
-  color: #0304d2;
+  color: var(--color-iete-600);
 }
 
 .cal-dialog dt {
@@ -633,7 +633,7 @@ button.cal-day:focus-visible {
 .cal-dialog dd {
   margin: 0;
   font-weight: 600;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .cal-dialog-actions {
@@ -648,7 +648,7 @@ button.cal-day:focus-visible {
 .cal-link {
   font-size: 0.88rem;
   font-weight: 600;
-  color: #0304d2;
+  color: var(--color-iete-600);
 }
 
 .cal-link:hover {
@@ -764,7 +764,7 @@ button.cal-day:focus-visible {
     gap: 0.15rem;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #0304d2;
+    color: var(--color-iete-600);
   }
 
   .cal-add svg {

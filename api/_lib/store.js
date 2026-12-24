@@ -450,6 +450,21 @@ export async function uploadPublicImage({ id, mimeType, bytes }) {
   return `${supabaseUrl()}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`;
 }
 
+/** Deletes a photo from Supabase Storage. Only files in this website's own bucket can be deleted. */
+export async function deletePublicImage(url) {
+  const folder = `${supabaseUrl()}/storage/v1/object/public/${encodeURIComponent(supabaseBucket())}/`;
+  const name = String(url).startsWith(folder) ? String(url).slice(folder.length) : '';
+  if (!hasSupabase() || !/^[a-f0-9]{24}\.(jpg|png|webp|gif)$/.test(name)) return;
+  const res = await fetch(`${supabaseUrl()}/storage/v1/object/${encodeURIComponent(supabaseBucket())}/${name}`, {
+    method: 'DELETE',
+    headers: supaAuthHeaders(),
+  });
+  // Already gone is fine
+  if (!res.ok && res.status !== 404 && res.status !== 400) {
+    throw new Error(`The photo could not be deleted from storage (${res.status}).`);
+  }
+}
+
 /** Uploads raw binary video bytes (MP4/WebM/MOV) to Supabase Storage and returns its public CDN URL. */
 export async function uploadPublicVideo({ id, mimeType, bytes }) {
   if (!hasSupabase()) return null;

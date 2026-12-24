@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Linkedin, Instagram } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import CampusGallery from '../components/CampusGallery';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
@@ -9,9 +9,13 @@ import ScrollRevealText from '../components/ScrollRevealText';
 import ScrollRevealImage from '../components/ScrollRevealImage';
 import ScrollRevealLink from '../components/ScrollRevealLink';
 import DhyuthiShowcase from '../components/DhyuthiShowcase';
+import SiteLogo from '../components/SiteLogo';
+import PersonAvatar from '../components/PersonAvatar';
+import PageSections from '../components/blocks/PageSections';
 
 export default function HomePage() {
   const { siteData } = useSiteData();
+  const t = useText();
   const {
     heroSlides,
     impactStats,
@@ -23,19 +27,17 @@ export default function HomePage() {
     campusGallery = [],
   } = siteData;
 
-  return (
-    <div className="bg-white">
-      {/* Welcome message fills the first screen; the carousel comes after scrolling */}
-      <WelcomeSection fullScreen />
-
-      {/* 1. Photo carousel */}
-      <HeroCarousel slides={heroSlides} />
-
-      {/* Calm Editorial Stats Strip */}
+  // Shown in the order chosen in Admin → Pages → Home
+  const parts = {
+    welcome: <WelcomeSection fullScreen />,
+    carousel: (
+      <HeroCarousel slides={heroSlides} heading={t('home.carousel.title')} />
+    ),
+    numbers: (
       <div className="bg-white border-b border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-2 lg:grid-cols-4 gap-8">
-          {impactStats.map((stat) => (
-            <div key={stat.label}>
+          {impactStats.map((stat, i) => (
+            <div key={i}>
               <div className="font-display font-extrabold text-3xl text-iete-950">
                 {stat.value}
               </div>
@@ -44,8 +46,8 @@ export default function HomePage() {
           ))}
         </div>
       </div>
-
-      {/* 2. Calm About Us Section */}
+    ),
+    about: (
       <section className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-5">
@@ -55,7 +57,7 @@ export default function HomePage() {
               tone="blue"
               className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
             >
-              About the Chapter
+              {t('home.about.eyebrow')}
             </ScrollRevealText>
             <ScrollRevealText
               as="h2"
@@ -63,7 +65,7 @@ export default function HomePage() {
               tone="navy"
               className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950 leading-tight"
             >
-              Advancing Core Electronics & Communication Engineering at CBIT
+              {t('home.about.title')}
             </ScrollRevealText>
             <ScrollRevealText
               as="p"
@@ -71,7 +73,7 @@ export default function HomePage() {
               tone="slate"
               className="text-slate-600 text-base sm:text-lg leading-relaxed"
             >
-              Based at Chaitanya Bharathi Institute of Technology, the IETE Student Forum connects undergraduates from all engineering disciplines with specialized project wings, hands-on workshops, fest arenas, and senior alumni mentorship.
+              {t('home.about.text')}
             </ScrollRevealText>
             <div className="flex flex-wrap items-center gap-6 pt-2">
               <ScrollRevealLink
@@ -80,7 +82,7 @@ export default function HomePage() {
                 className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
                 icon={<ArrowRight className="w-4 h-4" />}
               >
-                About CBIT IETE
+                {t('home.about.button')}
               </ScrollRevealLink>
             </div>
           </div>
@@ -88,11 +90,7 @@ export default function HomePage() {
           <div className="lg:col-span-5">
             <div className="rounded-2xl bg-iete-50 border border-slate-200/80 p-8 flex items-center gap-5">
               <ScrollRevealImage className="w-16 h-16 shrink-0">
-                <img
-                  src="/IETE_Logo.png"
-                  alt="IETE Crest"
-                  className="w-16 h-16 object-contain"
-                />
+                <SiteLogo className="w-16 h-16 object-contain" />
               </ScrollRevealImage>
               {(String(aboutConfig.mottoSanskrit ?? '').trim() || String(aboutConfig.mottoEnglish ?? '').trim()) && (
                 <div>
@@ -102,7 +100,7 @@ export default function HomePage() {
                     tone="blue"
                     className="text-[11px] font-mono-tech uppercase tracking-wider text-iete-600 font-semibold"
                   >
-                    Official IETE Motto
+                    {t('home.about.mottoLabel')}
                   </ScrollRevealText>
                   {String(aboutConfig.mottoSanskrit ?? '').trim() && (
                     <p className="font-display font-bold text-2xl text-iete-950 mt-1">
@@ -120,8 +118,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* 2b. IETE Membership Overview */}
+    ),
+    membership: (
       <section className="py-16 sm:py-20 bg-white border-t border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-2xl bg-iete-50 border border-slate-200/80 p-8 sm:p-12 grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -132,7 +130,7 @@ export default function HomePage() {
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold"
               >
-                IETE Membership
+                {t('home.membership.eyebrow')}
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
@@ -140,7 +138,7 @@ export default function HomePage() {
                 tone="navy"
                 className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950 leading-tight"
               >
-                Grow Beyond the Classroom
+                {t('home.membership.title')}
               </ScrollRevealText>
               <div className="pt-2">
                 <ScrollRevealLink
@@ -149,7 +147,7 @@ export default function HomePage() {
                   className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
                   icon={<ArrowRight className="w-4 h-4" />}
                 >
-                  Explore Membership
+                  {t('home.membership.button')}
                 </ScrollRevealLink>
               </div>
             </div>
@@ -161,14 +159,14 @@ export default function HomePage() {
                 tone="slate"
                 className="text-slate-600 text-base sm:text-lg leading-relaxed"
               >
-                IETE membership provides students with an opportunity to become part of a professional community dedicated to Electronics, Telecommunications and emerging technologies. It offers a platform to enhance technical knowledge, explore innovative ideas, participate in workshops and technical events, connect with industry professionals, and develop valuable skills beyond academics. Through IETE, students can expand their technical exposure, collaborate with like-minded individuals and take meaningful steps towards their professional growth.
+                {t('home.membership.text')}
               </ScrollRevealText>
             </div>
           </div>
         </div>
       </section>
-
-      {/* 3. Project Wings (Spacious 3x2 Showcase) */}
+    ),
+    wings: (
       <section className="py-20 sm:py-28 bg-iete-50 border-y border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
@@ -179,7 +177,7 @@ export default function HomePage() {
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
-                Projects & Labs
+                {t('home.wings.eyebrow')}
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
@@ -187,7 +185,7 @@ export default function HomePage() {
                 tone="navy"
                 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
               >
-                Technical Wings
+                {t('home.wings.title')}
               </ScrollRevealText>
             </div>
             <ScrollRevealLink
@@ -196,7 +194,7 @@ export default function HomePage() {
               className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
               icon={<ArrowRight className="w-4 h-4" />}
             >
-              View All Wings
+              {t('home.wings.button')}
             </ScrollRevealLink>
           </div>
 
@@ -222,7 +220,7 @@ export default function HomePage() {
                     {wing.tagline}
                   </p>
                   <span className="text-xs font-semibold text-iete-600 group-hover:text-iete-600">
-                    Explore Wing →
+                    {t('home.wings.cardLink')}
                   </span>
                 </div>
               </Link>
@@ -230,8 +228,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* 4. Events */}
+    ),
+    events: (
       <section className="py-20 sm:py-28 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-12">
@@ -241,7 +239,7 @@ export default function HomePage() {
               tone="blue"
               className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
             >
-              Events
+              {t('home.events.eyebrow')}
             </ScrollRevealText>
             <ScrollRevealText
               as="h2"
@@ -249,7 +247,7 @@ export default function HomePage() {
               tone="navy"
               className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
             >
-              Hackathons, Workshops & Conferences
+              {t('home.events.title')}
             </ScrollRevealText>
           </div>
 
@@ -270,13 +268,13 @@ export default function HomePage() {
                     to={`/events/${div.slug}`}
                     className="text-xs font-semibold text-iete-600 hover:text-iete-700"
                   >
-                    View Division →
+                    {t('home.events.cardLink')}
                   </Link>
                   <Link
                     to={`/events?division=${encodeURIComponent(div.slug)}#calendar`}
                     className="text-xs font-semibold text-slate-600 hover:text-iete-600"
                   >
-                    View Calendar →
+                    {t('home.events.cardCalendar')}
                   </Link>
                 </div>
               </div>
@@ -290,17 +288,16 @@ export default function HomePage() {
               className="inline-flex items-center gap-2 text-sm font-semibold text-iete-600 hover:text-iete-700"
               icon={<ArrowRight className="w-4 h-4" />}
             >
-              View Calendar
+              {t('home.events.button')}
             </ScrollRevealLink>
           </div>
         </div>
       </section>
-
-      {/* 4b. DHYUTHI */}
+    ),
+    fest: (
       <DhyuthiShowcase />
-
-      {/* 5. Campus Moments Multi-Photo Gallery */}
-      {campusGallery.length > 0 && (
+    ),
+    gallery: campusGallery.length > 0 && (
         <section className="py-20 sm:py-24 bg-iete-50 border-y border-slate-100">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollRevealText
@@ -309,7 +306,7 @@ export default function HomePage() {
               tone="blue"
               className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
             >
-              Life at CBIT IETE
+              {t('home.gallery.eyebrow')}
             </ScrollRevealText>
             <ScrollRevealText
               as="h2"
@@ -317,17 +314,16 @@ export default function HomePage() {
               tone="navy"
               className="font-display font-extrabold text-3xl text-iete-950"
             >
-              Campus Labs & Event Moments
+              {t('home.gallery.title')}
             </ScrollRevealText>
           </div>
           <CampusGallery
-            images={campusGallery.map((g) => g.image)}
-            title="CBIT IETE Campus Moments"
+            images={campusGallery}
+            title={t('home.gallery.title')}
           />
         </section>
-      )}
-
-      {/* 6. Minimal Merch Strip */}
+      ),
+    vault: (
       <section className="py-20 sm:py-24 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
@@ -338,7 +334,7 @@ export default function HomePage() {
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
-                Executive Board Store
+                {t('home.vault.eyebrow')}
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
@@ -346,7 +342,7 @@ export default function HomePage() {
                 tone="navy"
                 className="font-display font-extrabold text-3xl text-iete-950"
               >
-                IETE Vault
+                {t('home.vault.title')}
               </ScrollRevealText>
             </div>
             <ScrollRevealLink
@@ -355,12 +351,12 @@ export default function HomePage() {
               className="text-sm font-semibold text-iete-600 hover:text-iete-700 inline-flex items-center gap-1.5"
               icon={<ArrowRight className="w-4 h-4" />}
             >
-              Open the Vault
+              {t('home.vault.button')}
             </ScrollRevealLink>
           </div>
 
           <div className="grid sm:grid-cols-3 gap-8">
-            {merchProducts.slice(0, 3).map((prod) => (
+            {merchProducts.slice(0, Number(t('home.vault.count')) || 3).map((prod) => (
               <Link
                 key={prod.id}
                 to="/vault"
@@ -384,8 +380,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* 7. White Editorial Band: Chat with a Student / Alumni */}
+    ),
+    people: (
       <section className="py-20 sm:py-28 bg-white text-iete-950 border-t border-slate-100">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -396,7 +392,7 @@ export default function HomePage() {
                 tone="blue"
                 className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2"
               >
-                Core & Alumni Network
+                {t('home.people.eyebrow')}
               </ScrollRevealText>
               <ScrollRevealText
                 as="h2"
@@ -404,7 +400,7 @@ export default function HomePage() {
                 tone="navy"
                 className="font-display font-extrabold text-3xl sm:text-4xl text-iete-950"
               >
-                Chat with a CBIT Student or Alumni
+                {t('home.people.title')}
               </ScrollRevealText>
               <ScrollRevealText
                 as="p"
@@ -412,19 +408,21 @@ export default function HomePage() {
                 tone="slate"
                 className="text-slate-600 mt-3 text-base"
               >
-                Connect directly via LinkedIn or Instagram for career advice, core placements, and wing guidance.
+                {t('home.people.text')}
               </ScrollRevealText>
             </div>
-            <Link
-              to="/chat-with-a-student"
-              className="shrink-0 inline-flex items-center gap-2 bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm px-6 py-3.5 rounded-md transition-colors"
-            >
-              Open Full Directory <ArrowRight className="w-4 h-4" />
-            </Link>
+            {t('home.people.button') && (
+              <Link
+                to="/chat-with-a-student"
+                className="shrink-0 inline-flex items-center gap-2 bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm px-6 py-3.5 rounded-md transition-colors"
+              >
+                {t('home.people.button')} <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {directory.slice(0, 3).map((person) => {
+            {directory.slice(0, Number(t('home.people.count')) || 3).map((person) => {
               const linkedin = String(person.linkedin ?? '').trim();
               const instagram = String(person.instagram ?? '').trim();
               return (
@@ -434,11 +432,7 @@ export default function HomePage() {
                 >
                   <div>
                     <div className="flex items-center gap-3.5 mb-4">
-                      <div
-                        className={`w-11 h-11 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
-                      >
-                        {person.initials}
-                      </div>
+                      <PersonAvatar person={person} />
                       <div>
                         <h3 className="font-display font-bold text-base text-iete-950">{person.name}</h3>
                         {String(person.batch ?? '').trim() && (
@@ -495,6 +489,12 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+    ),
+  };
+
+  return (
+    <div className="bg-white">
+      <PageSections page="home" parts={parts} />
     </div>
   );
 }

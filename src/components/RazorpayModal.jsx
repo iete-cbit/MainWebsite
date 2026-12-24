@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, FlaskConical, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import SiteLogo from './SiteLogo';
 
 /**
  * Test checkout shown whenever Razorpay keys are not yet configured.
@@ -58,7 +59,7 @@ export default function RazorpayModal({ session, onClose }) {
         <div className="bg-iete-600 text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
-              <img src="/IETE_Logo.png" alt="" className="w-full h-full object-contain" />
+              <SiteLogo alt="" className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">

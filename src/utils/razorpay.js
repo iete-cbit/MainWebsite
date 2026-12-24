@@ -60,10 +60,11 @@ export async function startCheckout(payload, { onOpenSimulator }) {
       currency: 'INR',
       name: 'CBIT IETE Student Forum',
       description: order.description,
-      image: '/IETE_Logo.png',
+      // The browser tab icon is the logo from Admin → Site details
+      image: document.querySelector('link[rel="icon"]')?.href,
       prefill: order.prefill,
       notes: { record_id: order.recordId },
-      theme: { color: '#0304D2' },
+      theme: { color: document.documentElement.dataset.mainColor || '#0304d2' },
       handler: (response) => {
         verify({
           razorpay_order_id: response.razorpay_order_id,

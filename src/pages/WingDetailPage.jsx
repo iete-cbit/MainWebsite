@@ -1,7 +1,7 @@
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, MapPin, Clock, CheckCircle2, Rocket } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
@@ -9,6 +9,7 @@ import ScrollRevealText from '../components/ScrollRevealText';
 export default function WingDetailPage() {
   const { wingSlug } = useParams();
   const { siteData } = useSiteData();
+  const t = useText();
   const student = useStudentProfile();
   const { projectWings } = siteData;
   const wing = projectWings.find((w) => w.slug === wingSlug);
@@ -30,7 +31,7 @@ export default function WingDetailPage() {
 
   const wingLab = String(wing.lab ?? '').trim();
   const wingMeetingTime = String(wing.meetingTime ?? '').trim();
-  const wingTools = (wing.tools || []).map((t) => String(t ?? '').trim()).filter(Boolean);
+  const wingTools = (wing.tools || []).map((tool) => String(tool ?? '').trim()).filter(Boolean);
   const wingEquipment = (wing.equipment || []).map((eq) => String(eq ?? '').trim()).filter(Boolean);
   const showSidebar = wingEquipment.length > 0 || !hidePitch;
 
@@ -99,7 +100,7 @@ export default function WingDetailPage() {
         <div className={`${showSidebar ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-12`}>
           <div className="space-y-4">
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-2xl text-iete-950">
-              Wing Overview
+              {t('projects.wing.overview')}
             </ScrollRevealText>
             {String(wing.overview ?? '').trim() && (
               <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="text-slate-600 leading-relaxed text-base">
@@ -108,12 +109,12 @@ export default function WingDetailPage() {
             )}
             {wingTools.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
-                {wingTools.map((t) => (
+                {wingTools.map((tool) => (
                   <span
-                    key={t}
+                    key={tool}
                     className="px-3 py-1 rounded-md bg-iete-50 border border-slate-200 text-xs font-mono-tech text-slate-700"
                   >
-                    {t}
+                    {tool}
                   </span>
                 ))}
               </div>
@@ -125,7 +126,7 @@ export default function WingDetailPage() {
 
           <div className="space-y-6">
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-2xl text-iete-950">
-              Wing Projects
+              {t('projects.wing.projects')}
             </ScrollRevealText>
             <div className="space-y-5">
               {wing.projects.length === 0 ? (
@@ -134,10 +135,10 @@ export default function WingDetailPage() {
                     <Rocket className="w-5 h-5" />
                   </div>
                   <h3 className="font-display font-bold text-lg text-iete-950">
-                    No Projects Listed Yet
+                    {t('projects.wing.emptyTitle')}
                   </h3>
                   <p className="text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
-                    New projects for the {wing.shortName || wing.name} are coming soon. Have an idea you&apos;d like to build with our team?
+                    {t('projects.wing.emptyText', { wing: wing.shortName || wing.name })}
                   </p>
                   {!hidePitch && (
                     <div className="pt-2">
@@ -145,7 +146,7 @@ export default function WingDetailPage() {
                         to={`/projects/${wing.slug}/pitch`}
                         className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-xs sm:text-sm transition-colors"
                       >
-                        <Rocket className="w-4 h-4" /> Pitch a Project
+                        <Rocket className="w-4 h-4" /> {t('projects.pitch.pitchTitle')}
                       </Link>
                     </div>
                   )}
@@ -208,7 +209,7 @@ export default function WingDetailPage() {
             <div className="rounded-2xl bg-iete-50 border border-slate-200 p-7 space-y-4">
               {wingEquipment.length > 0 && (
                 <>
-                  <h3 className="font-display font-bold text-base text-iete-950">Lab Equipment</h3>
+                  <h3 className="font-display font-bold text-base text-iete-950">{t('projects.wing.equipment')}</h3>
                   <ul className="space-y-3">
                     {wingEquipment.map((eq) => (
                       <li key={eq} className="flex items-start gap-2.5 text-sm text-slate-600">
@@ -224,7 +225,7 @@ export default function WingDetailPage() {
                   to={`/projects/${wing.slug}/pitch`}
                   className={`w-full${wingEquipment.length > 0 ? ' mt-4' : ''} py-3 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors`}
                 >
-                  <Rocket className="w-4 h-4" /> Join or Pitch a Project
+                  <Rocket className="w-4 h-4" /> {t('projects.wing.button')}
                 </Link>
               )}
             </div>

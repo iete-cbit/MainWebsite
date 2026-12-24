@@ -5,7 +5,7 @@
 
 .mem-page {
   background-color: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .mem-container {
@@ -25,7 +25,7 @@
 .mem-hero {
   background:
     radial-gradient(circle at 85% 20%, rgba(47, 55, 230, 0.32), transparent 46%),
-    linear-gradient(135deg, #05053a 0%, #09105f 65%, #0304d2 100%);
+    linear-gradient(135deg, var(--color-iete-950) 0%, #09105f 65%, var(--color-iete-600) 100%);
   color: #ffffff;
   padding: 4.5rem 0 4rem;
 }
@@ -64,7 +64,7 @@
 .mem-hero-sub {
   font-size: 0.96rem;
   line-height: 1.68;
-  color: #c5ccff;
+  color: var(--color-iete-200);
   margin: 0;
 }
 
@@ -98,17 +98,17 @@
 }
 
 .mem-btn-primary {
-  background-color: #0304d2;
+  background-color: var(--color-iete-600);
   color: #ffffff;
 }
 
 .mem-btn-primary:hover:not(:disabled) {
-  background-color: #0203a8;
+  background-color: var(--color-iete-700);
 }
 
 .mem-btn-white {
   background-color: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
 }
 
 .mem-btn-white:hover {
@@ -117,13 +117,13 @@
 
 .mem-btn-outline {
   background-color: #ffffff;
-  color: #05053a;
+  color: var(--color-iete-950);
   border: 1px solid #cbd5e1;
 }
 
 .mem-btn-outline:hover {
-  border-color: #0304d2;
-  color: #0304d2;
+  border-color: var(--color-iete-600);
+  color: var(--color-iete-600);
 }
 
 .mem-hero-link {
@@ -168,7 +168,7 @@
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #0304d2;
+  color: var(--color-iete-600);
   margin-bottom: 0.55rem;
 }
 
@@ -177,7 +177,7 @@
   font-size: clamp(1.65rem, 3vw, 2.3rem);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
 }
 
@@ -236,7 +236,7 @@
   height: 2.55rem;
   border-radius: 0.72rem;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -253,7 +253,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 0.85rem;
   line-height: 1.3;
 }
@@ -277,7 +277,7 @@
 }
 
 .mem-benefit-list svg {
-  color: #0304d2;
+  color: var(--color-iete-600);
   flex-shrink: 0;
   margin-top: 0.22rem;
 }
@@ -313,7 +313,7 @@
 }
 
 .mem-plan-card:hover {
-  border-color: #0304d2;
+  border-color: var(--color-iete-600);
   box-shadow: 0 16px 34px -20px rgba(3, 4, 210, 0.3);
 }
 
@@ -323,7 +323,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: #0304d2;
+  color: var(--color-iete-600);
   background-color: #eef1ff;
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
@@ -333,7 +333,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 2.35rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   line-height: 1.1;
   margin: 0.45rem 0 0.1rem;
 }
@@ -362,7 +362,7 @@
   height: 3rem;
   border-radius: 0.85rem;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -378,7 +378,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.4rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 0.45rem;
 }
 
@@ -405,7 +405,7 @@
 }
 
 .mem-gate-foot a {
-  color: #0304d2;
+  color: var(--color-iete-600);
   font-weight: 600;
   text-decoration: none;
 }
@@ -444,7 +444,7 @@
 }
 
 .mem-summary-head {
-  background: linear-gradient(135deg, #05053a 0%, #0304d2 100%);
+  background: linear-gradient(135deg, var(--color-iete-950) 0%, var(--color-iete-600) 100%);
   color: #ffffff;
   padding: 1.5rem;
 }
@@ -456,7 +456,7 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #c5ccff;
+  color: var(--color-iete-200);
   margin-bottom: 0.45rem;
 }
 
@@ -471,7 +471,7 @@
 .mem-summary-name {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #e3e7ff;
+  color: var(--color-iete-100);
   margin: 0.45rem 0 0.15rem;
 }
 
@@ -511,7 +511,7 @@
   height: 1.45rem;
   border-radius: 999px;
   background-color: #eef1ff;
-  color: #0304d2;
+  color: var(--color-iete-600);
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.68rem;
   font-weight: 700;
@@ -533,7 +533,7 @@
 }
 
 .mem-summary-link a {
-  color: #0304d2;
+  color: var(--color-iete-600);
   font-weight: 600;
   text-decoration: none;
 }
@@ -571,7 +571,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.35rem;
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0;
 }
 
@@ -585,7 +585,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.5rem;
   font-weight: 800;
-  color: #0304d2;
+  color: var(--color-iete-600);
 }
 
 .mem-alert {
@@ -631,7 +631,7 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #0304d2;
+  color: var(--color-iete-600);
   margin: 0;
 }
 
@@ -677,7 +677,7 @@
   width: 100%;
   padding: 0.68rem 0.88rem;
   font-size: 0.88rem;
-  color: #05053a;
+  color: var(--color-iete-950);
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 0.6rem;
@@ -687,7 +687,7 @@
 }
 
 .mem-input:focus {
-  border-color: #0304d2;
+  border-color: var(--color-iete-600);
   box-shadow: 0 0 0 3px rgba(3, 4, 210, 0.12);
 }
 
@@ -733,7 +733,7 @@
   padding: 2.5rem 2rem;
   border-radius: 1.35rem;
   border: 1px solid #d5daf0;
-  border-left: 5px solid #0304d2;
+  border-left: 5px solid var(--color-iete-600);
   background: linear-gradient(135deg, #f8faff 0%, #ffffff 100%);
   text-align: center;
   box-shadow: 0 14px 36px -26px rgba(5, 5, 58, 0.25);
@@ -749,7 +749,7 @@
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: clamp(1.5rem, 2.8vw, 2rem);
   font-weight: 800;
-  color: #05053a;
+  color: var(--color-iete-950);
   margin: 0 0 1rem;
 }
 
@@ -773,7 +773,7 @@
 }
 
 .mem-receipt-head {
-  background-color: #05053a;
+  background-color: var(--color-iete-950);
   color: #ffffff;
   padding: 1.5rem 1.75rem;
   display: flex;

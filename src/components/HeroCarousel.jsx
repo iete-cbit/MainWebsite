@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import SmartLink from './SmartLink';
 
 const SLIDE_MS = 4200; // how long each slide stays; the progress bar under the photos uses it too
 const SWIPE_PX = 40;
@@ -44,7 +44,7 @@ function Face({ slides, index, side, fresh }) {
  * Home page photo carousel: a box of four photos that makes a quarter turn per slide, with the text
  * about the photo beside it. It starts, and keeps moving, only while it is on screen.
  */
-export default function HeroCarousel({ slides }) {
+export default function HeroCarousel({ slides, heading }) {
   const count = slides.length;
   // `turn` counts quarter turns and never wraps, so the box always turns the short way round.
   // `dir` is 1 when moving forwards and -1 backwards.
@@ -197,7 +197,7 @@ export default function HeroCarousel({ slides }) {
         </div>
 
         <div className="sym-text">
-          <h2 className="sym-heading">Highlights at CBIT IETE</h2>
+          {heading && <h2 className="sym-heading">{heading}</h2>}
 
           {/* All texts share one spot, so nothing around them moves when the slide changes */}
           <div className="sym-captions" style={{ '--dir': dir }}>
@@ -213,15 +213,15 @@ export default function HeroCarousel({ slides }) {
                 {(item.primaryCta?.to || item.secondaryCta?.to) && (
                   <div className="sym-actions">
                     {item.primaryCta?.to && item.primaryCta?.label && (
-                      <Link to={item.primaryCta.to} className="sym-btn-primary">
+                      <SmartLink to={item.primaryCta.to} className="sym-btn-primary">
                         <span>{item.primaryCta.label}</span>
                         <ArrowRight className="w-4 h-4" />
-                      </Link>
+                      </SmartLink>
                     )}
                     {item.secondaryCta?.to && item.secondaryCta?.label && (
-                      <Link to={item.secondaryCta.to} className="sym-btn-link">
+                      <SmartLink to={item.secondaryCta.to} className="sym-btn-link">
                         {item.secondaryCta.label}
-                      </Link>
+                      </SmartLink>
                     )}
                   </div>
                 )}

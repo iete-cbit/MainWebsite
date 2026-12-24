@@ -23,6 +23,7 @@ import {
   validateAndCleanCustomAnswers,
 } from '../src/utils/dhyuthi.js';
 import { formatEventDate } from '../src/utils/eventDetails.js';
+import { makeText } from '../src/utils/siteText.js';
 import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
 import {
   priceMerch,
@@ -31,7 +32,6 @@ import {
   planIncludesTshirt,
   planMatchesYear,
   normalizeStudyYear,
-  TSHIRT_SIZES,
   PricingError,
 } from '../src/utils/pricing.js';
 
@@ -117,10 +117,7 @@ async function buildMerch(body, content, { session, student } = {}) {
 
 async function buildMembership(body, content, { student } = {}) {
   if (content.aboutConfig?.membershipOpen === false) {
-    throw httpError(
-      403,
-      'Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.'
-    );
+    throw httpError(403, makeText(content)('membership.apply.closed') || 'Membership applications are currently closed.');
   }
   const c = body.customer || {};
   const sscName = clean(c.sscName || c.name, 100);
@@ -205,7 +202,7 @@ async function buildMembership(body, content, { student } = {}) {
   }
   customer.year = effectiveYear || customer.year;
   if (!planIncludesTshirt(plan)) customer.tshirtSize = '';
-  else if (!TSHIRT_SIZES.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
+  else if (!content.formOptions.tshirtSizes.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
   return {
     id: makeId('CBIT-ISF'),
     kind: 'membership',
@@ -490,7 +487,7 @@ export default route(async (req, res) => {
   if (mode === 'disabled') {
     throw httpError(
       503,
-      'Online payments are not switched on yet. Please contact the IETE desk at the ECE Block.'
+      `Online payments are not switched on yet. Please contact the IETE desk at the ${content.siteDetails.desk}.`
     );
   }
 

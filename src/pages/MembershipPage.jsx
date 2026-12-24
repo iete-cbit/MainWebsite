@@ -11,13 +11,8 @@ import {
   Upload,
   Loader2,
   Trash2,
-  BookOpen,
-  CalendarDays,
-  Cpu,
-  Globe,
-  Award,
 } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
 import { saveNextSteps } from '../utils/nextStepsStorage';
@@ -26,63 +21,10 @@ import {
   planIncludesTshirt,
   planMatchesYear,
   normalizeStudyYear,
-  TSHIRT_SIZES,
 } from '../utils/pricing';
-import { CBIT_BRANCHES } from '../data/siteData';
 import ScrollRevealText from '../components/ScrollRevealText';
-
-const BENEFITS = [
-  {
-    num: '01',
-    icon: BookOpen,
-    title: 'Technical Knowledge and Learning',
-    points: [
-      'Access to technical resources, publications and learning opportunities.',
-      'Exposure to emerging technologies and advancements in engineering.',
-      'Opportunities to enhance subject knowledge beyond classroom learning.',
-    ],
-  },
-  {
-    num: '02',
-    icon: CalendarDays,
-    title: 'Workshops and Technical Events',
-    points: [
-      'Participation in technical workshops, seminars, webinars and conferences.',
-      'Exposure to practical applications of engineering concepts.',
-      'Opportunities to participate in technical competitions and hackathons.',
-    ],
-  },
-  {
-    num: '03',
-    icon: Cpu,
-    title: 'Projects and Innovation',
-    points: [
-      'Opportunities to explore and work on projects in areas such as Embedded Systems, IoT, Communication and VLSI.',
-      'Encouragement to develop innovative ideas and practical solutions.',
-      'Collaboration with students sharing similar technical interests.',
-    ],
-  },
-  {
-    num: '04',
-    icon: Globe,
-    title: 'Networking and Industry Exposure',
-    points: [
-      'Interaction with industry professionals, experts and academicians.',
-      'Opportunities to attend guest lectures and technical discussions.',
-      'Exposure to industrial visits and professional environments.',
-    ],
-  },
-  {
-    num: '05',
-    icon: Award,
-    title: 'Professional and Personal Development',
-    points: [
-      'Development of teamwork, leadership and communication skills.',
-      'Opportunities to participate in student chapter activities and take up responsibilities.',
-      'Building connections with fellow students and professionals.',
-    ],
-  },
-];
+import SiteIcon from '../components/SiteIcon';
+import PageSections from '../components/blocks/PageSections';
 
 function formatAadharInput(raw) {
   const digits = String(raw || '').replace(/\D/g, '').slice(0, 12);
@@ -184,7 +126,7 @@ function KycPhotoField({ label, hint, slot, state, onSelect, onRemove, disabled 
             backgroundColor: '#ffffff',
             fontSize: '0.75rem',
             fontWeight: 600,
-            color: disabled ? '#94a3b8' : '#05053a',
+            color: disabled ? '#94a3b8' : 'var(--color-iete-950)',
             cursor: disabled ? 'not-allowed' : 'pointer',
           }}
         >
@@ -212,6 +154,8 @@ const EMPTY_PHOTO = { uploading: false, token: '', fileName: '', previewUrl: '',
 
 export default function MembershipPage({ onOpenSimulator }) {
   const { siteData, payments } = useSiteData();
+  const t = useText();
+  const { branches, tshirtSizes } = siteData.formOptions;
   const student = useStudentProfile();
   const navigate = useNavigate();
   const { membershipPlans } = siteData;
@@ -465,8 +409,8 @@ export default function MembershipPage({ onOpenSimulator }) {
         isTest: record.paymentMode === 'simulator',
         studentName: record.customer?.sscName || record.customer?.name || '',
         rollNo: record.customer?.rollNo || '',
-        badge: 'Membership Application Submitted',
-        title: 'Welcome to CBIT IETE–ISF!',
+        badge: t('shared.confirm.membershipBadge'),
+        title: t('shared.confirm.membershipTitle'),
         subtitle: record.planName || selectedPlan?.name || 'IETE–ISF Membership',
         slot: '',
         instructions: '',
@@ -484,24 +428,15 @@ export default function MembershipPage({ onOpenSimulator }) {
     }
   };
 
-  return (
-    <div className="mem-page">
-      {/* 1. Editorial Hero — IETE Membership Intro */}
+  const parts = {
+    top: (
       <section className="mem-hero">
         <div className="mem-container">
           <div className="mem-hero-inner">
-            <span className="mem-eyebrow">CBIT · IETE Student Forum</span>
-            <h1 className="mem-hero-title">IETE Membership</h1>
-            <p className="mem-hero-lead">
-              The Institution of Electronics and Telecommunication Engineers (IETE) is a professional
-              organization that promotes the advancement of Electronics, Telecommunications,
-              Information Technology and other emerging technological fields.
-            </p>
-            <p className="mem-hero-sub">
-              IETE membership provides students with an opportunity to become part of a wider
-              professional network and engage with a community of engineers, researchers,
-              academicians and technology enthusiasts.
-            </p>
+            {t('membership.top.eyebrow') && <span className="mem-eyebrow">{t('membership.top.eyebrow')}</span>}
+            <h1 className="mem-hero-title">{t('membership.top.title')}</h1>
+            {t('membership.top.text') && <p className="mem-hero-lead">{t('membership.top.text')}</p>}
+            {t('membership.top.text2') && <p className="mem-hero-sub">{t('membership.top.text2')}</p>}
             <div className="mem-hero-actions">
               <a href="#apply" className="mem-btn mem-btn-white">
                 {student?.authed ? 'Apply Now' : 'View Plans & Apply'} <ArrowDown size={16} />
@@ -513,32 +448,36 @@ export default function MembershipPage({ onOpenSimulator }) {
           </div>
         </div>
       </section>
-
-      {/* 2. Benefits of IETE Membership (5 numbered cards — no duplication below) */}
+    ),
+    benefits: (
       <section className="mem-section">
         <div className="mem-container">
           <div className="mem-section-head">
             <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
-              What You Gain
+              {t('membership.benefits.eyebrow')}
             </ScrollRevealText>
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
-              Benefits of IETE Membership
+              {t('membership.benefits.title')}
             </ScrollRevealText>
           </div>
 
           <div className="mem-benefits-grid">
-            {BENEFITS.map(({ num, icon: Icon, title, points }) => (
-              <article key={num} className="mem-benefit-card">
+            {t.list('membership.benefits.list').map(({ icon, title, points }, i) => (
+              <article key={i} className="mem-benefit-card">
                 <div className="mem-benefit-top">
-                  <div className="mem-benefit-icon">
-                    <Icon size={20} />
-                  </div>
-                  <span className="mem-benefit-num">{num}</span>
+                  {icon ? (
+                    <div className="mem-benefit-icon">
+                      <SiteIcon name={icon} size={20} />
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="mem-benefit-num">{String(i + 1).padStart(2, '0')}</span>
                 </div>
                 <h3 className="mem-benefit-title">{title}</h3>
                 <ul className="mem-benefit-list">
-                  {points.map((pt) => (
-                    <li key={pt}>
+                  {(points || []).map((pt, n) => (
+                    <li key={n}>
                       <CheckCircle2 size={15} />
                       <span>{pt}</span>
                     </li>
@@ -549,19 +488,19 @@ export default function MembershipPage({ onOpenSimulator }) {
           </div>
         </div>
       </section>
-
-      {/* 3. Plans & Application Workspace */}
+    ),
+    apply: (
       <section id="apply" className="mem-section mem-section-soft">
         <div className="mem-container">
           <div className="mem-section-head">
             <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
-              Enrollment
+              {t('membership.apply.eyebrow')}
             </ScrollRevealText>
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
               {receipt
                 ? 'Application Confirmed'
                 : !student.authed
-                ? 'Membership Plans'
+                ? t('membership.apply.title')
                 : student.isCbitStudent && studentYear && matchingPlans.length > 0
                 ? 'Complete Your Application'
                 : 'Get Started'}
@@ -570,7 +509,7 @@ export default function MembershipPage({ onOpenSimulator }) {
 
           {student.loading ? (
             <div className="mem-gate-card">
-              <Loader2 size={24} className="animate-spin" style={{ color: '#0304d2', margin: '0 auto 0.75rem' }} />
+              <Loader2 size={24} className="animate-spin" style={{ color: 'var(--color-iete-600)', margin: '0 auto 0.75rem' }} />
               <p className="mem-gate-text" style={{ marginBottom: 0 }}>
                 Checking your account...
               </p>
@@ -579,7 +518,7 @@ export default function MembershipPage({ onOpenSimulator }) {
             <>
               {applicationsClosed && (
                 <div className="mem-alert mem-alert-warn" style={{ marginBottom: '1.25rem' }}>
-                  Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.
+                  {t('membership.apply.closed')}
                 </div>
               )}
               <div className="mem-plans-grid">
@@ -603,9 +542,9 @@ export default function MembershipPage({ onOpenSimulator }) {
                 <div className="mem-gate-icon">
                   <ShieldCheck size={24} />
                 </div>
-                <h3 className="mem-gate-title">Sign in to Apply</h3>
+                <h3 className="mem-gate-title">{t('membership.apply.signInTitle')}</h3>
                 <p className="mem-gate-text">
-                  Sign in to see the plan for your year of study and complete your application.
+                  {t('membership.apply.signInText')}
                 </p>
                 <div className="mem-gate-actions">
                   <Link to="/login?next=/membership" className="mem-btn mem-btn-primary">
@@ -619,9 +558,9 @@ export default function MembershipPage({ onOpenSimulator }) {
               <div className="mem-gate-icon is-warn">
                 <ShieldCheck size={24} />
               </div>
-              <h3 className="mem-gate-title">CBIT Students Only</h3>
+              <h3 className="mem-gate-title">{t('membership.apply.otherTitle')}</h3>
               <p className="mem-gate-text">
-                Membership enrollment on this portal is exclusively for CBIT students.
+                {t('membership.apply.otherText')}
               </p>
               <div className="mem-gate-actions">
                 <Link to="/fest-registrations" className="mem-btn mem-btn-primary">
@@ -652,7 +591,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                 <div className="mem-receipt-grid">
                   <div>
                     <div className="mem-receipt-lbl">Application ID</div>
-                    <div className="mem-input-mono" style={{ fontWeight: 700, color: '#0304d2' }}>
+                    <div className="mem-input-mono" style={{ fontWeight: 700, color: 'var(--color-iete-600)' }}>
                       {receipt.isfId}
                     </div>
                   </div>
@@ -684,7 +623,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                     >
                       <Download size={15} /> Save Receipt
                     </button>
-                    <Link to="/login" className="mem-hero-link" style={{ color: '#0304d2', fontSize: '0.82rem' }}>
+                    <Link to="/login" className="mem-hero-link" style={{ color: 'var(--color-iete-600)', fontSize: '0.82rem' }}>
                       Track Status <ArrowRight size={14} />
                     </Link>
                   </div>
@@ -749,7 +688,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                     <span className="mem-summary-year">{selectedPlan?.year || selectedPlan?.badge}</span>
                     <div className="mem-summary-price">{finalPayable === 0 ? 'Free' : `₹${finalPayable}`}</div>
                     {selectedPlan?.mrp > planBasePrice && (
-                      <div style={{ fontSize: '0.78rem', color: '#c5ccff', textDecoration: 'line-through', marginTop: '0.15rem' }}>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--color-iete-200)', textDecoration: 'line-through', marginTop: '0.15rem' }}>
                         ₹{selectedPlan.mrp}
                       </div>
                     )}
@@ -791,8 +730,8 @@ export default function MembershipPage({ onOpenSimulator }) {
                 {closed && (
                   <div className="mem-alert mem-alert-warn">
                     {applicationsClosed
-                      ? 'Membership applications are currently closed. Please check back later or visit the IETE desk at the ECE Block.'
-                      : 'Online applications are currently closed. Please visit the IETE desk at the ECE Block.'}
+                      ? t('membership.apply.closed')
+                      : `Online applications are currently closed. Please visit the IETE desk at the ${siteData.siteDetails.desk}.`}
                   </div>
                 )}
 
@@ -910,7 +849,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                           onChange={(e) => setForm({ ...form, branch: e.target.value })}
                           className="mem-input"
                         >
-                          {CBIT_BRANCHES.map((b) => (
+                          {branches.map((b) => (
                             <option key={b.value} value={b.value}>
                               {b.label}
                             </option>
@@ -955,7 +894,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                           className="mem-input"
                         >
                           <option value="">Choose a size</option>
-                          {TSHIRT_SIZES.map((s) => (
+                          {tshirtSizes.map((s) => (
                             <option key={s}>{s}</option>
                           ))}
                         </select>
@@ -1065,24 +1004,25 @@ export default function MembershipPage({ onOpenSimulator }) {
           )}
         </div>
       </section>
-
-      {/* 4. Closing Editorial Band — Why Become an IETE Member? */}
+    ),
+    why: (
       <section className="mem-why">
         <div className="mem-container">
           <div className="mem-why-card">
-            <h2 className="mem-why-title">Why Become an IETE Member?</h2>
-            <p className="mem-why-text">
-              Being an IETE member is an opportunity to go beyond academic learning, explore your
-              technical interests, gain practical exposure and connect with a professional
-              engineering community. It encourages students to learn, collaborate, innovate and
-              prepare themselves for future career opportunities.
-            </p>
+            <h2 className="mem-why-title">{t('membership.why.title')}</h2>
+            <p className="mem-why-text">{t('membership.why.text')}</p>
             <a href="#apply" className="mem-btn mem-btn-primary">
-              {student?.authed ? 'Go to Application' : 'Join IETE Today'} <ArrowRight size={16} />
+              {student?.authed ? 'Go to Application' : t('membership.why.button')} <ArrowRight size={16} />
             </a>
           </div>
         </div>
       </section>
+    ),
+  };
+
+  return (
+    <div className="mem-page">
+      <PageSections page="membership" parts={parts} />
     </div>
   );
 }

@@ -13,7 +13,9 @@ import {
   CAMPUS_GALLERY,
   ANNOUNCEMENTS,
   DHYUTHI_EVENTS,
+  CBIT_BRANCHES,
 } from '../data/siteData.js';
+import { DEFAULT_NAVIGATION, DEFAULT_SITE_DETAILS, DEFAULT_SITE_NOTICE } from '../data/siteDefaults.js';
 
 export const INITIAL_CMS_STATE = {
   heroSlides: HERO_SLIDES,
@@ -30,7 +32,53 @@ export const INITIAL_CMS_STATE = {
   campusGallery: CAMPUS_GALLERY,
   announcements: ANNOUNCEMENTS,
   dhyuthiEvents: DHYUTHI_EVENTS,
+  siteText: {}, // changed page texts only, see src/data/pageContent.js
+  pageLayouts: {}, // per page: { hidden, sections: [{ id, hidden, block }], off: [] }
+  customPages: [],
+  photoAlbums: [],
+  navigation: DEFAULT_NAVIGATION,
+  siteDetails: DEFAULT_SITE_DETAILS,
+  siteNotice: DEFAULT_SITE_NOTICE,
+  formOptions: { branches: CBIT_BRANCHES, tshirtSizes: ['S', 'M', 'L', 'XL', 'XXL'] },
 };
+
+/** Section names as shown in Admin → History. */
+export const SECTION_LABELS = {
+  heroSlides: 'Photo slides',
+  impactStats: 'Numbers',
+  aboutConfig: 'Welcome text, contact and membership settings',
+  membershipPlans: 'Membership plans',
+  projectWings: 'Project wings',
+  eventDivisions: 'Events',
+  festEvents: 'Older fest events',
+  merchProducts: 'Vault merch',
+  vaultIds: 'Vault IDs',
+  directory: 'People',
+  facultyBoard: 'Faculty board',
+  campusGallery: 'Home photo gallery',
+  announcements: 'Announcements',
+  dhyuthiEvents: 'Fest events',
+  siteText: 'Page texts',
+  pageLayouts: 'Page sections',
+  customPages: 'Own pages',
+  photoAlbums: 'Photo albums',
+  navigation: 'Menu and footer',
+  siteDetails: 'Site details',
+  siteNotice: 'Pop-up notice',
+  formOptions: 'Form choices',
+};
+
+/** Fills anything missing from saved content with the starting content. */
+export function mergeWithDefaults(content) {
+  const saved = content && typeof content === 'object' ? content : {};
+  return Object.fromEntries(
+    Object.entries(INITIAL_CMS_STATE).map(([key, start]) => {
+      const value = saved[key];
+      if (Array.isArray(start)) return [key, Array.isArray(value) ? value : start];
+      return [key, { ...start, ...(value && typeof value === 'object' && !Array.isArray(value) ? value : {}) }];
+    })
+  );
+}
 
 /** Private post-registration / post-payment fields meant only for confirmed students and admins. */
 export const PRIVATE_FEST_FIELDS = ['whatsappLink', 'groupLinks', 'defaultSlot', 'instructions'];
@@ -43,6 +91,7 @@ export const PRIVATE_ABOUT_FIELDS = [
   'vaultInstructions',
 ];
 
+/** What visitors may load: no student-only details and nothing an admin has hidden or not finished. */
 export function withoutPrivateFestDetails(content) {
   const strip = (item) =>
     item && typeof item === 'object'
@@ -57,6 +106,17 @@ export function withoutPrivateFestDetails(content) {
   return {
     ...content,
     aboutConfig,
+    customPages: (content.customPages || []).map((p) => 
+      p.hidden ? { id: p.id, slug: p.slug, hidden: true } : { ...p, sections: (p.sections || []).filter((s) => !s.hidden) }
+    ),
+    photoAlbums: (content.photoAlbums || []).filter((a) => !a.hidden),
+    pageLayouts: Object.fromEntries(
+      Object.entries(content.pageLayouts || {}).map(([page, layout]) => [
+        page,
+        { ...layout, sections: (layout.sections || []).filter((s) => !(s.hidden && s.block)) },
+      ])
+    ),
+    siteNotice: content.siteNotice?.on ? content.siteNotice : { on: false },
     festEvents: (content.festEvents || []).map(strip),
     dhyuthiEvents: (content.dhyuthiEvents || []).map(strip),
     membershipPlans: (content.membershipPlans || []).map(strip),
@@ -67,46 +127,6 @@ export function withoutPrivateFestDetails(content) {
       events: (div.events || []).map(strip),
     })),
   };
-}
-
-/**
- * Generates a ready-to-commit `src/data/siteData.js` module string from the current CMS state
- * so coordinators can permanently publish changes made in the Admin Panel without hand-editing code.
- * That file ships to every visitor, so student-only fest details are left out.
- */
-export function generateSiteDataModule(fullState) {
-  const state = withoutPrivateFestDetails(fullState);
-  const serialize = (val) => JSON.stringify(val, null, 2);
-  return `// Exported from CBIT IETE Admin Panel on ${new Date().toLocaleString('en-IN')}
-
-export const HERO_SLIDES = ${serialize(state.heroSlides)};
-
-export const IMPACT_STATS = ${serialize(state.impactStats)};
-
-export const ABOUT_CONFIG = ${serialize(state.aboutConfig)};
-
-export const MEMBERSHIP_PLANS = ${serialize(state.membershipPlans)};
-
-export const PROJECT_WINGS = ${serialize(state.projectWings)};
-
-export const EVENT_DIVISIONS = ${serialize(state.eventDivisions)};
-
-export const FEST_EVENTS = ${serialize(state.festEvents)};
-
-export const MERCH_PRODUCTS = ${serialize(state.merchProducts)};
-
-export const VAULT_IDS = ${serialize(state.vaultIds)};
-
-export const STUDENT_ALUMNI_DIRECTORY = ${serialize(state.directory)};
-
-export const FACULTY_BOARD = ${serialize(state.facultyBoard)};
-
-export const CAMPUS_GALLERY = ${serialize(state.campusGallery)};
-
-export const ANNOUNCEMENTS = ${serialize(state.announcements)};
-
-export const DHYUTHI_EVENTS = ${serialize(state.dhyuthiEvents)};
-`;
 }
 
 export function downloadTextFile(filename, content, mime = 'text/plain;charset=utf-8') {

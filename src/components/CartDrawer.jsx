@@ -4,7 +4,7 @@ import { X, ShoppingBag, Plus, Minus, Trash2, CheckCircle2, CreditCard, Loader2 
 import { startCheckout } from '../utils/razorpay';
 import { saveNextSteps } from '../utils/nextStepsStorage';
 import { computePlanDiscount } from '../utils/pricing';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 
 export default function CartDrawer({
@@ -17,6 +17,7 @@ export default function CartDrawer({
   onOpenSimulator,
 }) {
   const { siteData } = useSiteData();
+  const t = useText();
   const navigate = useNavigate();
   const merchProducts = [...(siteData.merchProducts || []), ...(siteData.vaultIds || [])];
   const student = useStudentProfile();
@@ -112,10 +113,10 @@ export default function CartDrawer({
         isTest: record.paymentMode === 'simulator',
         studentName: record.printDetails?.name || record.customer?.name || '',
         rollNo: record.printDetails?.rollNo || record.customer?.rollNo || '',
-        badge: 'IETE Vault Order Confirmed',
-        title: 'Your order is confirmed!',
+        badge: t('shared.confirm.orderBadge'),
+        title: t('shared.confirm.orderTitle'),
         subtitle: 'IETE Vault Order',
-        slot: 'Pickup at CBIT ECE Block — IETE Desk',
+        slot: t('shared.confirm.orderPickup'),
         instructions: '',
         whatsappGroups: [],
         backTo: '/vault',
@@ -256,7 +257,7 @@ export default function CartDrawer({
                 </div>
               )}
               <div className="flex justify-between">
-                <span>Campus Pickup (CBIT ECE Block)</span>
+                <span>Campus Pickup (CBIT {siteData.siteDetails.desk})</span>
                 <span className="text-emerald-700 font-semibold">FREE</span>
               </div>
               <div className="flex justify-between text-base font-display font-extrabold text-iete-950 pt-2 border-t border-slate-200">

@@ -8,7 +8,11 @@ const M = 10;
  * Hyperlink wrapper using the same sequential "unblur & fade in" (#reveal-2)
  * animation as sub-headings, while keeping optional trailing icons crisp.
  */
-export default function ScrollRevealLink({
+export default function ScrollRevealLink(props) {
+  return props.children === '' || props.children == null ? null : <RevealLink {...props} />;
+}
+
+function RevealLink({
   to,
   href,
   tone = 'blue',

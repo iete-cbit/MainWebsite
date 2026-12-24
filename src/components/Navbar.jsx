@@ -1,27 +1,134 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import {
-  Menu,
-  X,
-  ArrowUpRight,
-  ChevronDown,
-  User,
-} from 'lucide-react';
+import { Menu, X, ArrowUpRight, ChevronDown, User } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
+import { isWebLink, safeLink } from '../utils/links';
+import { isLinkShown } from '../utils/siteLayout';
 import AnnouncementBar from './AnnouncementBar';
+import SiteLogo from './SiteLogo';
+import SmartLink from './SmartLink';
+
+/** Links inside a menu item, without those that lead to a hidden page. */
+export function menuLinks(item, siteData) {
+  const links =
+    item.dropdown === 'wings'
+      ? siteData.projectWings.map((w) => ({ label: w.shortName, long: w.name, to: `/projects/${w.slug}` }))
+      : item.dropdown === 'divisions'
+        ? siteData.eventDivisions.map((d) => ({ label: d.shortName, long: d.name, to: `/events/${d.slug}` }))
+        : item.dropdown === 'links'
+          ? item.links || []
+          : [];
+  return links.filter((l) => l.label && isLinkShown(siteData, safeLink(l.to)));
+}
+
+const linkClass = (active) =>
+  `px-3 py-2 text-[13px] xl:text-sm font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+    active ? 'text-iete-600 font-semibold' : 'text-slate-700 hover:text-iete-600'
+  }`;
+
+const dropLinkClass = 'block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950';
+
+/** One item of the wide menu: a link, a list that drops down, or both. */
+function MenuItem({ item, alignRight }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setOpen(false), [pathname]);
+
+  const to = safeLink(item.to);
+  const words = (
+    <>
+      {item.label}
+      {item.links.length > 0 && <ChevronDown className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />}
+    </>
+  );
+  const main = to.startsWith('/') ? (
+    <NavLink to={to} end={to === '/'} className={({ isActive }) => linkClass(isActive)}>{words}</NavLink>
+  ) : to ? (
+    <SmartLink to={to} className={linkClass(false)}>{words}</SmartLink>
+  ) : (
+    <button type="button" className={`${linkClass(false)} cursor-pointer`} aria-expanded={open} onClick={() => setOpen(true)}>
+      {words}
+    </button>
+  );
+  if (!item.links.length) return main;
+
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+    >
+      {main}
+      {open && (
+        <div className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full pt-2 w-60 z-50`}>
+          <div className="nav-drop bg-white rounded-xl shadow-lg border border-slate-200 p-2">
+            {item.allLabel && to && (
+              <>
+                <SmartLink to={to} className="block px-3 py-2 rounded-lg text-xs font-semibold text-iete-600 hover:bg-slate-50">
+                  {item.allLabel}
+                </SmartLink>
+                <div className="my-1 border-t border-slate-100" />
+              </>
+            )}
+            {item.links.map((l, i) => (
+              <SmartLink key={i} to={l.to} className={dropLinkClass}>{l.label}</SmartLink>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How many menu items fit beside the logo; the rest go under "More". */
+function useFittingItems(count, labels) {
+  const row = useRef(null);
+  const measure = useRef(null);
+  const [fitting, setFitting] = useState(count);
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const space = row.current?.clientWidth;
+      if (!space) return; // hidden on small screens
+      const widths = [...measure.current.children].map((el) => el.getBoundingClientRect().width + 4);
+      const more = widths.pop();
+      if (widths.reduce((a, b) => a + b, 0) <= space) return setFitting(widths.length);
+      let used = more;
+      let n = 0;
+      while (n < widths.length && used + widths[n] <= space) used += widths[n++];
+      setFitting(n);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(row.current);
+    observer.observe(measure.current); // changes when the font arrives
+    return () => observer.disconnect();
+  }, [labels]);
+
+  return { row, measure, fitting: Math.min(fitting, count) };
+}
 
 export default function Navbar() {
   const { siteData } = useSiteData();
   const student = useStudentProfile();
-  const { projectWings, eventDivisions, announcements } = siteData;
+  const { announcements, navigation, siteDetails } = siteData;
   const studentLabel = student?.authed
     ? student.studentAccount?.rollNo || student.profile?.rollNo || student.profile?.email || 'My Portal'
     : '';
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState(null);
   const location = useLocation();
+
+  const items = (navigation.menu || [])
+    .map((item) => ({ ...item, to: isLinkShown(siteData, safeLink(item.to)) ? item.to : '', links: menuLinks(item, siteData) }))
+    .filter((item) => item.label && (item.to || item.links.length));
+  const topLinks = (navigation.top || []).filter((l) => l.label && isLinkShown(siteData, safeLink(l.to)));
+  const { row, measure, fitting } = useFittingItems(items.length, items.map((i) => `${i.label}${i.links.length > 0}`).join('|'));
+  const extra = items.slice(fitting);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -29,15 +136,10 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
-    setMobileOpen(false);
-    setOpenDropdown(null);
-  }, [location.pathname]);
+  useEffect(() => setMobileOpen(false), [location.pathname]);
 
-  const navLinkClass = ({ isActive }) =>
-    `px-3 py-2 text-[13px] xl:text-sm font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
-      isActive ? 'text-iete-600 font-semibold' : 'text-slate-700 hover:text-iete-600'
-    }`;
+  const brand = String(siteDetails.brandName || '').trim().split(/\s+/);
+  const lastWord = brand.pop();
 
   return (
     <header className="sticky top-0 z-40 w-full">
@@ -57,22 +159,11 @@ export default function Navbar() {
               <User className="w-3.5 h-3.5" />
               {student?.authed ? studentLabel : 'Student Login'}
             </Link>
-            <a
-              href="https://www.cbit.ac.in/"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white transition-colors inline-flex items-center gap-1"
-            >
-              CBIT <ArrowUpRight className="w-3 h-3" />
-            </a>
-            <a
-              href="https://www.iete.org/"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white transition-colors inline-flex items-center gap-1"
-            >
-              IETE India <ArrowUpRight className="w-3 h-3" />
-            </a>
+            {topLinks.map((l, i) => (
+              <SmartLink key={i} to={l.to} className="hover:text-white transition-colors inline-flex items-center gap-1">
+                {l.label} {isWebLink(safeLink(l.to)) && <ArrowUpRight className="w-3 h-3" />}
+              </SmartLink>
+            ))}
           </div>
         </div>
       </div>
@@ -85,127 +176,37 @@ export default function Navbar() {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-3 shrink-0">
-            <img
-              src="/IETE_Logo.png"
-              alt="IETE Official Crest"
-              className="w-10 h-10 object-contain"
-            />
+            <SiteLogo className="w-10 h-10 object-contain" />
             <div className="leading-tight">
               <div className="navbar-brand-text font-display font-extrabold text-base sm:text-lg tracking-tight text-iete-950">
-                CBIT <span className="text-iete-600">IETE</span>
+                {brand.join(' ')} <span className="text-iete-600">{lastWord}</span>
               </div>
-              <p className="text-[11px] text-slate-500">CBIT · Student Forum</p>
+              {siteDetails.brandLine && <p className="text-[11px] text-slate-500">{siteDetails.brandLine}</p>}
             </div>
           </Link>
 
           {/* Top Navigation Tabs */}
-          <div className="hidden xl:flex items-center gap-1">
-            <NavLink to="/" end className={navLinkClass}>
-              Home
-            </NavLink>
-
-            <NavLink to="/about" className={navLinkClass}>
-              About Us
-            </NavLink>
-
-            <NavLink to="/membership" className={navLinkClass}>
-              Membership
-            </NavLink>
-
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDropdown('projects')}
-              onMouseLeave={() => setOpenDropdown(null)}
-            >
-              <NavLink to="/projects" className={navLinkClass}>
-                Projects <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </NavLink>
-              {openDropdown === 'projects' && (
-                <div className="absolute left-0 top-full pt-2 w-60 z-50">
-                  <div className="bg-white rounded-xl shadow-lg border border-slate-200 p-2">
-                    <Link
-                      to="/projects"
-                      className="block px-3 py-2 rounded-lg text-xs font-semibold text-iete-600 hover:bg-slate-50"
-                    >
-                      All Project Wings →
-                    </Link>
-                    <div className="my-1 border-t border-slate-100" />
-                    {projectWings.map((w) => (
-                      <Link
-                        key={w.slug}
-                        to={`/projects/${w.slug}`}
-                        className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
-                      >
-                        {w.shortName}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDropdown('events')}
-              onMouseLeave={() => setOpenDropdown(null)}
-            >
-              <NavLink to="/events" className={navLinkClass}>
-                Events <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </NavLink>
-              {openDropdown === 'events' && (
-                <div className="absolute left-0 top-full pt-2 w-56 z-50">
-                  <div className="bg-white rounded-xl shadow-lg border border-slate-200 p-2">
-                    <Link
-                      to="/events"
-                      className="block px-3 py-2 rounded-lg text-xs font-semibold text-iete-600 hover:bg-slate-50"
-                    >
-                      All Event Divisions →
-                    </Link>
-                    <div className="my-1 border-t border-slate-100" />
-                    {eventDivisions.map((d) => (
-                      <Link
-                        key={d.slug}
-                        to={`/events/${d.slug}`}
-                        className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
-                      >
-                        {d.shortName}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <NavLink to="/fest-registrations" className={navLinkClass}>
-              Fest Registrations
-            </NavLink>
-
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDropdown('vault')}
-              onMouseLeave={() => setOpenDropdown(null)}
-            >
-              <NavLink to="/vault" className={navLinkClass}>
-                IETE Vault <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </NavLink>
-              {openDropdown === 'vault' && (
-                <div className="absolute right-0 top-full pt-2 w-48 z-50">
-                  <div className="bg-white rounded-xl shadow-lg border border-slate-200 p-2">
-                    <Link
-                      to="/vault"
-                      className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
-                    >
-                      Merch
-                    </Link>
-                    <Link
-                      to="/vault/ids"
-                      className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-iete-50 hover:text-iete-950"
-                    >
-                      IDs
-                    </Link>
-                  </div>
-                </div>
-              )}
+          <div ref={row} className="nav-row hidden xl:flex items-center gap-1">
+            {items.slice(0, fitting).map((item, i) => (
+              <MenuItem key={item.id || i} item={item} alignRight={i > 2 && i >= items.length - 2} />
+            ))}
+            {extra.length > 0 && (
+              <MenuItem
+                item={{
+                  label: 'More',
+                  links: extra.flatMap((x) => (x.to ? [{ label: x.label, to: x.to }] : x.links)),
+                }}
+                alignRight
+              />
+            )}
+            {/* Invisible copy of every item, to know how many fit */}
+            <div ref={measure} className="nav-measure" aria-hidden="true">
+              {[...items, { label: 'More', links: [1] }].map((item, i) => (
+                <span key={i} className={linkClass(false)}>
+                  {item.label}
+                  {item.links.length > 0 && <ChevronDown className="w-3.5 h-3.5" />}
+                </span>
+              ))}
             </div>
           </div>
 
@@ -214,6 +215,7 @@ export default function Navbar() {
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
               className="xl:hidden p-2 rounded-lg border border-slate-200 text-slate-700 cursor-pointer"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -224,35 +226,27 @@ export default function Navbar() {
         {/* Mobile Menu */}
         {mobileOpen && (
           <div className="xl:hidden bg-white border-t border-slate-100 px-5 py-4 space-y-2 shadow-xl max-h-[80vh] overflow-y-auto">
-            <Link to="/" className="block py-2 text-sm font-medium text-slate-800">
-              Home
-            </Link>
-            <Link to="/about" className="block py-2 text-sm font-medium text-slate-800">
-              About Us
-            </Link>
-            <Link to="/membership" className="block py-2 text-sm font-medium text-slate-800">
-              Membership
-            </Link>
-            <Link to="/projects" className="block py-2 text-sm font-medium text-slate-800">
-              Projects — Wings
-            </Link>
-            <Link to="/events" className="block py-2 text-sm font-medium text-slate-800">
-              Events
-            </Link>
-            <Link to="/fest-registrations" className="block py-2 text-sm font-medium text-slate-800">
-              Fest Registrations
-            </Link>
-            <Link to="/vault" className="block py-2 text-sm font-medium text-slate-800">
-              IETE Vault — Merch
-            </Link>
-            <Link to="/vault/ids" className="block py-2 text-sm font-medium text-slate-800">
-              IETE Vault — IDs
-            </Link>
+            {items.map((item, i) => (
+              <React.Fragment key={item.id || i}>
+                {item.to ? (
+                  <SmartLink to={item.to} className="block py-2 text-sm font-medium text-slate-800">{item.label}</SmartLink>
+                ) : (
+                  <p className="py-2 text-sm font-medium text-slate-500">{item.label}</p>
+                )}
+                {/* Wings and divisions are listed on their own page */}
+                {item.dropdown === 'links' &&
+                  item.links
+                    .filter((l) => l.to !== item.to)
+                    .map((l, n) => (
+                      <SmartLink key={n} to={l.to} className="nav-sub block py-2 text-sm font-medium text-slate-800">
+                        {l.label}
+                      </SmartLink>
+                    ))}
+              </React.Fragment>
+            ))}
             <Link
               to="/login"
-              className={`block py-2 text-sm font-semibold text-iete-600${
-                student?.authed ? ' font-mono-tech' : ''
-              }`}
+              className={`block py-2 text-sm font-semibold text-iete-600${student?.authed ? ' font-mono-tech' : ''}`}
             >
               {student?.authed ? studentLabel : 'Student & Member Login'}
             </Link>

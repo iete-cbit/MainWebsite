@@ -11,7 +11,12 @@ const M = 10;
  *  - "unblur-grow" : content / body paragraphs (#reveal-3)
  *  - "unblur-fade" : sub-headings, eyebrows & blue hyperlinks (#reveal-2)
  */
-export default function ScrollRevealText({
+export default function ScrollRevealText(props) {
+  // A text emptied in the admin panel leaves no gap on the page
+  return props.children === '' || props.children == null ? null : <RevealText {...props} />;
+}
+
+function RevealText({
   as: Tag = 'p',
   variant = 'undissolve',
   tone = 'slate',

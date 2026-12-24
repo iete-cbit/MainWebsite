@@ -31,7 +31,6 @@ import {
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
-import { CBIT_BRANCHES } from '../../data/siteData';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
 import { isPaid, useRecords } from './AdminRecords';
 
@@ -1542,7 +1541,7 @@ export function MembersHubAdmin({ showToast }) {
             <Field label="Year" placeholder="e.g. 2nd Year" {...setMember('year')} />
             <Field
               label="Branch"
-              options={CBIT_BRANCHES.map((b) => [b.value, b.label])}
+              options={siteData.formOptions.branches.map((b) => [b.value, b.label])}
               allowCustom
               customLabel="Choose another…"
               customPlaceholder="e.g. M.Tech VLSI, Visiting Student"

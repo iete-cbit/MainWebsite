@@ -1,14 +1,18 @@
 import React from 'react';
+import { useSiteData } from '../context/SiteDataContext';
 
 const M = 10;
 const IMG_M = 8;
 const SLOTS = Array.from({ length: M + 1 }, (_, i) => i);
 const IMG_SLOTS = Array.from({ length: IMG_M + 1 }, (_, i) => i);
 
-const TONES = [
-  { key: 'navy', rgb: [5 / 255, 5 / 255, 58 / 255], dissolveScale: 0.065, growScale: 0.09 },
+/** '#0304d2' -> [r, g, b] from 0 to 1 */
+const toRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+const tonesFor = (main, dark) => [
+  { key: 'navy', rgb: toRgb(dark), dissolveScale: 0.065, growScale: 0.09 },
   { key: 'slate', rgb: [71 / 255, 85 / 255, 105 / 255], dissolveScale: 0.045, growScale: 0.075 },
-  { key: 'blue', rgb: [3 / 255, 4 / 255, 210 / 255], dissolveScale: 0.065, growScale: 0.09 },
+  { key: 'blue', rgb: toRgb(main), dissolveScale: 0.065, growScale: 0.09 },
   { key: 'white', rgb: [1, 1, 1], dissolveScale: 0.065, growScale: 0.09 },
 ];
 
@@ -214,10 +218,12 @@ function UndissolveImageFilter() {
  *  - Sub-headings & links:   unblur & fade in
  */
 export default function ScrollRevealFilters() {
+  const { mainColor, darkColor } = useSiteData().siteData.siteDetails;
+  const tones = tonesFor(mainColor, darkColor);
   return (
     <svg className="sr-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
-        {TONES.map((tone) => (
+        {tones.map((tone) => (
           <React.Fragment key={tone.key}>
             <UndissolveTextFilter
               toneKey={tone.key}

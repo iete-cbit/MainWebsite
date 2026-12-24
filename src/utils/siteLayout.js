@@ -1,0 +1,119 @@
+/** Which pages, sections and links the website shows. Used by the website, admin panel and server. */
+import { PAGES } from '../data/pageContent.js';
+import { makeText } from './siteText.js';
+
+/** Addresses the website itself uses, so an admin's own page cannot take them. */
+export const RESERVED_ADDRESSES = new Set([
+  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'events', 'fest-registrations', 'gallery',
+  'healthz', 'images', 'login', 'member-login', 'membership', 'merch', 'my-membership', 'next-steps',
+  'portal', 'projects', 'student-login', 'vault',
+]);
+
+export const toSlug = (value) =>
+  String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
+/** Adds -2, -3 … until the address is free. */
+export function uniqueSlug(value, taken, fallback) {
+  const base = toSlug(value) || fallback;
+  let slug = base;
+  for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
+  return slug;
+}
+
+export const findPage = (id) => PAGES.find((p) => p.id === id);
+
+/**
+ * The sections of a page in the order they are shown:
+ * { id, hidden, section } for the website's own sections, { id, hidden, block } for added ones.
+ */
+export function pageSections(content, pageId) {
+  const builtIn = (findPage(pageId)?.sections || []).filter((s) => !s.fixed);
+  const known = new Map(builtIn.map((s) => [s.id, s]));
+  const saved = content.pageLayouts?.[pageId]?.sections;
+  const out = (Array.isArray(saved) ? saved : [])
+    .filter((x) => x && (x.block || known.has(x.id)))
+    .map((x) => (x.block ? x : { id: x.id, hidden: Boolean(x.hidden), section: known.get(x.id) }));
+  // A section not in the saved order yet goes after the one it normally follows
+  builtIn.forEach((section, i) => {
+    if (out.some((x) => x.id === section.id)) return;
+    const before = builtIn[i - 1];
+    out.splice(before ? out.findIndex((x) => x.id === before.id) + 1 : 0, 0, { id: section.id, hidden: false, section });
+  });
+  const top = (x) => Boolean(x.section?.pinned);
+  return [...out.filter(top), ...out.filter((x) => !top(x))];
+}
+
+export const isPageHidden = (content, pageId) => Boolean(content.pageLayouts?.[pageId]?.hidden);
+
+/** For parts outside the normal order, such as the opening logo screen. */
+export const isPartOff = (content, pageId, partId) =>
+  (content.pageLayouts?.[pageId]?.off || []).includes(partId);
+
+export const visibleAlbums = (content) =>
+  (content.photoAlbums || []).filter((a) => a && !a.hidden && (a.photos || []).length > 0);
+
+export const albumsForEvent = (content, eventId) =>
+  eventId ? visibleAlbums(content).filter((a) => a.event === eventId) : [];
+
+export const findCustomPage = (content, pathname) => {
+  const slug = String(pathname || '').replace(/^\/+|\/+$/g, '');
+  return (content.customPages || []).find((p) => p.slug === slug);
+};
+
+/** The website page an address belongs to, e.g. /projects/vlsi -> projects. */
+export function pageForPath(pathname) {
+  const path = String(pathname || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return PAGES.find((p) => (p.path === '/' ? path === '/' : path === p.path || path.startsWith(`${p.path}/`)));
+}
+
+/** False for links to a page that is hidden, deleted or still empty, so menus never lead nowhere. */
+export function isLinkShown(content, to) {
+  const link = String(to || '');
+  if (!link.startsWith('/')) return Boolean(link);
+  const page = pageForPath(link);
+  if (page) {
+    if (isPageHidden(content, page.id)) return false;
+    return page.id !== 'gallery' || visibleAlbums(content).length > 0;
+  }
+  const slug = link.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
+  if (RESERVED_ADDRESSES.has(slug.split('/')[0])) return true;
+  const own = findCustomPage(content, slug);
+  return Boolean(own && !own.hidden);
+}
+
+/** Browser title and description for an address; the server uses it for link previews too. */
+export function pageMeta(content, pathname) {
+  const details = content.siteDetails;
+  const meta = { title: details.browserTitle, text: details.browserText, image: details.shareImage || details.logo };
+  const withName = (name) => (name ? `${name} | ${details.brandName}` : details.browserTitle);
+  const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (path === '/') return meta;
+
+  const parts = path.split('/').filter(Boolean);
+  if (parts[0] === 'gallery' && parts[1]) {
+    const album = visibleAlbums(content).find((a) => a.slug === parts[1]);
+    if (album) {
+      return { title: withName(album.title), text: album.text || meta.text, image: album.photos[0].image || meta.image };
+    }
+  }
+  if (parts[0] === 'projects' && parts[1]) {
+    const wing = content.projectWings.find((w) => w.slug === parts[1]);
+    if (wing) return { title: withName(wing.name), text: wing.tagline || meta.text, image: wing.image || meta.image };
+  }
+  if (parts[0] === 'events' && parts[1]) {
+    const division = content.eventDivisions.find((d) => d.slug === parts[1]);
+    if (division) {
+      return { title: withName(division.name), text: division.tagline || meta.text, image: division.heroImage || meta.image };
+    }
+  }
+  const page = pageForPath(path);
+  if (page) return { ...meta, title: withName(page.id === 'about' ? page.label : makeText(content)(`${page.id}.${page.id === 'vault' ? 'shop' : 'top'}.title`)) };
+  const own = findCustomPage(content, path);
+  if (own && !own.hidden) return { title: withName(own.title), text: own.intro || meta.text, image: own.image || meta.image };
+  return meta;
+}

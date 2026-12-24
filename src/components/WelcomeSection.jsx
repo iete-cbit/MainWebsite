@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
+import SiteLogo from './SiteLogo';
 import WordReveal from './WordReveal';
-
-const TAGLINE = 'INNOVATE.CONNECT.ENGINEER.';
 
 /** Extracts an 11-character YouTube video ID from standard watch, share, shorts, or embed URLs. */
 export function extractYouTubeId(rawUrl) {
@@ -110,10 +109,12 @@ export function parseHeroVideoUrl(rawUrl) {
 /**
  * The "Welcome to IETE–ISF" block at the top of the Home and About pages.
  * With `fullScreen` (Home page) it fills the first screen, animates in, shows the IETE logo,
- * and plays a full-bleed looping background video when configured in Admin → Hero & About.
+ * and plays a full-bleed looping background video when one is set in Admin → Pages → Home.
  */
 export default function WelcomeSection({ fullScreen = false }) {
   const { aboutConfig = {} } = useSiteData().siteData;
+  const t = useText();
+  const tagline = t(fullScreen ? 'home.welcome.tagline' : 'about.welcome.tagline');
   const {
     chapterTitle,
     chapterSubtitle,
@@ -239,13 +240,13 @@ export default function WelcomeSection({ fullScreen = false }) {
 
       <div className={`w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8${fullScreen ? ' welcome-row' : ''}`}>
         <div className="welcome-text">
-          {fullScreen ? (
+          {!tagline ? null : fullScreen ? (
             <p className="welcome-tagline">
-              <WordReveal text={TAGLINE} />
+              <WordReveal text={tagline} />
             </p>
           ) : (
             <p className="text-sm font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-              {TAGLINE}
+              {tagline}
             </p>
           )}
           <h1 className="welcome-title font-display font-extrabold text-3xl sm:text-5xl max-w-4xl mb-4">
@@ -258,8 +259,7 @@ export default function WelcomeSection({ fullScreen = false }) {
 
         {fullScreen && (
           <div className="welcome-logo">
-            <img
-              src="/IETE_Logo.png"
+            <SiteLogo
               alt="The Institution of Electronics and Telecommunication Engineers, India"
               width="500"
               height="500"

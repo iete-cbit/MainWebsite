@@ -9,6 +9,8 @@
  *                           (defaults to ADMIN_RECOVERY_EMAIL → BREVO_SENDER_EMAIL)
  */
 import { httpError } from './http.js';
+import { getPublished, mergeWithDefaults } from './content.js';
+import { makeText } from '../../src/utils/siteText.js';
 
 const apiKey = () => process.env.BREVO_API_KEY || '';
 const senderEmail = () =>
@@ -38,7 +40,17 @@ function formatInr(amount) {
   return `₹${Number(amount || 0).toLocaleString('en-IN')}`;
 }
 
-function emailShell(title, bodyHtml) {
+/** Texts from Admin → Pages → Other texts. */
+async function siteTexts() {
+  const { content } = await getPublished().catch(() => ({ content: mergeWithDefaults() }));
+  return { t: makeText(content), desk: content.siteDetails.desk };
+}
+
+/** Typed text inside an email. */
+const typed = (text) =>
+  `<p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 12px;">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
+
+function emailShell(title, bodyHtml, lastLine = 'Chaitanya Bharathi Institute of Technology, Hyderabad') {
   return `
     <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#05053a;background:#ffffff;border:1px solid #e3e7ff;border-radius:14px;">
       <div style="border-bottom:2px solid #0304d2;padding-bottom:12px;margin-bottom:18px;">
@@ -47,7 +59,7 @@ function emailShell(title, bodyHtml) {
       </div>
       ${bodyHtml}
       <div style="margin-top:24px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
-        Chaitanya Bharathi Institute of Technology, Hyderabad
+        ${escapeHtml(lastLine)}
       </div>
     </div>
   `;
@@ -188,6 +200,9 @@ export async function sendRecordConfirmationEmails(record) {
   const testTag = record.paymentMode === 'simulator' ? '[TEST] ' : '';
 
   const jobs = [];
+  const { t, desk } = await siteTexts();
+  const words = { id: record.id, event: record.eventName || '' };
+  const lastLine = t('shared.email.signature');
 
   if (record.kind === 'merch') {
     const items = (record.lines || []).map((l) => `${l.title} (${l.size}, ${l.color}) × ${l.qty} — ${formatInr(l.lineTotal ?? l.price * l.qty)}`);
@@ -204,7 +219,7 @@ export async function sendRecordConfirmationEmails(record) {
       ['Discount', record.discount > 0 ? `-${formatInr(record.discount)}` : ''],
       ['Total Paid', formatInr(record.amount)],
       ['Payment ID', record.paymentId],
-      ['Pickup', 'CBIT ECE Block — IETE Desk'],
+      ['Pickup', `CBIT ${desk} — IETE Desk`],
     ];
     const itemsText = items.map((i) => `- ${i}`).join('\n');
 
@@ -212,11 +227,12 @@ export async function sendRecordConfirmationEmails(record) {
       jobs.push(
         sendSafe({
           to: studentEmail,
-          subject: `${testTag}Order Confirmed: ${record.id} — CBIT IETE Merch`,
-          textContent: `Thank you for ordering from CBIT IETE Merch!\n\nOrder ID: ${record.id}\nTotal Paid: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nItems:\n${itemsText}\n\nShow this Order ID at the CBIT ECE Block IETE Desk to collect your order.`,
+          subject: `${testTag}${t('shared.email.orderSubject', words)}`,
+          textContent: `${t('shared.email.orderText', words)}\n\nOrder ID: ${record.id}\nTotal Paid: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nItems:\n${itemsText}`,
           htmlContent: emailShell(
             'Merch Order Confirmed',
-            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Thank you for supporting CBIT IETE! Show your Order ID at the <strong>ECE Block IETE Desk</strong> to collect your items.</p>${itemsHtml}${detailRows(rows)}`
+            `${typed(t('shared.email.orderText', words))}${itemsHtml}${detailRows(rows)}`,
+            lastLine
           ),
         })
       );
@@ -253,11 +269,12 @@ export async function sendRecordConfirmationEmails(record) {
       jobs.push(
         sendSafe({
           to: studentEmail,
-          subject: `${testTag}Welcome to CBIT IETE-ISF — ${record.id}`,
-          textContent: `Welcome to the CBIT IETE Student Forum!\n\nISF ID: ${record.id}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\nPrimary Wing: ${record.customer?.wing || '-'}\n\nKeep this email as your digital membership receipt.`,
+          subject: `${testTag}${t('shared.email.memberSubject', words)}`,
+          textContent: `${t('shared.email.memberText', words)}\n\nISF ID: ${record.id}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\nPrimary Wing: ${record.customer?.wing || '-'}`,
           htmlContent: emailShell(
             'Welcome to CBIT IETE-ISF',
-            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Your IETE Student Forum membership is now active. Save this email as your digital membership pass.</p>${detailRows(rows)}`
+            `${typed(t('shared.email.memberText', words))}${detailRows(rows)}`,
+            lastLine
           ),
         })
       );
@@ -296,11 +313,12 @@ export async function sendRecordConfirmationEmails(record) {
       jobs.push(
         sendSafe({
           to: studentEmail,
-          subject: `${testTag}Fest Pass Confirmed: ${record.id} — ${record.eventName}`,
-          textContent: `Your fest registration is confirmed!\n\nPass Code: ${record.id}\nEvent: ${record.eventName}\nDate: ${record.eventDate || '-'}\nVenue: ${record.venue || '-'}\nTeam: ${record.teamName}\nTrack: ${record.track || '-'}\nFee: ${record.amount === 0 ? 'FREE (ISF Waiver)' : formatInr(record.amount)}\n\nShow this Pass Code at event check-in.`,
+          subject: `${testTag}${t('shared.email.festSubject', words)}`,
+          textContent: `${t('shared.email.festText', words)}\n\nPass Code: ${record.id}\nEvent: ${record.eventName}\nDate: ${record.eventDate || '-'}\nVenue: ${record.venue || '-'}\nTeam: ${record.teamName}\nTrack: ${record.track || '-'}\nFee: ${record.amount === 0 ? 'FREE (ISF Waiver)' : formatInr(record.amount)}`,
           htmlContent: emailShell(
             'Fest Registration Confirmed',
-            `<p style="font-size:14px;color:#475569;margin:0 0 12px;">Your team is registered! Show your Pass Code <strong>${escapeHtml(record.id)}</strong> at the event check-in desk.</p>${detailRows(rows)}`
+            `${typed(t('shared.email.festText', words))}${detailRows(rows)}`,
+            lastLine
           ),
         })
       );
@@ -408,20 +426,25 @@ export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, e
       : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
+  const { t, desk } = await siteTexts();
+  const lastLine = t('shared.email.signature');
+
   if (decision === 'accepted') {
+    const words = { id: ieteMemberId || rec.id };
     return sendSafe({
       to,
-      subject: `🎉 Your CBIT IETE-ISF Membership is Active (${ieteMemberId || rec.id})`,
-      textContent: `Hi ${rec.customer?.name || 'Student'},\n\nGreat news! Your IETE-ISF membership has been accepted by the IETE Head Office and is now active.\n\nApplication ID: ${rec.id}${ieteMemberId ? `\nIETE HQ Member ID: ${ieteMemberId}` : ''}\nPlan: ${rec.planName || 'IETE-ISF Membership'}\nActivated On: ${fmtDate(acceptedAt)}\nValid Until: ${fmtDate(expiresAt)}\n\nSign in at your Student & Member Portal (/login) to view your digital pass and Membership Certificate.`,
+      subject: t('shared.email.acceptedSubject', words),
+      textContent: `Hi ${rec.customer?.name || 'Student'},\n\n${t('shared.email.acceptedText', words)}\n\nApplication ID: ${rec.id}${ieteMemberId ? `\nIETE HQ Member ID: ${ieteMemberId}` : ''}\nPlan: ${rec.planName || 'IETE-ISF Membership'}\nActivated On: ${fmtDate(acceptedAt)}\nValid Until: ${fmtDate(expiresAt)}\n\nSign in at your Student & Member Portal (/login) to view your digital pass and Membership Certificate.`,
       htmlContent: emailShell(
         'Your Membership is Now Active',
-        `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>, great news! Your IETE-ISF membership has been accepted by the IETE Head Office and is now active.</p>${detailRows([
+        `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>,</p>${typed(t('shared.email.acceptedText', words))}${detailRows([
           ['Application ID', rec.id],
           ['IETE HQ Member ID', ieteMemberId],
           ['Plan', rec.planName || 'IETE-ISF Membership'],
           ['Activated On', fmtDate(acceptedAt)],
           ['Valid Until', fmtDate(expiresAt)],
-        ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <strong>Student &amp; Member Portal (/login)</strong> to download your digital pass and official Membership Certificate.</p>`
+        ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <strong>Student &amp; Member Portal (/login)</strong> to download your digital pass and official Membership Certificate.</p>`,
+        lastLine
       ),
     });
   }
@@ -429,10 +452,11 @@ export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, e
   return sendSafe({
     to,
     subject: `Update on your CBIT IETE-ISF Membership Application (${rec.id})`,
-    textContent: `Hi ${rec.customer?.name || 'Student'},\n\nYour IETE-ISF membership application (${rec.id}) was not accepted by the IETE Head Office.${reason ? `\nReason: ${reason}` : ''}\n\nPlease visit the CBIT IETE desk at the ECE Block if you have questions or need to resubmit.`,
+    textContent: `Hi ${rec.customer?.name || 'Student'},\n\nYour IETE-ISF membership application (${rec.id}) was not accepted by the IETE Head Office.${reason ? `\nReason: ${reason}` : ''}\n\nPlease visit the CBIT IETE desk at the ${desk} if you have questions or need to resubmit.`,
     htmlContent: emailShell(
       'Membership Application Update',
-      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>, your IETE-ISF membership application (<strong>${escapeHtml(rec.id)}</strong>) was marked as rejected following Head Office review.</p>${reason ? detailRows([['Reason', reason]]) : ''}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Please visit the CBIT IETE desk at the ECE Block or reply to this email for help.</p>`
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(rec.customer?.name || 'Student')}</strong>, your IETE-ISF membership application (<strong>${escapeHtml(rec.id)}</strong>) was marked as rejected following Head Office review.</p>${reason ? detailRows([['Reason', reason]]) : ''}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Please visit the CBIT IETE desk at the ${escapeHtml(desk)} or reply to this email for help.</p>`,
+      lastLine
     ),
   });
 }

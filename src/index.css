@@ -5,6 +5,7 @@
  * - styles/base.css   : Brand color variables, CSS reset, typography & animations
  * - styles/layout.css : Layout, spacing, colors, cards, forms & responsive rules
  * - styles/home.css   : Opening logo screen & full-height welcome section
+ * - styles/blocks.css : Sections added in the admin panel, own pages & photo albums
  * - styles/admin.css  : Admin panel layout, buttons, lists & forms
  */
 @import "./styles/base.css";
@@ -18,4 +19,5 @@
 @import "./styles/calendar.css";
 @import "./styles/pitch.css";
 @import "./styles/nextSteps.css";
+@import "./styles/blocks.css";
 @import "./styles/admin.css";

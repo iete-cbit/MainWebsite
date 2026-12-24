@@ -11,13 +11,16 @@ import {
   Copy,
   UserPlus,
 } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
+import { useSiteData, useText } from '../context/SiteDataContext';
 import { api } from '../utils/api';
+import PersonAvatar from '../components/PersonAvatar';
+import PageSections from '../components/blocks/PageSections';
 
 const DEFAULT_FILTERS = ['All', 'Core Committee', 'Alumni', 'VLSI & Silicon', 'Embedded & IoT', 'RF & Telecom'];
 
 export default function ChatStudentPage() {
   const { siteData } = useSiteData();
+  const t = useText();
   const directory = siteData.directory;
   const FILTERS = [
     ...new Set([
@@ -108,23 +111,23 @@ export default function ChatStudentPage() {
     }
   };
 
-  return (
-    <div className="bg-iete-50 min-h-screen">
+  const parts = {
+    top: (
       <section className="bg-iete-950 text-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-300 font-semibold mb-3">
-              Core Committee &amp; Alumni Directory
+              {t('chat.top.eyebrow')}
             </p>
             <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight mb-4">
-              Chat with a Student or Alumni
+              {t('chat.top.title')}
             </h1>
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-              Reach out directly via LinkedIn, Instagram, or an intro message for help with core
-              placements, internships, MS/GATE, or joining an IETE wing.
+              {t('chat.top.text')}
             </p>
           </div>
 
+          {t('chat.top.button') && (
           <button
             onClick={() => {
               setAddProfileOpen(true);
@@ -134,11 +137,14 @@ export default function ChatStudentPage() {
             className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-iete-600 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            Add Your Profile
+            {t('chat.top.button')}
           </button>
+          )}
         </div>
       </section>
-
+    ),
+    people: (
+      <>
       {/* Clean Search & Filter Bar */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -148,7 +154,7 @@ export default function ChatStudentPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, VLSI, GATE, PCB..."
+              placeholder={t('chat.people.search')}
               className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-iete-600"
             />
           </div>
@@ -187,11 +193,7 @@ export default function ChatStudentPage() {
                 className="bg-white rounded-2xl border border-slate-200/90 p-7 flex flex-col hover:shadow-lg transition-shadow"
               >
                 <div className="flex items-center gap-3.5 mb-4">
-                  <div
-                    className={`w-12 h-12 rounded-xl bg-gradient-to-br ${person.avatarColor} text-white font-display font-bold text-sm flex items-center justify-center shrink-0`}
-                  >
-                    {person.initials}
-                  </div>
+                  <PersonAvatar person={person} size="w-12 h-12" />
                   <div>
                     <h2 className="font-display font-bold text-lg text-iete-950">{person.name}</h2>
                     {String(person.batch ?? '').trim() && (
@@ -269,7 +271,7 @@ export default function ChatStudentPage() {
                     className="w-full py-2.5 rounded-xl bg-iete-950 hover:bg-iete-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
-                    Send Message
+                    {t('chat.people.message')}
                   </button>
                 </div>
               </article>
@@ -277,6 +279,13 @@ export default function ChatStudentPage() {
           })}
         </div>
       </div>
+      </>
+    ),
+  };
+
+  return (
+    <div className="bg-iete-50 min-h-screen">
+      <PageSections page="chat" parts={parts} />
 
       {/* Send Message Modal */}
       {chatTarget && (

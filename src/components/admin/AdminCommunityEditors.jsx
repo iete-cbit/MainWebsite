@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, Check, CheckCircle2, XCircle, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone, Upload, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Images, Megaphone, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
-import { MEMBERSHIP_PLANS } from '../../data/siteData';
 import {
   buildNormalizedPlanDiscounts,
   computeFestPlanPricing,
@@ -14,14 +13,17 @@ import {
 } from '../../utils/dhyuthi';
 import { PlanDiscountsEditor } from './AdminCatalogEditors';
 import { AnnouncementTicker, safeAnnouncementLink } from '../AnnouncementBar';
-import { parseHeroVideoUrl } from '../WelcomeSection';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
 import GroupLinksEditor from './GroupLinksEditor';
+import NextStepsForm from './NextStepsForm';
 import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
-import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
+import { uniqueSlug } from '../../utils/siteLayout';
+import ContentForm from './ContentForm';
+import { LinkField } from './SchemaForm';
+import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
 
-export function WingsAdmin() {
+export function WingsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const [selectedSlug, setSelectedSlug] = useState(siteData.projectWings[0]?.slug || '');
   const [editingWing, setEditingWing] = useState(false);
@@ -57,6 +59,8 @@ export function WingsAdmin() {
     images: [],
   });
 
+  useOpenAtStart(place, setPlace, ({ item }) => setSelectedSlug(item));
+
   const openEditWing = (isNew = false) => {
     setNewWingMode(isNew);
     setEditingWing(true);
@@ -67,13 +71,14 @@ export function WingsAdmin() {
         name: '',
         shortName: '',
         tagline: '',
-        lead: 'Wing Lead · B.E. ECE',
-        lab: 'ECE Innovation Lab, CBIT',
-        meetingTime: 'Fridays · 3:30 PM',
+        lead: '',
+        lab: '',
+        meetingTime: '',
         image: '/images/hero-electronics-lab.jpg',
+        images: [],
         overview: '',
-        toolsText: 'KiCad, STM32, MATLAB',
-        equipmentText: 'Lab Workstations & Oscilloscopes',
+        toolsText: '',
+        equipmentText: '',
       });
     } else if (wing) {
       setWingForm({
@@ -86,10 +91,9 @@ export function WingsAdmin() {
 
   const saveWing = (e) => {
     e.preventDefault();
-    const slug =
-      wingForm.slug.trim() ||
-      wingForm.shortName.toLowerCase().replace(/[^a-z0-9]+/g, '-') ||
-      `wing-${Date.now()}`;
+    const slug = newWingMode
+      ? uniqueSlug(wingForm.slug.trim() || wingForm.shortName, new Set(['pitch', ...siteData.projectWings.map((w) => w.slug)]), 'wing')
+      : wing.slug;
     const record = {
       slug,
       code: wingForm.code,
@@ -112,8 +116,10 @@ export function WingsAdmin() {
         .filter(Boolean),
       projects: newWingMode ? [] : wing.projects,
     };
-    updateSection('projectWings', (prev) =>
-      newWingMode ? [...prev, record] : prev.map((w) => (w.slug === wing.slug ? record : w))
+    updateSection(
+      'projectWings',
+      (prev) => (newWingMode ? [...prev, record] : prev.map((w) => (w.slug === wing.slug ? { ...record, projects: w.projects } : w))),
+      `Wing "${record.name}"`
     );
     setSelectedSlug(slug);
     setEditingWing(false);
@@ -125,10 +131,10 @@ export function WingsAdmin() {
       id: `${wing.slug}-${Date.now()}`,
       title: '',
       status: 'Prototype Active',
-      year: '2026',
-      teamSize: '3 Students',
+      year: String(new Date().getFullYear()),
+      teamSize: '',
       summary: '',
-      stackText: 'Verilog, FPGA, Embedded C',
+      stackText: '',
       images: [],
     });
   };
@@ -161,40 +167,53 @@ export function WingsAdmin() {
             ? [record, ...w.projects]
             : w.projects.map((p) => (p.id === editingProject ? record : p));
         return { ...w, projects };
-      })
+      }),
+      `Project "${record.title}"`
     );
     setEditingProject(null);
   };
 
-  const deleteProject = (projId) => {
-    updateSection('projectWings', (prev) =>
-      prev.map((w) =>
-        w.slug !== wing.slug
-          ? w
-          : { ...w, projects: w.projects.filter((p) => p.id !== projId) }
-      )
+  const changeProjects = (change, what) =>
+    updateSection(
+      'projectWings',
+      (prev) => prev.map((w) => (w.slug === wing.slug ? { ...w, projects: change(w.projects) } : w)),
+      what
     );
+  const deleteProject = (proj) => {
+    if (!window.confirm(`Delete the project "${proj.title}"?`)) return;
+    changeProjects((list) => list.filter((p) => p.id !== proj.id), `Deleted the project "${proj.title}"`);
   };
+  const deleteWing = () => {
+    const count = wing.projects.length;
+    if (!window.confirm(`Delete the wing "${wing.name}"${count ? ` and its ${count} project${count === 1 ? '' : 's'}` : ''}?`)) return;
+    updateSection('projectWings', (prev) => prev.filter((w) => w.slug !== wing.slug), `Deleted the wing "${wing.name}"`);
+    setSelectedSlug('');
+  };
+  const moveWing = (step) =>
+    updateSection('projectWings', (prev) => moved(prev, prev.findIndex((w) => w.slug === wing.slug), step), 'Order of the wings');
+  const wingAt = siteData.projectWings.indexOf(wing);
 
   const setW = (key) => ({ value: wingForm[key], onChange: (v) => setWingForm({ ...wingForm, [key]: v }) });
   const setP = (key) => ({ value: projForm[key], onChange: (v) => setProjForm({ ...projForm, [key]: v }) });
 
+  const formOpen = editingWing || editingProject;
+
   return (
     <>
-      <PageHeader title="Project wings" text="Each wing has its own page. Pick a wing to edit its details and projects.">
-        <Button icon={Plus} onClick={() => openEditWing(true)}>New wing</Button>
-        {wing && <Button variant="primary" icon={Plus} onClick={openNewProject}>Add project</Button>}
-      </PageHeader>
-      <Tabs
-        label="Wing"
-        value={wing?.slug}
-        onChange={(slug) => {
-          setSelectedSlug(slug);
-          setEditingWing(false);
-          setEditingProject(null);
-        }}
-        items={siteData.projectWings.map((w) => ({ id: w.slug, label: w.shortName, count: w.projects.length }))}
-      />
+      {!formOpen && (
+        <>
+          <PageHeader title="Project wings" text="Each wing has its own page. Pick a wing to edit its details and projects.">
+            <Button icon={Plus} onClick={() => openEditWing(true)}>New wing</Button>
+            {wing && <Button variant="primary" icon={Plus} onClick={openNewProject}>Add project</Button>}
+          </PageHeader>
+          <Tabs
+            label="Wing"
+            value={wing?.slug}
+            onChange={setSelectedSlug}
+            items={siteData.projectWings.map((w) => ({ id: w.slug, label: w.shortName, count: w.projects.length }))}
+          />
+        </>
+      )}
 
       {editingWing && (
         <EditorForm
@@ -206,7 +225,7 @@ export function WingsAdmin() {
         >
           <Field label="Full name" required {...setW('name')} />
           <Field label="Short name" required placeholder="e.g. Quantum Wing" {...setW('shortName')} />
-          {newWingMode && <Field label="Page address (optional)" placeholder="e.g. quantum-tech" {...setW('slug')} />}
+          {newWingMode && <Field label="Page address (made from the short name if left empty)" placeholder="e.g. quantum-tech" {...setW('slug')} />}
           <Field label="Wing lead" {...setW('lead')} />
           <Field label="Lab" {...setW('lab')} />
           <Field label="Weekly session" wide={!newWingMode} placeholder="e.g. Fridays · 3:30 PM" {...setW('meetingTime')} />
@@ -248,7 +267,7 @@ export function WingsAdmin() {
         </EditorForm>
       )}
 
-      {wing && (
+      {!formOpen && wing && (
         <div className="adm-list">
           <div className="adm-item is-lead">
             <div className="adm-item-body">
@@ -259,20 +278,29 @@ export function WingsAdmin() {
               </div>
             </div>
             <Actions>
-              <Button size="sm" icon={Pencil} onClick={() => openEditWing(false)}>Edit wing details</Button>
+              <Button size="sm" icon={Pencil} onClick={() => openEditWing(false)}>Edit</Button>
+              <Button size="sm" variant="danger" icon={Trash2} onClick={deleteWing}>Delete</Button>
+              <Button size="sm" icon={ArrowLeft} disabled={wingAt === 0} onClick={() => moveWing(-1)}>Earlier</Button>
+              <Button size="sm" icon={ArrowRight} disabled={wingAt === siteData.projectWings.length - 1} onClick={() => moveWing(1)}>Later</Button>
             </Actions>
           </div>
           {wing.projects.length === 0 && <p className="adm-empty">No projects in this wing yet.</p>}
-          {wing.projects.map((p) => (
+          {wing.projects.map((p, i) => (
             <div key={p.id} className="adm-item">
               <div className="adm-item-body">
+                <MoveButtons
+                  name={p.title}
+                  index={i}
+                  count={wing.projects.length}
+                  onMove={(step) => changeProjects((list) => moved(list, list.findIndex((x) => x.id === p.id), step), 'Order of projects')}
+                />
                 <div>
                   <h3>{p.title}</h3>
                   <div>{[p.status, p.year, p.teamSize].filter(Boolean).join(' · ')}</div>
                   <div className="line-clamp-1">{p.summary}</div>
                 </div>
               </div>
-              <EditDelete name={p.title} onEdit={() => openEditProject(p)} onDelete={() => deleteProject(p.id)} />
+              <EditDelete name={p.title} onEdit={() => openEditProject(p)} onDelete={() => deleteProject(p)} />
             </div>
           ))}
         </div>
@@ -281,7 +309,7 @@ export function WingsAdmin() {
   );
 }
 
-export function DirectoryAdmin() {
+export function DirectoryAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
@@ -299,6 +327,7 @@ export function DirectoryAdmin() {
     instagram: '',
     github: '',
     email: '',
+    photo: '',
   });
 
   const startNew = () => {
@@ -308,23 +337,30 @@ export function DirectoryAdmin() {
       name: '',
       roleType: 'Alumni',
       title: '',
-      batch: "Alumni · ECE '25",
-      org: 'CBIT IETE Network',
+      batch: '',
+      org: '',
       wing: 'VLSI & Silicon',
       availability: 'Open to DM',
-      topicsText: 'VLSI, Core Placements, Resume Review',
+      topicsText: '',
       bio: '',
-      linkedin: 'https://www.linkedin.com/',
-      instagram: 'https://www.instagram.com/',
-      github: 'https://github.com/',
+      linkedin: '',
+      instagram: '',
+      github: '',
       email: '',
+      photo: '',
     });
   };
 
   const startEdit = (p) => {
     setEditing(p.id);
-    setForm({ ...p, topicsText: p.topics.join(', ') });
+    setForm({ photo: '', ...p, topicsText: (p.topics || []).join(', ') });
   };
+
+  useOpenAtStart(place, setPlace, ({ item }) => {
+    const found = siteData.directory.find((x) => x.id === item);
+    if (found) startEdit(found);
+    else startNew();
+  });
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -354,26 +390,30 @@ export function DirectoryAdmin() {
       instagram: form.instagram,
       github: form.github,
       email: form.email,
+      photo: form.photo,
     };
-    updateSection('directory', (prev) =>
-      editing === 'new'
-        ? [record, ...prev]
-        : prev.map((p) => (p.id === editing ? record : p))
+    updateSection(
+      'directory',
+      (prev) => (editing === 'new' ? [record, ...prev] : prev.map((p) => (p.id === editing ? { ...p, ...record } : p))),
+      `Person "${record.name}"`
     );
     setEditing(null);
   };
 
-  const deletePerson = (id) => {
-    updateSection('directory', (prev) => prev.filter((p) => p.id !== id));
+  const deletePerson = (person) => {
+    if (!window.confirm(`Remove ${person.name} from the website?`)) return;
+    updateSection('directory', (prev) => prev.filter((p) => p.id !== person.id), `Removed ${person.name}`);
   };
 
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   return (
     <>
-      <PageHeader title="Student chat directory" text="Committee members and alumni listed on the Chat with a Student page.">
-        <Button variant="primary" icon={Plus} onClick={startNew}>Add person</Button>
-      </PageHeader>
+      {!editing && (
+        <PageHeader title="People" text="Committee members and alumni listed on the Chat with a Student page.">
+          <Button variant="primary" icon={Plus} onClick={startNew}>Add person</Button>
+        </PageHeader>
+      )}
 
       {editing && (
         <EditorForm
@@ -383,6 +423,7 @@ export function DirectoryAdmin() {
           onSubmit={handleSave}
           onCancel={() => setEditing(null)}
         >
+          <ImagePickerField label="Photo (optional)" value={form.photo} onChange={(photo) => setForm((f) => ({ ...f, photo }))} note="Without a photo, the person's initials are shown." />
           <Field label="Full name" required {...set('name')} />
           <Field
             label="Group"
@@ -427,11 +468,18 @@ export function DirectoryAdmin() {
         </EditorForm>
       )}
 
-      <div className="adm-list">
+      {!editing && <div className="adm-list">
         {siteData.directory.length === 0 && <p className="adm-empty">Nobody is listed yet.</p>}
-        {siteData.directory.map((person) => (
+        {siteData.directory.map((person, i) => (
           <div key={person.id} className="adm-item">
             <div className="adm-item-body">
+              <MoveButtons
+                name={person.name}
+                index={i}
+                count={siteData.directory.length}
+                onMove={(step) => updateSection('directory', (prev) => moved(prev, prev.findIndex((p) => p.id === person.id), step), 'Order of people')}
+              />
+              {person.photo && <img src={person.photo} alt="" />}
               <div>
                 <h3>{person.name}</h3>
                 <div>{person.title}</div>
@@ -439,16 +487,31 @@ export function DirectoryAdmin() {
               </div>
               <Badge tone={person.roleType === 'Alumni' ? undefined : 'info'}>{person.roleType}</Badge>
             </div>
-            <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person.id)} />
+            <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person)} />
           </div>
         ))}
-      </div>
+      </div>}
     </>
   );
 }
 
-export function MembershipAdmin() {
+const FORM_CHOICES = {
+  hint: 'Choices students get when they apply for membership or edit their profile.',
+  fields: [
+    {
+      key: 'branches', at: 'formOptions.branches', label: 'Branches', type: 'items', one: 'branch', min: 1,
+      fields: [
+        { key: 'label', label: 'Name shown to students', type: 'text', required: true },
+        { key: 'value', label: 'Short name saved with the application', type: 'text', required: true },
+      ],
+    },
+    { key: 'sizes', at: 'formOptions.tshirtSizes', label: 'T-shirt sizes (one per line)', type: 'lines', required: true },
+  ],
+};
+
+export function MembershipAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
+  const view = place.view || 'plans';
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     id: '',
@@ -464,31 +527,6 @@ export function MembershipAdmin() {
     groupLinks: [],
     instructions: '',
   });
-  const [memberLinks, setMemberLinks] = useState(() =>
-    groupLinksForEditor(
-      siteData.aboutConfig?.membershipGroupLinks,
-      siteData.aboutConfig?.membershipWhatsappLink,
-      'Join IETE–ISF Members WhatsApp Group'
-    )
-  );
-  const [memberNotes, setMemberNotes] = useState(siteData.aboutConfig?.membershipInstructions || '');
-  const [memberSaved, setMemberSaved] = useState(false);
-
-  const saveMemberDefaults = (e) => {
-    e.preventDefault();
-    const cleanLinks = normalizeGroupLinks(memberLinks, '', 'Join IETE–ISF Members WhatsApp Group');
-    updateSection('aboutConfig', (prev) => ({
-      ...prev,
-      membershipWhatsappLink: cleanLinks[0]?.url || '',
-      membershipGroupLinks: cleanLinks,
-      membershipInstructions: memberNotes.trim(),
-      membershipOpen: prev?.membershipOpen ?? true,
-    }));
-    setMemberLinks(groupLinksForEditor(cleanLinks, '', 'Join IETE–ISF Members WhatsApp Group'));
-    setMemberSaved(true);
-    setTimeout(() => setMemberSaved(false), 2500);
-  };
-
   const startNew = () => {
     setEditing('new');
     setForm({
@@ -524,11 +562,11 @@ export function MembershipAdmin() {
     });
   };
 
-  const loadYearDefaults = () => {
-    if (!window.confirm('Replace membership plans with 2nd Year (₹813), 3rd Year (₹625), and 4th Year (₹438)?')) return;
-    updateSection('membershipPlans', MEMBERSHIP_PLANS);
-    setEditing(null);
-  };
+  useOpenAtStart(place, setPlace, ({ item }) => {
+    const found = siteData.membershipPlans.find((x) => x.id === item);
+    if (found) startEdit(found);
+    else startNew();
+  });
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -549,55 +587,51 @@ export function MembershipAdmin() {
       groupLinks: normalizeGroupLinks(form.groupLinks, '', 'Join Members WhatsApp Group'),
       instructions: (form.instructions || '').trim(),
     };
-    updateSection('membershipPlans', (prev) =>
-      editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? record : p))
+    updateSection(
+      'membershipPlans',
+      (prev) => (editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? record : p))),
+      `Plan "${record.name}"`
     );
     setEditing(null);
   };
 
-  const deletePlan = (id) => {
-    updateSection('membershipPlans', (prev) => prev.filter((p) => p.id !== id));
+  const deletePlan = (plan) => {
+    if (!window.confirm(`Delete the plan "${plan.name}"? Members who already joined with it are not affected.`)) return;
+    updateSection('membershipPlans', (prev) => prev.filter((p) => p.id !== plan.id), `Deleted the plan "${plan.name}"`);
   };
 
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   return (
     <>
-      <PageHeader
-        title="Membership plans"
-        text="Year-based prices and perks. Changes save live automatically."
-      >
-        <Button icon={Plus} onClick={startNew}>Add plan</Button>
-        <Button onClick={loadYearDefaults}>Load year defaults (₹813 / ₹625 / ₹438)</Button>
-      </PageHeader>
+      {!editing && (
+        <>
+          <PageHeader title="Membership" text="Plans and prices, what students see after applying, and the choices in the form.">
+            {view === 'plans' && <Button variant="primary" icon={Plus} onClick={startNew}>Add plan</Button>}
+          </PageHeader>
+          <Tabs
+            label="Part of membership"
+            value={view}
+            onChange={(id) => setPlace({ tab: 'membership', view: id }, true)}
+            items={[
+              { id: 'plans', label: 'Plans', count: siteData.membershipPlans.length },
+              { id: 'after', label: 'After applying' },
+              { id: 'choices', label: 'Form choices' },
+            ]}
+          />
+        </>
+      )}
 
-      <form onSubmit={saveMemberDefaults} className="adm-card">
-        <div className="adm-card-head">
-          <h3>Default Members group links &amp; next steps</h3>
-          <Button type="submit" size="sm" variant="primary">
-            {memberSaved ? 'Saved!' : 'Save'}
-          </Button>
-        </div>
-        <p className="adm-muted">
-          Buttons shown on the confirmation page right after any student submits a membership application (alongside any plan-specific links below).
-        </p>
-        <div className="adm-fields">
-          <GroupLinksEditor
-            links={memberLinks}
-            onChange={setMemberLinks}
-            title="Default member links"
-            labelPlaceholder="e.g. Join IETE–ISF Members WhatsApp Group"
-          />
-          <Field
-            label="Important instructions (optional)"
-            wide
-            rows={2}
-            placeholder="e.g. Check your portal for your interview date & time."
-            value={memberNotes}
-            onChange={setMemberNotes}
-          />
-        </div>
-      </form>
+      {view === 'choices' && <ContentForm title="Form choices" section={FORM_CHOICES} setPlace={setPlace} />}
+      {view === 'after' && (
+        <NextStepsForm
+          prefix="membership"
+          title="After applying"
+          note="Shown on the confirmation page right after a student applies. A plan can also have its own links."
+          linkName="Join IETE–ISF Members WhatsApp Group"
+          placeholder="e.g. Check your portal for your interview date & time."
+        />
+      )}
 
       {editing && (
         <EditorForm
@@ -649,10 +683,17 @@ export function MembershipAdmin() {
         </EditorForm>
       )}
 
-      <div className="adm-list">
-        {siteData.membershipPlans.map((plan) => (
+      {!editing && view === 'plans' && <div className="adm-list">
+        {siteData.membershipPlans.length === 0 && <p className="adm-empty">No plans yet.</p>}
+        {siteData.membershipPlans.map((plan, i) => (
           <div key={plan.id} className="adm-item">
             <div className="adm-item-body">
+              <MoveButtons
+                name={plan.name}
+                index={i}
+                count={siteData.membershipPlans.length}
+                onMove={(step) => updateSection('membershipPlans', (prev) => moved(prev, prev.findIndex((p) => p.id === plan.id), step), 'Order of plans')}
+              />
               <div>
                 <h3>{plan.name}</h3>
                 <div>{[plan.year || 'All years', plan.duration].filter(Boolean).join(' · ')}</div>
@@ -665,599 +706,16 @@ export function MembershipAdmin() {
             <EditDelete
               name={plan.name}
               onEdit={() => startEdit(plan)}
-              onDelete={() => deletePlan(plan.id)}
+              onDelete={() => deletePlan(plan)}
             />
           </div>
         ))}
-      </div>
+      </div>}
     </>
   );
 }
 
-export function SiteSettingsAdmin() {
-  const { siteData, updateSection } = useSiteData();
-  const [tab, setTab] = useState('welcome'); // 'welcome' | 'slides' | 'stats' | 'about'
-
-  // Welcome & Hero Video state
-  const [welcome, setWelcome] = useState({
-    introQuote: siteData.aboutConfig?.introQuote || '',
-    chapterTitle: siteData.aboutConfig?.chapterTitle || '',
-    chapterSubtitle: siteData.aboutConfig?.chapterSubtitle || '',
-    heroVideoUrl: siteData.aboutConfig?.heroVideoUrl || '',
-    heroVideoPoster: siteData.aboutConfig?.heroVideoPoster || '',
-    heroVideoOverlay:
-      siteData.aboutConfig?.heroVideoOverlay !== undefined
-        ? Number(siteData.aboutConfig.heroVideoOverlay)
-        : 0.58,
-  });
-  const [videoUploading, setVideoUploading] = useState(false);
-  const [videoError, setVideoError] = useState('');
-  const [welcomeSaved, setWelcomeSaved] = useState(false);
-
-  // Carousel Slides state (saves live immediately on save/delete/reorder!)
-  const slides = Array.isArray(siteData.heroSlides) ? siteData.heroSlides : [];
-  const [editingSlide, setEditingSlide] = useState(null); // null | 'new' | slide.id
-  const [slideForm, setSlideForm] = useState({
-    id: '',
-    eyebrow: '',
-    title: '',
-    subtitle: '',
-    image: '/images/hero-electronics-lab.jpg',
-    caption: '',
-    primaryLabel: '',
-    primaryTo: '',
-    secondaryLabel: '',
-    secondaryTo: '',
-  });
-
-  // Numbers & Gallery state
-  const [stats, setStats] = useState(() =>
-    Array.isArray(siteData.impactStats) ? siteData.impactStats.map((s) => ({ ...s })) : []
-  );
-  const [galleryUrls, setGalleryUrls] = useState(() =>
-    (siteData.campusGallery || []).map((g) => g.image)
-  );
-  const [statsSaved, setStatsSaved] = useState(false);
-
-  // About & Contact state
-  const [about, setAbout] = useState({
-    email: siteData.aboutConfig?.email || '',
-    mottoSanskrit: siteData.aboutConfig?.mottoSanskrit || '',
-    mottoEnglish: siteData.aboutConfig?.mottoEnglish || '',
-    address: siteData.aboutConfig?.address || '',
-  });
-  const [aboutSaved, setAboutSaved] = useState(false);
-
-  const flash = (setter) => {
-    setter(true);
-    setTimeout(() => setter(false), 2500);
-  };
-
-  /* ---- Welcome & Video ---- */
-  const handleVideoFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setVideoError('');
-    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) {
-      setVideoError('Please choose an MP4, WebM, or MOV video file.');
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      setVideoError('Video is larger than 25 MB. Compress it or paste a direct .mp4 / YouTube URL.');
-      return;
-    }
-    setVideoUploading(true);
-    try {
-      const res = await fetch('/api/video', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status}).`);
-      setWelcome((prev) => ({ ...prev, heroVideoUrl: data.url }));
-      updateSection('aboutConfig', (prev) => ({
-        ...prev,
-        heroVideoUrl: data.url,
-        membershipOpen: prev?.membershipOpen ?? true,
-      }));
-      flash(setWelcomeSaved);
-    } catch (err) {
-      setVideoError(err.message);
-    } finally {
-      setVideoUploading(false);
-    }
-  };
-
-  const saveWelcome = (e) => {
-    e.preventDefault();
-    setVideoError('');
-    updateSection('aboutConfig', (prev) => ({
-      ...prev,
-      ...welcome,
-      heroVideoUrl: String(welcome.heroVideoUrl || '').trim(),
-      heroVideoPoster: String(welcome.heroVideoPoster || '').trim(),
-      heroVideoOverlay: Math.min(0.88, Math.max(0.25, Number(welcome.heroVideoOverlay) || 0.58)),
-      membershipOpen: prev?.membershipOpen ?? true,
-    }));
-    flash(setWelcomeSaved);
-  };
-
-  const removeVideo = () => {
-    setWelcome((prev) => ({ ...prev, heroVideoUrl: '' }));
-    updateSection('aboutConfig', (prev) => ({
-      ...prev,
-      heroVideoUrl: '',
-      membershipOpen: prev?.membershipOpen ?? true,
-    }));
-    flash(setWelcomeSaved);
-  };
-
-  /* ---- Carousel Slides ---- */
-  const startNewSlide = () => {
-    setEditingSlide('new');
-    setSlideForm({
-      id: `slide-${Date.now()}`,
-      eyebrow: 'CBIT IETE STUDENT FORUM',
-      title: '',
-      subtitle: '',
-      image: '/images/hero-electronics-lab.jpg',
-      caption: '',
-      primaryLabel: 'Explore More',
-      primaryTo: '/membership',
-      secondaryLabel: '',
-      secondaryTo: '',
-    });
-  };
-
-  const startEditSlide = (sl) => {
-    setEditingSlide(sl.id);
-    setSlideForm({
-      id: sl.id,
-      eyebrow: sl.eyebrow || '',
-      title: sl.title || '',
-      subtitle: sl.subtitle || '',
-      image: sl.image || '/images/hero-electronics-lab.jpg',
-      caption: sl.caption || '',
-      primaryLabel: sl.primaryCta?.label || '',
-      primaryTo: sl.primaryCta?.to || '',
-      secondaryLabel: sl.secondaryCta?.label || '',
-      secondaryTo: sl.secondaryCta?.to || '',
-    });
-  };
-
-  const saveSlide = (e) => {
-    e.preventDefault();
-    const record = {
-      id: slideForm.id,
-      eyebrow: slideForm.eyebrow.trim(),
-      title: slideForm.title.trim(),
-      subtitle: slideForm.subtitle.trim(),
-      image: slideForm.image || '/images/hero-electronics-lab.jpg',
-      caption: slideForm.caption.trim(),
-      primaryCta:
-        slideForm.primaryLabel.trim() && slideForm.primaryTo.trim()
-          ? { label: slideForm.primaryLabel.trim(), to: slideForm.primaryTo.trim() }
-          : null,
-      secondaryCta:
-        slideForm.secondaryLabel.trim() && slideForm.secondaryTo.trim()
-          ? { label: slideForm.secondaryLabel.trim(), to: slideForm.secondaryTo.trim() }
-          : null,
-    };
-    updateSection('heroSlides', (prev) => {
-      const current = Array.isArray(prev) ? prev : [];
-      return editingSlide === 'new'
-        ? [...current, record]
-        : current.map((s) => (s.id === editingSlide ? record : s));
-    });
-    setEditingSlide(null);
-  };
-
-  const moveSlide = (idx, delta) => {
-    updateSection('heroSlides', (prev) => {
-      const current = [...(Array.isArray(prev) ? prev : [])];
-      const target = idx + delta;
-      if (target < 0 || target >= current.length) return current;
-      const [moved] = current.splice(idx, 1);
-      current.splice(target, 0, moved);
-      return current;
-    });
-  };
-
-  const deleteSlide = (id) => {
-    if (!window.confirm('Delete this carousel slide?')) return;
-    updateSection('heroSlides', (prev) =>
-      (Array.isArray(prev) ? prev : []).filter((s) => s.id !== id)
-    );
-    if (editingSlide === id) setEditingSlide(null);
-  };
-
-  /* ---- Numbers & Gallery ---- */
-  const saveStatsAndGallery = (e) => {
-    e.preventDefault();
-    updateSection(
-      'impactStats',
-      stats.filter((s) => String(s.value || '').trim() || String(s.label || '').trim())
-    );
-    updateSection(
-      'campusGallery',
-      galleryUrls.map((url, idx) => ({
-        id: siteData.campusGallery?.[idx]?.id || `cg-${Date.now()}-${idx}`,
-        caption: siteData.campusGallery?.[idx]?.caption || `CBIT IETE Moment ${idx + 1}`,
-        category: siteData.campusGallery?.[idx]?.category || 'Campus',
-        image: url,
-      }))
-    );
-    flash(setStatsSaved);
-  };
-
-  /* ---- About & Contact ---- */
-  const saveAbout = (e) => {
-    e.preventDefault();
-    updateSection('aboutConfig', (prev) => ({
-      ...prev,
-      ...about,
-      membershipOpen: prev?.membershipOpen ?? true,
-    }));
-    flash(setAboutSaved);
-  };
-
-  const setW = (key) => ({ value: welcome[key], onChange: (v) => setWelcome({ ...welcome, [key]: v }) });
-  const setS = (key) => ({ value: slideForm[key], onChange: (v) => setSlideForm({ ...slideForm, [key]: v }) });
-  const setA = (key) => ({ value: about[key], onChange: (v) => setAbout({ ...about, [key]: v }) });
-  const parsedVideo = parseHeroVideoUrl(welcome.heroVideoUrl);
-
-  return (
-    <div className="adm-main">
-      <PageHeader
-        title="Hero & About"
-        text="Clean, focused tabs for the opening welcome banner & background video, carousel slides, numbers, gallery, and contact info."
-      >
-        {tab === 'slides' && (
-          <Button variant="primary" icon={Plus} onClick={startNewSlide}>
-            Add slide
-          </Button>
-        )}
-      </PageHeader>
-
-      <Tabs
-        label="Hero and About section"
-        value={tab}
-        onChange={(next) => {
-          setTab(next);
-          setEditingSlide(null);
-        }}
-        items={[
-          { id: 'welcome', label: 'Welcome & Video' },
-          { id: 'slides', label: 'Carousel slides', count: slides.length },
-          { id: 'stats', label: 'Numbers & Gallery', count: stats.length },
-          { id: 'about', label: 'About & Contact' },
-        ]}
-      />
-
-      {/* Tab 1: Welcome Banner & Background Video */}
-      {tab === 'welcome' && (
-        <form onSubmit={saveWelcome} className="adm-main">
-          <section className="adm-card">
-            <div className="adm-card-head"><h3>Opening banner text</h3></div>
-            <div className="adm-fields">
-              <Field
-                label="Opening tagline / quote (under the logo & above headline)"
-                wide
-                maxLength={160}
-                placeholder="INNOVATE.CONNECT.ENGINEER."
-                {...setW('introQuote')}
-              />
-              <Field label="Welcome heading (Home & About pages)" wide {...setW('chapterTitle')} />
-              <Field label="Welcome subtitle" wide rows={3} {...setW('chapterSubtitle')} />
-            </div>
-          </section>
-
-          <section className="adm-card">
-            <div className="adm-card-head">
-              <h3>Home hero background video</h3>
-              {welcome.heroVideoUrl && (
-                <Button size="sm" variant="danger" icon={X} onClick={removeVideo}>
-                  Remove video
-                </Button>
-              )}
-            </div>
-            <p className="adm-muted">
-              Plays silently on loop behind the welcome section on the Home page (like a modern university banner).
-              Upload an <strong>MP4 / WebM</strong> (up to 25 MB), or paste a direct video URL, <strong>YouTube</strong>, <strong>Google Drive</strong> (<em>Anyone with the link</em>), or <strong>Instagram</strong> link.
-            </p>
-
-            {videoError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-                {videoError}
-              </div>
-            )}
-
-            <div className="adm-fields">
-              <Field
-                label="Video URL (direct .mp4/.webm, YouTube, Google Drive, or Instagram)"
-                wide
-                placeholder="https://drive.google.com/file/d/... or YouTube / Instagram / .mp4 URL"
-                {...setW('heroVideoUrl')}
-              />
-              {parsedVideo.kind !== 'none' && (
-                <div className="adm-wide">
-                  {parsedVideo.kind === 'gdrive' && (
-                    <span className="adm-muted">
-                      <Badge tone="ok">Google Drive</Badge> Streams through the site proxy — make sure sharing is set to <strong>Anyone with the link → Viewer</strong>.
-                    </span>
-                  )}
-                  {parsedVideo.kind === 'youtube' && (
-                    <span className="adm-muted">
-                      <Badge tone="ok">YouTube</Badge> Plays muted on loop in the background.
-                    </span>
-                  )}
-                  {parsedVideo.kind === 'direct' && (
-                    <span className="adm-muted">
-                      <Badge tone="ok">Direct video</Badge> Seamless muted autoplay loop.
-                    </span>
-                  )}
-                  {parsedVideo.kind === 'instagram' && (
-                    <span className="adm-muted">
-                      <Badge tone="wait">Instagram embed</Badge> Note: Instagram&apos;s official embed blocks silent autoplay &amp; hides controls restrictions — for a true seamless background loop, Google Drive, YouTube, or direct MP4 works best.
-                    </span>
-                  )}
-                  {parsedVideo.kind === 'invalid' && (
-                    <span className="adm-bad text-xs font-medium">
-                      Unrecognized video URL. Paste a valid https:// link from YouTube, Google Drive, Instagram, or a direct .mp4/.webm file.
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="adm-wide adm-video-actions">
-                <label className="adm-btn adm-btn--secondary">
-                  <Upload aria-hidden="true" />
-                  {videoUploading ? 'Uploading video...' : 'Upload video file (MP4 / WebM)'}
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime"
-                    disabled={videoUploading}
-                    onChange={handleVideoFile}
-                    className="adm-file"
-                  />
-                </label>
-                <span className="adm-muted">Best results: 1080p, 10–30s muted clip, under 15 MB.</span>
-              </div>
-
-              <div className="adm-wide">
-                <div className="adm-label" style={{ marginBottom: '0.4rem' }}>
-                  Dark overlay strength ({Math.round(Number(welcome.heroVideoOverlay || 0.58) * 100)}%) — keeps white text crisp
-                </div>
-                <input
-                  type="range"
-                  min="0.25"
-                  max="0.88"
-                  step="0.03"
-                  value={welcome.heroVideoOverlay}
-                  onChange={(e) => setWelcome({ ...welcome, heroVideoOverlay: Number(e.target.value) })}
-                  className="adm-video-slider"
-                />
-              </div>
-
-              <div className="adm-wide">
-                <ImagePickerField
-                  label="Fallback poster photo (optional — shown while video loads)"
-                  value={welcome.heroVideoPoster}
-                  onChange={(url) => setWelcome({ ...welcome, heroVideoPoster: url })}
-                />
-              </div>
-            </div>
-
-            {parsedVideo.kind !== 'none' && parsedVideo.kind !== 'invalid' && (
-              <div className="adm-video-preview">
-                {parsedVideo.kind === 'youtube' || parsedVideo.kind === 'instagram' ? (
-                  <iframe
-                    src={parsedVideo.src}
-                    title="Hero video preview"
-                    allow="autoplay; encrypted-media"
-                  />
-                ) : (
-                  <video
-                    src={parsedVideo.src}
-                    poster={welcome.heroVideoPoster || undefined}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    controls
-                  />
-                )}
-                <div
-                  className="adm-video-preview-scrim"
-                  style={{ opacity: Number(welcome.heroVideoOverlay || 0.58) }}
-                >
-                  <Video aria-hidden="true" /> Live overlay preview
-                </div>
-              </div>
-            )}
-          </section>
-
-          <div className="adm-savebar">
-            <span role="status">
-              {welcomeSaved ? 'Saved live!' : 'Click Save to publish your welcome text & video.'}
-            </span>
-            <Button type="submit" variant="primary" icon={Check} disabled={videoUploading}>
-              Save welcome &amp; video
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {/* Tab 2: Carousel Slides (Add / Edit / Reorder / Delete) */}
-      {tab === 'slides' && (
-        <>
-          {editingSlide && (
-            <EditorForm
-              key={editingSlide}
-              title={editingSlide === 'new' ? 'New carousel slide' : `Edit slide: ${slideForm.title || 'Slide'}`}
-              saveLabel="Save slide"
-              onSubmit={saveSlide}
-              onCancel={() => setEditingSlide(null)}
-            >
-              <Field label="Headline" wide required placeholder="e.g. Hands-On Labs & Real Hardware" {...setS('title')} />
-              <Field label="Description" wide required rows={2} placeholder="Short summary shown beside the photo" {...setS('subtitle')} />
-              <Field label="Photo caption (optional)" wide placeholder="e.g. ECE Innovation Lab · CBIT Gandipet" {...setS('caption')} />
-              <Field label="Primary button label (optional)" placeholder="e.g. Become an ISF Member" {...setS('primaryLabel')} />
-              <Field label="Primary button link (optional)" placeholder="e.g. /membership" {...setS('primaryTo')} />
-              <Field label="Secondary button label (optional)" placeholder="e.g. Explore Events" {...setS('secondaryLabel')} />
-              <Field label="Secondary button link (optional)" placeholder="e.g. /events" {...setS('secondaryTo')} />
-              <div className="adm-wide">
-                <ImagePickerField
-                  label="Slide photo"
-                  value={slideForm.image}
-                  onChange={(url) => setSlideForm({ ...slideForm, image: url })}
-                />
-              </div>
-            </EditorForm>
-          )}
-
-          <div className="adm-list">
-            {slides.length === 0 && (
-              <p className="adm-empty">No slides yet. Click &ldquo;Add slide&rdquo; to create your first carousel slide.</p>
-            )}
-            {slides.map((sl, idx) => (
-              <div key={sl.id || idx} className="adm-item">
-                <div className="adm-item-body">
-                  <div className="adm-ann-order">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveSlide(idx, -1)}
-                      aria-label={`Move slide ${idx + 1} up`}
-                      title="Move up"
-                      className="adm-ann-move"
-                    >
-                      <ArrowUp aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === slides.length - 1}
-                      onClick={() => moveSlide(idx, 1)}
-                      aria-label={`Move slide ${idx + 1} down`}
-                      title="Move down"
-                      className="adm-ann-move"
-                    >
-                      <ArrowDown aria-hidden="true" />
-                    </button>
-                  </div>
-                  {sl.image && <img src={sl.image} alt="" />}
-                  <div>
-                    <h3>{String(idx + 1).padStart(2, '0')} · {sl.title || 'Untitled slide'}</h3>
-                    <div>{sl.caption || sl.subtitle || 'No caption'}</div>
-                    {sl.primaryCta?.label && (
-                      <div className="adm-ann-badges">
-                        <Badge tone="info">{sl.primaryCta.label} → {sl.primaryCta.to}</Badge>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <EditDelete
-                  name={sl.title || `Slide ${idx + 1}`}
-                  onEdit={() => startEditSlide(sl)}
-                  onDelete={() => deleteSlide(sl.id)}
-                />
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* Tab 3: Numbers & Campus Gallery */}
-      {tab === 'stats' && (
-        <form onSubmit={saveStatsAndGallery} className="adm-main">
-          <section className="adm-card">
-            <div className="adm-card-head">
-              <h3>Homepage impact numbers</h3>
-              <Button
-                size="sm"
-                icon={Plus}
-                onClick={() => setStats([...stats, { value: '', label: '', sub: '' }])}
-              >
-                Add number
-              </Button>
-            </div>
-            <div className="space-y-3">
-              {stats.map((st, idx) => (
-                <div key={idx} className="adm-stat-row">
-                  <Field
-                    label={`Number ${idx + 1}`}
-                    placeholder="500+"
-                    value={st.value}
-                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, value: v } : item)))}
-                  />
-                  <Field
-                    label="Label"
-                    placeholder="Active Student Members"
-                    value={st.label}
-                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, label: v } : item)))}
-                  />
-                  <Field
-                    label="Sub-label"
-                    placeholder="Across All Engineering Branches"
-                    value={st.sub}
-                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, sub: v } : item)))}
-                  />
-                  <Button
-                    size="icon"
-                    variant="danger"
-                    icon={Trash2}
-                    title="Remove number"
-                    aria-label="Remove number"
-                    disabled={stats.length <= 1}
-                    onClick={() => setStats(stats.filter((_, i) => i !== idx))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="adm-card">
-            <div className="adm-card-head"><h3>Campus moments photo gallery</h3></div>
-            <MultiImagePickerField label="Campus photos" images={galleryUrls} onChange={setGalleryUrls} />
-          </section>
-
-          <div className="adm-savebar">
-            <span role="status">
-              {statsSaved ? 'Saved live!' : 'Click Save to update numbers & gallery.'}
-            </span>
-            <Button type="submit" variant="primary" icon={Check}>Save numbers &amp; gallery</Button>
-          </div>
-        </form>
-      )}
-
-      {/* Tab 4: About & Contact */}
-      {tab === 'about' && (
-        <form onSubmit={saveAbout} className="adm-main">
-          <section className="adm-card">
-            <div className="adm-card-head"><h3>Official motto &amp; contact details</h3></div>
-            <div className="adm-fields">
-              <Field label="Club email" type="email" {...setA('email')} />
-              <Field label="Official motto (Sanskrit)" {...setA('mottoSanskrit')} />
-              <Field label="Motto meaning (English)" wide {...setA('mottoEnglish')} />
-              <Field label="Campus address" wide rows={2} {...setA('address')} />
-            </div>
-          </section>
-
-          <div className="adm-savebar">
-            <span role="status">
-              {aboutSaved ? 'Saved live!' : 'Click Save to update motto & contact info.'}
-            </span>
-            <Button type="submit" variant="primary" icon={Check}>Save about &amp; contact</Button>
-          </div>
-        </form>
-      )}
-    </div>
-  );
-}
-
-export function AnnouncementsAdmin() {
+export function AnnouncementsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const list = Array.isArray(siteData.announcements) ? siteData.announcements : [];
   const [editing, setEditing] = useState(null);
@@ -1294,6 +752,12 @@ export function AnnouncementsAdmin() {
     });
   };
 
+  useOpenAtStart(place, setPlace, ({ item }) => {
+    const found = list.find((x) => x.id === item);
+    if (found) startEdit(found);
+    else startNew();
+  });
+
   const handleSave = (e) => {
     e.preventDefault();
     const text = form.text.trim();
@@ -1303,7 +767,7 @@ export function AnnouncementsAdmin() {
     }
     const cleanLink = safeAnnouncementLink(form.link);
     if (cleanLink === null) {
-      setFormError('Enter an internal path starting with / (e.g. /fest-registrations) or a valid https:// link.');
+      setFormError('That link will not work. Choose a page, or start the address with https://.');
       return;
     }
     const record = {
@@ -1342,11 +806,9 @@ export function AnnouncementsAdmin() {
     });
   };
 
-  const deleteItem = (id) => {
-    updateSection('announcements', (prev) =>
-      (Array.isArray(prev) ? prev : []).filter((a) => a.id !== id)
-    );
-    if (editing === id) setEditing(null);
+  const deleteItem = (item) => {
+    if (!window.confirm(`Delete the announcement "${item.text}"?`)) return;
+    updateSection('announcements', (prev) => (Array.isArray(prev) ? prev : []).filter((a) => a.id !== item.id), 'Deleted an announcement');
   };
 
   const set = (key) => ({
@@ -1361,25 +823,29 @@ export function AnnouncementsAdmin() {
 
   return (
     <>
-      <PageHeader
-        title="Announcements"
-        text={`${liveCount} live of ${list.length}. Manage the continuously scrolling ticker in the website header.`}
-      >
-        <Button variant="primary" icon={Plus} onClick={startNew}>
-          Add announcement
-        </Button>
-      </PageHeader>
+      {!editing && (
+        <>
+          <PageHeader
+            title="Announcements"
+            text={`${liveCount} live of ${list.length}. Manage the continuously scrolling ticker in the website header.`}
+          >
+            <Button variant="primary" icon={Plus} onClick={startNew}>
+              Add announcement
+            </Button>
+          </PageHeader>
 
-      <section className="adm-ann-preview-card" aria-label="Live header preview">
-        <div className="adm-ann-preview-label">Live header preview</div>
-        <div className="adm-ann-preview-bar">
-          <span className="announcement-trigger adm-ann-preview-trigger">
-            <Megaphone className="announcement-trigger-icon" aria-hidden="true" />
-            <span>Announcements</span>
-          </span>
-          <AnnouncementTicker announcements={list} interactive={false} />
-        </div>
-      </section>
+          <section className="adm-ann-preview-card" aria-label="Live header preview">
+            <div className="adm-ann-preview-label">Live header preview</div>
+            <div className="adm-ann-preview-bar">
+              <span className="announcement-trigger adm-ann-preview-trigger">
+                <Megaphone className="announcement-trigger-icon" aria-hidden="true" />
+                <span>Announcements</span>
+              </span>
+              <AnnouncementTicker announcements={list} interactive={false} />
+            </div>
+          </section>
+        </>
+      )}
 
       {editing && (
         <EditorForm
@@ -1420,17 +886,11 @@ export function AnnouncementsAdmin() {
             ]}
             {...set('status')}
           />
-          <Field
-            label="Link (optional — internal path like /membership or https:// URL)"
-            wide
-            maxLength={400}
-            placeholder="e.g. /fest-registrations or https://www.cbit.ac.in/"
-            {...set('link')}
-          />
+          <LinkField label="Opens when clicked (optional)" wide {...set('link')} />
         </EditorForm>
       )}
 
-      <div className="adm-list">
+      {!editing && <div className="adm-list">
         {list.length === 0 && (
           <p className="adm-empty">
             No announcements yet. Click &ldquo;Add announcement&rdquo; to show updates in the header.
@@ -1482,7 +942,7 @@ export function AnnouncementsAdmin() {
                   size="sm"
                   variant="danger"
                   icon={Trash2}
-                  onClick={() => deleteItem(item.id)}
+                  onClick={() => deleteItem(item)}
                   aria-label={`Delete ${item.text}`}
                 >
                   Delete
@@ -1498,12 +958,12 @@ export function AnnouncementsAdmin() {
             </div>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }
 
-export function DhyuthiAdmin({ showToast }) {
+export function DhyuthiAdmin({ showToast, place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const list = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
   const [editing, setEditing] = useState(null);
@@ -1553,7 +1013,7 @@ export function DhyuthiAdmin({ showToast }) {
       badge: 'DHYUTHI EVENT',
       date: '',
       time: '',
-      venue: 'CBIT ECE Block',
+      venue: `CBIT ${siteData.siteDetails.desk}`,
       teamSize: '1 – 4 Members',
       minTeam: 1,
       maxTeam: 4,
@@ -1615,6 +1075,12 @@ export function DhyuthiAdmin({ showToast }) {
       images: Array.isArray(item.images) ? item.images : [],
     });
   };
+
+  useOpenAtStart(place, setPlace, ({ item }) => {
+    const found = list.find((x) => x.id === item);
+    if (found) startEdit(found);
+    else startNew();
+  });
 
   const toggleRegistration = (item) => {
     const nextOpen = item.registrationOpen === false;
@@ -1693,7 +1159,7 @@ export function DhyuthiAdmin({ showToast }) {
     }
     const cleanLink = safeAnnouncementLink(form.link);
     if (cleanLink === null) {
-      setFormError('Enter an internal path starting with / (e.g. /fest-registrations) or a valid https:// URL.');
+      setFormError('That link will not work. Choose a page, or start the address with https://.');
       return;
     }
     const minTeam = Math.max(1, Number(form.minTeam) || 1);
@@ -1773,11 +1239,9 @@ export function DhyuthiAdmin({ showToast }) {
     });
   };
 
-  const deleteItem = (id) => {
-    updateSection('dhyuthiEvents', (prev) =>
-      (Array.isArray(prev) ? prev : []).filter((ev) => ev.id !== id)
-    );
-    if (editing === id) setEditing(null);
+  const deleteItem = (item) => {
+    if (!window.confirm(`Delete "${item.title}"? Students who already registered stay in Fest registrations.`)) return;
+    updateSection('dhyuthiEvents', (prev) => (Array.isArray(prev) ? prev : []).filter((ev) => ev.id !== item.id), `Deleted "${item.title}"`);
   };
 
   const set = (key) => ({
@@ -1790,14 +1254,18 @@ export function DhyuthiAdmin({ showToast }) {
 
   return (
     <>
-      <PageHeader
-        title="DHYUTHI events"
-        text={`${list.length} event${list.length === 1 ? '' : 's'} shown in BOTH the Home page DHYUTHI showcase and the Fest Registrations page (/fest-registrations). Sign-ups appear under Fest registrations.`}
-      >
-        <Button variant="primary" icon={Plus} onClick={startNew}>
-          Add DHYUTHI event
-        </Button>
-      </PageHeader>
+      {!editing && (
+        <>
+          <PageHeader
+            title="DHYUTHI fest"
+            text="These events are shown on the Home page and on Fest Registrations."
+          >
+            <Button variant="primary" icon={Plus} onClick={startNew}>
+              Add DHYUTHI event
+            </Button>
+          </PageHeader>
+        </>
+      )}
 
       {editing && (
         <EditorForm
@@ -1839,18 +1307,20 @@ export function DhyuthiAdmin({ showToast }) {
             placeholder="Describe the event format and challenge..."
             {...set('description')}
           />
+          <LinkField label="Button opens" {...set('link')} />
           <Field
-            label="Redirect link (defaults to /fest-registrations)"
-            maxLength={400}
-            placeholder="/fest-registrations"
-            {...set('link')}
-          />
-          <Field
-            label="Redirect button label"
+            label="Button text"
             maxLength={40}
             placeholder="Register Now"
             {...set('linkLabel')}
           />
+          <div className="adm-wide">
+            <MultiImagePickerField
+              label="Event photos (the first 3 are shown on Home)"
+              images={form.images || []}
+              onChange={(imgs) => setForm({ ...form, images: imgs })}
+            />
+          </div>
 
           <h4 className="adm-section-title adm-wide">Registration Details (/fest-registrations)</h4>
           <Field label="Fest name" placeholder={DEFAULT_FEST_NAME} {...set('festName')} />
@@ -1937,7 +1407,7 @@ export function DhyuthiAdmin({ showToast }) {
           <div className="adm-wide adm-cf-list">
             <div className="adm-cf-head">
               <span className="adm-label">Custom fields ({(form.customFields || []).length})</span>
-              <Button size="sm" icon={Plus} disabled={(form.customFields || []).length >= 25} onClick={addCustomField}>
+              <Button size="sm" icon={Plus} disabled={(form.customFields || []).length >= 25} data-changes onClick={addCustomField}>
                 Add field
               </Button>
             </div>
@@ -1991,6 +1461,7 @@ export function DhyuthiAdmin({ showToast }) {
                       type="button"
                       className="adm-ann-move"
                       disabled={idx === 0}
+                      data-changes
                       onClick={() => moveCustomField(idx, -1)}
                       title="Move up"
                       aria-label="Move field up"
@@ -2001,6 +1472,7 @@ export function DhyuthiAdmin({ showToast }) {
                       type="button"
                       className="adm-ann-move"
                       disabled={idx === (form.customFields || []).length - 1}
+                      data-changes
                       onClick={() => moveCustomField(idx, 1)}
                       title="Move down"
                       aria-label="Move field down"
@@ -2013,6 +1485,7 @@ export function DhyuthiAdmin({ showToast }) {
                       icon={Trash2}
                       title="Remove field"
                       aria-label="Remove field"
+                      data-changes
                       onClick={() => removeCustomField(idx)}
                     />
                   </div>
@@ -2035,18 +1508,10 @@ export function DhyuthiAdmin({ showToast }) {
             placeholder="e.g. Join the group before Friday, bring a laptop, and report at the ECE desk."
             {...set('instructions')}
           />
-
-          <div className="adm-wide">
-            <MultiImagePickerField
-              label="Event photos (first 3 fan out on Home; all show on gallery & Fest Registrations)"
-              images={form.images || []}
-              onChange={(imgs) => setForm({ ...form, images: imgs })}
-            />
-          </div>
         </EditorForm>
       )}
 
-      <div className="adm-list">
+      {!editing && <div className="adm-list">
         {list.length === 0 && (
           <p className="adm-empty">
             No DHYUTHI events yet. Click &ldquo;Add DHYUTHI event&rdquo; to post one.
@@ -2112,18 +1577,21 @@ export function DhyuthiAdmin({ showToast }) {
                     >
                       {regOpen ? 'Stop registrations' : 'Accept registrations'}
                     </Button>
+                    <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: item.id })}>
+                      Photo album
+                    </Button>
                   </div>
                 </div>
               </div>
               <EditDelete
                 name={item.title}
                 onEdit={() => startEdit(item)}
-                onDelete={() => deleteItem(item.id)}
+                onDelete={() => deleteItem(item)}
               />
             </div>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }

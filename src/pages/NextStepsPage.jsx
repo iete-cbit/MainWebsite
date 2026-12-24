@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import QRCode from 'qrcode';
+import { useText } from '../context/SiteDataContext';
 import {
   CheckCircle2,
   MessageCircle,
@@ -24,6 +25,7 @@ import { isWhatsAppUrl } from '../utils/groupLinks';
  *  - Reporting slot / pickup info & important instructions
  */
 export default function NextStepsPage() {
+  const t = useText();
   const { state } = useLocation();
   const data = state?.nextSteps || loadNextSteps();
   const [qrUrl, setQrUrl] = useState('');
@@ -151,7 +153,7 @@ export default function NextStepsPage() {
                 )}
               </div>
               <div className="ns-qr-info">
-                <p className="ns-badge" style={{ color: '#0304d2', marginBottom: '0.3rem' }}>
+                <p className="ns-badge" style={{ color: 'var(--color-iete-600)', marginBottom: '0.3rem' }}>
                   Event Entry Pass
                 </p>
                 <h2 className="ns-card-title">Your Check-In QR Code</h2>
@@ -190,9 +192,9 @@ export default function NextStepsPage() {
               <MessageCircle size={22} />
             </div>
             <div>
-              <h2 className="ns-card-title">Join Groups &amp; Important Links</h2>
+              <h2 className="ns-card-title">{t('shared.confirm.groupsTitle')}</h2>
               <p className="ns-card-sub">
-                All schedules, announcements, venue updates, and coordinator help are shared through these official links.
+                {t('shared.confirm.groupsText')}
               </p>
             </div>
           </div>
@@ -228,7 +230,7 @@ export default function NextStepsPage() {
         {(hasSlot || hasInstructions) && (
           <section className="ns-card">
             <h2 className="ns-card-title" style={{ marginBottom: '0.85rem' }}>
-              Important Information &amp; Next Steps
+              {t('shared.confirm.infoTitle')}
             </h2>
 
             {hasSlot && (

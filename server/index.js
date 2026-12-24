@@ -11,6 +11,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { getPublished } from '../api/_lib/content.js';
+import { pageMeta } from '../src/utils/siteLayout.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -55,19 +57,56 @@ async function loadApiHandler(name) {
   return handler;
 }
 
-function sendStaticFile(res, filePath, isIndex = false) {
+function sendStaticFile(res, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   res.statusCode = 200;
   res.setHeader('Content-Type', contentType);
-  if (isIndex || ext === '.html') {
-    res.setHeader('Cache-Control', 'no-cache');
-  } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+  if (filePath.includes(`${path.sep}assets${path.sep}`)) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   } else {
     res.setHeader('Cache-Control', 'public, max-age=86400');
   }
   fs.createReadStream(filePath).pipe(res);
+}
+
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+let published = null;
+let publishedAt = 0;
+
+/**
+ * index.html with the title, description, icon and link preview (WhatsApp, LinkedIn…) from the
+ * admin panel. If the content can't be read, the page is sent as it was built.
+ */
+async function sendIndex(req, res, indexPath, pathname) {
+  let html = await fs.promises.readFile(indexPath, 'utf8');
+  try {
+    if (!published || Date.now() - publishedAt > 30000) {
+      published = (await getPublished()).content;
+      publishedAt = Date.now();
+    }
+    const { title, text, image } = pageMeta(published, pathname);
+    const site = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`;
+    const picture = image.startsWith('/') ? `${site}${image}` : image;
+    const tags = [
+      ['og:type', 'website'],
+      ['og:title', title],
+      ['og:description', text],
+      ['og:image', picture],
+    ].map(([name, value]) => `<meta property="${name}" content="${escapeHtml(value)}" />`);
+    html = html
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>\n    ${tags.join('\n    ')}`)
+      .replace(/(<meta\s+name="description"\s+content=")[^"]*/, (_, start) => start + escapeHtml(text))
+      .replace(/(<link rel="icon"[^>]*href=")[^"]*/, (_, start) => start + escapeHtml(published.siteDetails.logo));
+  } catch (err) {
+    console.error('[index]', err);
+  }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', MIME_TYPES['.html']);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.end(html);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -115,16 +154,17 @@ const server = http.createServer(async (req, res) => {
     if (
       candidate.startsWith(DIST_DIR + path.sep) &&
       fs.existsSync(candidate) &&
-      fs.statSync(candidate).isFile()
+      fs.statSync(candidate).isFile() &&
+      path.extname(candidate) !== '.html'
     ) {
-      sendStaticFile(res, candidate, false);
+      sendStaticFile(res, candidate);
       return;
     }
 
     // SPA fallback (routes like /admin, /projects/vlsi, /merch, etc.)
     const indexPath = path.join(DIST_DIR, 'index.html');
     if (fs.existsSync(indexPath)) {
-      sendStaticFile(res, indexPath, true);
+      await sendIndex(req, res, indexPath, pathname);
       return;
     }
 
