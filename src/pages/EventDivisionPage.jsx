@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -18,10 +18,12 @@ import {
   BookOpen,
   Phone,
   GraduationCap,
+  CreditCard,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
+import { startCheckout } from '../utils/razorpay';
 import { saveNextSteps } from '../utils/nextStepsStorage';
 import {
   formatEventDate,
@@ -39,8 +41,9 @@ import { useEventDivisions, useNow } from '../utils/useEvents';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import ScrollRevealText from '../components/ScrollRevealText';
 
-export default function EventDivisionPage() {
+export default function EventDivisionPage({ onOpenSimulator }) {
   const { divisionSlug } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { siteData } = useSiteData();
   const student = useStudentProfile();
@@ -51,11 +54,17 @@ export default function EventDivisionPage() {
   const festMap = new Map(getDhyuthiFestEvents(siteData).map((fe) => [fe.id, fe]));
   const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
   const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
+  const activePlanName = hasActiveMember ? String(student.activeMembership.planName || 'IETE-ISF Membership') : '';
 
   const [expandedIds, setExpandedIds] = useState({});
   const [rsvpEvent, setRsvpEvent] = useState(null);
-  const [rsvpDone, setRsvpDone] = useState(false);
-  const [rsvpForm, setRsvpForm] = useState({ name: '', rollNo: '', email: '' });
+  const [rsvpForm, setRsvpForm] = useState({
+    name: '',
+    rollNo: '',
+    email: '',
+    phone: '',
+    college: 'CBIT, Hyderabad',
+  });
 
   useEffect(() => {
     if (!student?.authed) return;
@@ -65,8 +74,11 @@ export default function EventDivisionPage() {
       name: prev.name || p.name || '',
       rollNo: prev.rollNo || acct.rollNo || p.rollNo || '',
       email: prev.email || acct.email || p.email || '',
+      phone: prev.phone || p.phone || '',
+      college: prev.college === 'CBIT, Hyderabad' && p.college ? p.college : prev.college || 'CBIT, Hyderabad',
     }));
   }, [student]);
+
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
   const [openingId, setOpeningId] = useState('');
@@ -77,6 +89,20 @@ export default function EventDivisionPage() {
       if (reg?.eventId) registeredByEventId.set(reg.eventId, reg);
     }
   }
+
+  // If redirected back from /login?next=/events/<slug>?register=<eventId>, auto-open the form
+  const registerParam = searchParams.get('register');
+  useEffect(() => {
+    if (!registerParam || !division || student.loading || !student.authed) return;
+    const target = (division.events || []).find((e) => e.id === registerParam);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('register');
+    setSearchParams(nextParams, { replace: true });
+    if (!target || target.registrationOpen === false) return;
+    if (registeredByEventId.has(target.id)) return;
+    setRsvpEvent(target);
+    setRsvpError('');
+  }, [registerParam, division, student.loading, student.authed]);
 
   const openNextSteps = async (reg) => {
     setOpeningId(reg.id);
@@ -101,35 +127,75 @@ export default function EventDivisionPage() {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const getEventPricing = (evt) => {
+    if (!evt) return { standardFee: 0, discountAmount: 0, finalFee: 0, hasDiscount: false, label: '' };
+    const linked = evt.festLinkedId ? festMap.get(evt.festLinkedId) : null;
+    const source = linked || {
+      standardFee: Number(evt.standardFee) || 0,
+      isfFee: evt.isfFee,
+      planDiscounts: evt.planDiscounts || {},
+    };
+    return computeFestPlanPricing(source, hasActiveMember ? activePlanId : '');
+  };
+
+  const handleStartRegistration = (evt) => {
+    if (student.loading) return;
+    if (!student.authed) {
+      const dest = evt.festLinkedId
+        ? `/fest-registrations?event=${encodeURIComponent(evt.festLinkedId)}`
+        : `/events/${division.slug}?register=${encodeURIComponent(evt.id)}`;
+      navigate(`/login?next=${encodeURIComponent(dest)}`);
+      return;
+    }
+    if (evt.festLinkedId) {
+      navigate(`/fest-registrations?event=${encodeURIComponent(evt.festLinkedId)}`);
+      return;
+    }
+    setRsvpEvent(evt);
+    setRsvpError('');
+  };
+
   const handleReserve = async (e) => {
     e.preventDefault();
+    if (!rsvpEvent) return;
+    if (!student?.authed) {
+      navigate(`/login?next=${encodeURIComponent(`/events/${division.slug}?register=${rsvpEvent.id}`)}`);
+      return;
+    }
+    if (!rsvpForm.name.trim() || !rsvpForm.rollNo.trim() || !rsvpForm.email.trim() || !rsvpForm.phone.trim()) {
+      setRsvpError('Please fill in all required registration fields.');
+      return;
+    }
     setRsvpBusy(true);
     setRsvpError('');
     try {
-      const target = [rsvpEvent.title, formatEventDate(rsvpEvent) || rsvpEvent.date].filter(Boolean).join(' · ');
-      const res = await api('/api/submit', {
-        method: 'POST',
-        body: {
-          type: 'seat',
-          target,
+      const record = await startCheckout(
+        {
+          kind: 'fest',
+          eventId: rsvpEvent.id,
           divisionSlug: division?.slug || '',
-          eventId: rsvpEvent.id || '',
-          ...rsvpForm,
+          college: rsvpForm.college.trim(),
+          leader: {
+            name: rsvpForm.name.trim(),
+            rollNo: rsvpForm.rollNo.trim(),
+            email: rsvpForm.email.trim(),
+            phone: rsvpForm.phone.trim(),
+          },
         },
-      });
-      setRsvpDone(true);
-      const nextSteps = res.nextSteps || {
+        { onOpenSimulator }
+      );
+      const nextSteps = record.nextSteps || {
         kind: 'seat',
-        referenceId: res.id || '',
-        paymentId: '',
-        amount: 0,
-        isTest: false,
-        studentName: rsvpForm.name,
-        rollNo: rsvpForm.rollNo,
-        badge: 'Seat Reservation Received',
-        title: 'Your seat request is in!',
-        subtitle: target,
-        slot: [formatEventDate(rsvpEvent) || rsvpEvent.date, rsvpEvent.venue].filter(Boolean).join(' · '),
+        referenceId: record.id || '',
+        paymentId: record.paymentId || '',
+        amount: Number(record.amount || 0),
+        isTest: record.paymentMode === 'simulator',
+        studentName: rsvpForm.name.trim(),
+        rollNo: rsvpForm.rollNo.trim(),
+        badge: 'Event Registration Confirmed',
+        title: `You're registered for ${rsvpEvent.title}!`,
+        subtitle: [formatEventDate(rsvpEvent) || rsvpEvent.date, rsvpEvent.venue].filter(Boolean).join(' · '),
+        slot: '',
         instructions: '',
         whatsappGroups: [],
         backTo: division?.slug ? `/events/${division.slug}` : '/events',
@@ -512,26 +578,26 @@ export default function EventDivisionPage() {
                             }
                             if (evt.festLinkedId) {
                               return (
-                                <Link
-                                  to={`/fest-registrations?event=${evt.festLinkedId}`}
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartRegistration(evt)}
                                   className="ev-cta-btn"
                                 >
                                   Register in Fest Portal <ArrowRight size={14} />
-                                </Link>
+                                </button>
                               );
                             }
-                            if (evtStatus === 'Upcoming' && !evt.sample) {
+                            if ((evtStatus === 'Upcoming' || evtStatus === 'Ongoing') && !evt.sample) {
+                              const evtPricing = getEventPricing(evt);
+                              const btnFee =
+                                evtPricing.finalFee > 0 ? ` · ₹${evtPricing.finalFee}` : '';
                               return (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setRsvpEvent(evt);
-                                    setRsvpDone(false);
-                                    setRsvpError('');
-                                  }}
+                                  onClick={() => handleStartRegistration(evt)}
                                   className="ev-cta-btn"
                                 >
-                                  <Calendar size={14} /> Reserve Seat
+                                  <Calendar size={14} /> Reserve Seat{btnFee}
                                 </button>
                               );
                             }
@@ -566,38 +632,60 @@ export default function EventDivisionPage() {
         })()}
       </div>
 
-      {/* RSVP Modal */}
-      {rsvpEvent && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setRsvpEvent(null)}
-        >
+      {/* Event Registration & Checkout Modal */}
+      {rsvpEvent && (() => {
+        const modalPricing = getEventPricing(rsvpEvent);
+        const payable = modalPricing.finalFee;
+        return (
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 sm:p-7 space-y-4 modal-pop"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !rsvpBusy && setRsvpEvent(null)}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-lg">Reserve Seat</h3>
-              <button onClick={() => setRsvpEvent(null)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-iete-600 font-semibold">{rsvpEvent.title}</p>
-
-            {rsvpDone ? (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900">
-                Seat request sent for <strong>{rsvpForm.name}</strong> ({rsvpForm.rollNo}). The IETE team will
-                contact you at {rsvpForm.email}.
+            <div
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 sm:p-7 space-y-4 modal-pop"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-display font-bold text-lg">Event Registration</h3>
+                <button type="button" onClick={() => !rsvpBusy && setRsvpEvent(null)} className="cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            ) : (
+              <p className="text-xs text-iete-600 font-semibold">{rsvpEvent.title}</p>
+
+              {hasActiveMember && modalPricing.standardFee > 0 ? (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-emerald-800">
+                      {modalPricing.hasDiscount
+                        ? `Member discount applied (${modalPricing.label})`
+                        : 'Active member detected'}
+                    </div>
+                    <div className="text-emerald-700 mt-0.5">{activePlanName}</div>
+                  </div>
+                  <span className="text-sm font-extrabold text-emerald-900 shrink-0">
+                    {payable === 0 ? 'Free' : `₹${payable}`}
+                  </span>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-iete-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-iete-950">Registration Fee</span>
+                  <span className="text-sm font-extrabold text-iete-950">
+                    {payable === 0 ? 'Free' : `₹${payable}`}
+                  </span>
+                </div>
+              )}
+
               <form onSubmit={handleReserve} className="space-y-3">
                 {rsvpError && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{rsvpError}</div>
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                    {rsvpError}
+                  </div>
                 )}
                 <input
                   type="text"
                   required
-                  placeholder="Full Name"
+                  placeholder="Full Name *"
                   value={rsvpForm.name}
                   onChange={(e) => setRsvpForm({ ...rsvpForm, name: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
@@ -605,7 +693,7 @@ export default function EventDivisionPage() {
                 <input
                   type="text"
                   required
-                  placeholder="Roll Number"
+                  placeholder="Roll Number *"
                   value={rsvpForm.rollNo}
                   onChange={(e) => setRsvpForm({ ...rsvpForm, rollNo: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
@@ -613,23 +701,49 @@ export default function EventDivisionPage() {
                 <input
                   type="email"
                   required
-                  placeholder="Email ID"
+                  placeholder="Email Address *"
                   value={rsvpForm.email}
                   onChange={(e) => setRsvpForm({ ...rsvpForm, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="tel"
+                  required
+                  placeholder="Mobile Number *"
+                  value={rsvpForm.phone}
+                  onChange={(e) => setRsvpForm({ ...rsvpForm, phone: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="College Name *"
+                  value={rsvpForm.college}
+                  onChange={(e) => setRsvpForm({ ...rsvpForm, college: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg"
                 />
                 <button
                   type="submit"
                   disabled={rsvpBusy}
-                  className="w-full py-2.5 rounded-lg bg-iete-600 disabled:opacity-70 text-white font-semibold text-sm cursor-pointer"
+                  className="w-full py-3 rounded-lg bg-iete-600 hover:bg-iete-700 disabled:opacity-70 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {rsvpBusy ? 'Sending...' : 'Reserve Seat'}
+                  {rsvpBusy ? (
+                    'Processing...'
+                  ) : payable > 0 ? (
+                    <>
+                      <CreditCard className="w-4 h-4" /> Pay ₹{payable} &amp; Register
+                    </>
+                  ) : (
+                    <>
+                      <Ticket className="w-4 h-4" /> Complete Registration (Free)
+                    </>
+                  )}
                 </button>
               </form>
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

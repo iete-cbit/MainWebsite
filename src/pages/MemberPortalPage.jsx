@@ -1549,6 +1549,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ? 'Please sign in to apply for CBIT membership.'
               : /^\/projects\/(?:[^/]+\/)?pitch$/.test(safeNext)
               ? 'Please sign in to join a wing or pitch a project.'
+              : /^\/(events\/|fest-registrations)/.test(safeNext)
+              ? 'Please sign in to register for this event.'
               : ''
           }
         />

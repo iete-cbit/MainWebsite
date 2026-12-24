@@ -121,7 +121,10 @@ export default function App() {
             <Route path="/projects/:wingSlug/pitch" element={<ProjectPitchPage />} />
             <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
             <Route path="/events" element={<EventsPage />} />
-            <Route path="/events/:divisionSlug" element={<EventDivisionPage />} />
+            <Route
+              path="/events/:divisionSlug"
+              element={<EventDivisionPage onOpenSimulator={setRazorpaySession} />}
+            />
             <Route
               path="/fest-registrations"
               element={<FestRegistrationsPage onOpenSimulator={setRazorpaySession} />}

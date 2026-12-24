@@ -228,6 +228,13 @@ export default route(async (req, res) => {
     if (matchedEvt && matchedEvt.registrationOpen === false) {
       throw httpError(403, 'Registrations for this event are currently closed.');
     }
+    const seatSession = getMemberSession(req);
+    if (!seatSession?.email) {
+      throw httpError(401, 'Please sign in first to register for this event.');
+    }
+    if (matchedEvt && (matchedEvt.festLinkedId || Number(matchedEvt.standardFee || 0) > 0)) {
+      throw httpError(400, 'Please complete registration through the event checkout form.');
+    }
 
     const festRec = {
       id: makeId('EVT'),

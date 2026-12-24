@@ -497,6 +497,26 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                 Please check back later or contact the CBIT IETE desk.
               </p>
             </div>
+          ) : student.loading ? (
+            <div className="p-6 rounded-xl bg-iete-50 border border-slate-200 text-center text-xs text-slate-600">
+              Checking your sign-in status...
+            </div>
+          ) : !student.authed ? (
+            <div className="p-6 rounded-xl bg-iete-50 border border-slate-200 text-center space-y-4">
+              <h3 className="font-display font-bold text-lg text-iete-950">
+                Sign in to Register
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Please sign in with your student account first to fill out the registration form,
+                apply any IETE member discount automatically, and receive your entry QR pass.
+              </p>
+              <Link
+                to={`/login?next=${encodeURIComponent(`/fest-registrations?event=${selectedEvent.id}`)}`}
+                className="w-full py-3 rounded-xl bg-iete-600 hover:bg-iete-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2"
+              >
+                Sign in to Continue <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {hasActiveMember ? (

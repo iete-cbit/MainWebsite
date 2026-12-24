@@ -247,7 +247,7 @@ export function EventsAdmin({ showToast }) {
           id: activeRegEvent.festLinkedId || activeRegEvent.id,
           name: activeRegEvent.title,
           slug: activeRegEvent.id,
-          hasPayments: Boolean(activeRegEvent.festLinkedId),
+          hasPayments: Boolean(activeRegEvent.festLinkedId) || Number(activeRegEvent.standardFee || 0) > 0,
           registrationOpen: activeRegEvent.registrationOpen !== false,
           onToggleOpen: () => toggleEventRegistration(activeRegEvent),
           onBack: () => {

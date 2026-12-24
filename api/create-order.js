@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
 import { getPublished } from './_lib/content.js';
-import { incrWithTtl } from './_lib/store.js';
+import { incrWithTtl, hgetall } from './_lib/store.js';
 import { saveRecord, publicReceipt } from './_lib/records.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
@@ -22,6 +22,7 @@ import {
   normalizeFormConfig,
   validateAndCleanCustomAnswers,
 } from '../src/utils/dhyuthi.js';
+import { formatEventDate } from '../src/utils/eventDetails.js';
 import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
 import {
   priceMerch,
@@ -223,6 +224,59 @@ async function buildMembership(body, content, { student } = {}) {
   };
 }
 
+function findCheckoutEvent(content, eventId, divisionSlug = '') {
+  const festMatch = getDhyuthiFestEvents(content).find((e) => e.id === eventId);
+  if (festMatch) return { event: festMatch, isSeat: false };
+
+  const divs = Array.isArray(content.eventDivisions) ? content.eventDivisions : [];
+  const search = (restrictDiv) => {
+    for (const d of divs) {
+      if (restrictDiv && d.slug !== restrictDiv) continue;
+      const evt = (d.events || []).find((e) => e.id === eventId);
+      if (!evt) continue;
+      if (evt.festLinkedId) {
+        const linked = getDhyuthiFestEvents(content).find((fe) => fe.id === evt.festLinkedId);
+        if (linked) return { event: linked, isSeat: false };
+      }
+      const hasStd =
+        evt.standardFee !== '' && evt.standardFee !== null && evt.standardFee !== undefined;
+      return {
+        isSeat: true,
+        event: {
+          id: evt.id,
+          name: evt.title,
+          date: formatEventDate(evt) || evt.date || '',
+          venue: evt.venue || '',
+          divisionSlug: d.slug,
+          registrationOpen: evt.registrationOpen !== false,
+          standardFee: hasStd ? Math.max(0, Number(evt.standardFee) || 0) : 0,
+          isfFee: evt.isfFee,
+          planDiscounts: evt.planDiscounts && typeof evt.planDiscounts === 'object' ? evt.planDiscounts : {},
+          minTeam: 1,
+          maxTeam: 1,
+          tracks: [],
+          formConfig: normalizeFormConfig({
+            formConfig: {
+              showTeamName: false,
+              requireTeamName: false,
+              showCollege: true,
+              requireCollege: false,
+              showTrack: false,
+              requireTrack: false,
+              showTeammates: false,
+            },
+            minTeam: 1,
+            maxTeam: 1,
+          }),
+          customFields: [],
+        },
+      };
+    }
+    return null;
+  };
+  return (divisionSlug && search(divisionSlug)) || search('');
+}
+
 async function buildFest(body, content, { session, student } = {}) {
   const leader = {
     name: clean(body.leader?.name, 80),
@@ -231,10 +285,10 @@ async function buildFest(body, content, { session, student } = {}) {
     phone: clean(body.leader?.phone, 20),
   };
   requireFields(leader, [
-    ['name', 'the team leader name'],
-    ['rollNo', 'the team leader Roll No'],
-    ['email', 'the team leader email'],
-    ['phone', 'the team leader phone'],
+    ['name', 'your full name'],
+    ['rollNo', 'your Roll No'],
+    ['email', 'your email address'],
+    ['phone', 'your mobile number'],
   ]);
 
   // Auto-detect active, HQ-approved, non-expired membership from the signed-in student account.
@@ -262,14 +316,37 @@ async function buildFest(body, content, { session, student } = {}) {
     }
   }
 
-  const priced = priceFest(getDhyuthiFestEvents(content), clean(body.eventId, 80), {
+  const targetEventId = clean(body.eventId, 80);
+  const found = findCheckoutEvent(content, targetEventId, clean(body.divisionSlug, 80));
+  if (!found) {
+    throw httpError(400, 'Selected event is no longer open for registration.');
+  }
+  const { event: targetEvent, isSeat } = found;
+  if (targetEvent.registrationOpen === false) {
+    throw httpError(403, `Registrations for ${targetEvent.name || 'this event'} are currently closed.`);
+  }
+
+  // Block duplicate confirmed/paid registration for the same signed-in student & event
+  const allFest = await hgetall('records:fest');
+  const studentEmail = normalizeEmail(session?.email || leader.email);
+  const already = allFest.find(
+    (f) =>
+      (f.status === 'paid' || f.status === 'confirmed') &&
+      f.eventId === targetEvent.id &&
+      [f.leader?.email, f.customer?.email].some((e) => e && normalizeEmail(e) === studentEmail)
+  );
+  if (already) {
+    throw httpError(
+      409,
+      'You are already registered for this event. Open “View Group & Info” to see your QR pass and links.'
+    );
+  }
+
+  const priced = priceFest([targetEvent], targetEvent.id, {
     isIsfMember,
     planId: appliedPlanId,
   });
   const { event, total, standardFee, memberDiscount, discountAmount } = priced;
-  if (event.registrationOpen === false) {
-    throw httpError(403, `Registrations for ${event.name || 'this event'} are currently closed.`);
-  }
   const fc = normalizeFormConfig(event);
 
   const rawTeamName = fc.showTeamName ? clean(body.teamName, 80) : '';
@@ -309,8 +386,9 @@ async function buildFest(body, content, { session, student } = {}) {
   if (customErr) throw httpError(400, customErr);
 
   return {
-    id: makeId('FEST'),
+    id: makeId(isSeat ? 'EVT' : 'FEST'),
     kind: 'fest',
+    ...(isSeat ? { source: 'seat', divisionSlug: event.divisionSlug || '' } : {}),
     eventId: event.id,
     eventName: event.name,
     eventDate: event.date,
@@ -333,7 +411,7 @@ async function buildFest(body, content, { session, student } = {}) {
     waiverVerified,
     customer: { name: leader.name, email: leader.email, phone: leader.phone, rollNo: leader.rollNo },
     amount: total,
-    description: `Fest Registration: ${event.name}`,
+    description: isSeat ? `Event Registration: ${event.name}` : `Fest Registration: ${event.name}`,
   };
 }
 
@@ -366,6 +444,11 @@ export default route(async (req, res) => {
 
   const session = getMemberSession(req);
   const student = session ? await getStudentByEmail(session.email) : null;
+
+  // Event & fest registrations always require signing in first.
+  if (body.kind === 'fest' && !session?.email) {
+    throw httpError(401, 'Please sign in first to register for this event.');
+  }
 
   // Membership applications are strictly for logged-in CBIT students.
   if (body.kind === 'membership') {
