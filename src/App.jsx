@@ -20,6 +20,7 @@ import EventDivisionPage from './pages/EventDivisionPage';
 import FestRegistrationsPage from './pages/FestRegistrationsPage';
 import VaultPage from './pages/VaultPage';
 import ChatStudentPage from './pages/ChatStudentPage';
+import NextStepsPage from './pages/NextStepsPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
@@ -142,6 +143,7 @@ export default function App() {
             ))}
             <Route path="/merch" element={<Navigate to="/vault" replace />} />
             <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
+            <Route path="/next-steps" element={<NextStepsPage />} />
             {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
               <Route
                 key={routePath}

@@ -430,7 +430,7 @@ function useOverviewStats() {
         toHandOver: merch.filter((r) => isPaid(r) && r.fulfilment !== 'collected').length,
         orders: merch.filter(isPaid).length,
         members: members.filter(isPaid).length,
-        registrations: fest.filter(isPaid).length,
+        registrations: fest.filter((r) => isPaid(r) && r.source !== 'seat').length,
         pending: [...merch, ...members, ...fest].filter((r) => r.status === 'pending').length,
         newMessages: messages.filter((m) => m.status === 'new').length,
         profileRequests: profiles.filter((p) => p.status === 'pending').length,
@@ -902,7 +902,7 @@ export default function AdminPage() {
           {activeTab === 'inbox' && <InboxAdmin showToast={showToast} />}
           {activeTab === 'announcements' && <AnnouncementsAdmin />}
           {(activeTab === 'dhyuthi' || activeTab === 'fest') && <DhyuthiAdmin />}
-          {activeTab === 'events' && <EventsAdmin />}
+          {activeTab === 'events' && <EventsAdmin showToast={showToast} />}
           {activeTab === 'merch' && <MerchAdmin section="merchProducts" />}
           {activeTab === 'vault-ids' && <MerchAdmin section="vaultIds" />}
           {activeTab === 'wings' && <WingsAdmin />}

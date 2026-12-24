@@ -12,6 +12,7 @@ import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp 
 import { getPublished } from './_lib/content.js';
 import { incrWithTtl } from './_lib/store.js';
 import { saveRecord, publicReceipt } from './_lib/records.js';
+import { resolveNextSteps } from './_lib/nextSteps.js';
 import { sendRecordConfirmationEmails } from './_lib/brevo.js';
 import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.js';
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
@@ -392,7 +393,11 @@ export default route(async (req, res) => {
     record.paidAt = record.createdAt;
     await saveRecord(record);
     await sendRecordConfirmationEmails(record);
-    return sendJson(res, 200, { free: true, record: publicReceipt(record) });
+    return sendJson(res, 200, {
+      free: true,
+      record: publicReceipt(record),
+      nextSteps: resolveNextSteps(record, content),
+    });
   }
 
   const mode = paymentMode();

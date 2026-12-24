@@ -210,15 +210,21 @@ export default function HeroCarousel({ slides }) {
                 <h3 className="sym-title">{item.title}</h3>
                 <p className="sym-subtitle">{item.subtitle}</p>
                 {item.caption && <p className="sym-photo-note">{item.caption}</p>}
-                <div className="sym-actions">
-                  <Link to={item.primaryCta.to} className="sym-btn-primary">
-                    <span>{item.primaryCta.label}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                  <Link to={item.secondaryCta.to} className="sym-btn-link">
-                    {item.secondaryCta.label}
-                  </Link>
-                </div>
+                {(item.primaryCta?.to || item.secondaryCta?.to) && (
+                  <div className="sym-actions">
+                    {item.primaryCta?.to && item.primaryCta?.label && (
+                      <Link to={item.primaryCta.to} className="sym-btn-primary">
+                        <span>{item.primaryCta.label}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                    )}
+                    {item.secondaryCta?.to && item.secondaryCta?.label && (
+                      <Link to={item.secondaryCta.to} className="sym-btn-link">
+                        {item.secondaryCta.label}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

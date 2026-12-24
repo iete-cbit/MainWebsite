@@ -140,7 +140,7 @@ function drawCertificate(canvas, cert, logoImg) {
 
   ctx.fillStyle = '#475569';
   ctx.font = '600 20px "Plus Jakarta Sans", Arial, sans-serif';
-  ctx.fillText('Department of Electronics & Communication Engineering  ·  IETE Student Forum (ISF)', W / 2, 314);
+  ctx.fillText('Chaitanya Bharathi Institute of Technology  ·  IETE Student Forum (ISF)', W / 2, 314);
 
   // Certificate Title
   ctx.fillStyle = '#0304d2';
@@ -214,7 +214,7 @@ function drawCertificate(canvas, cert, logoImg) {
 
   ctx.fillStyle = '#64748b';
   ctx.font = '500 16px "Plus Jakarta Sans", Arial, sans-serif';
-  ctx.fillText('Dept. of ECE, CBIT Hyderabad', 385, sigY + 60);
+  ctx.fillText('CBIT, Hyderabad', 385, sigY + 60);
   ctx.fillText('CBIT IETE Student Forum', W - 385, sigY + 60);
 
   // Center certificate verification metadata
@@ -356,7 +356,7 @@ function downloadPaymentReceipt(payment, profile) {
         <span>Amount</span>
         <span>${escapeHtml(payment.amount === 0 ? 'Free (₹0)' : formatInr(payment.amount))}</span>
       </div>
-      <div class="note">Chaitanya Bharathi Institute of Technology · Dept. of ECE · Hyderabad<br/>Generated from the official CBIT IETE Student &amp; Member Portal.</div>
+      <div class="note">Chaitanya Bharathi Institute of Technology · IETE Student Forum · Hyderabad<br/>Generated from the official CBIT IETE Student &amp; Member Portal.</div>
     </div>
   </div>
 </body>
@@ -1713,7 +1713,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
                 </div>
                 <div>
                   <div className="mp-pass-org">CBIT IETE Student Forum</div>
-                  <div className="mp-pass-dept">Dept. of ECE · Hyderabad</div>
+                  <div className="mp-pass-dept">CBIT · Hyderabad</div>
                 </div>
               </div>
               {m.hqStatus === 'accepted' ? (

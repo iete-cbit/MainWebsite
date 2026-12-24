@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -20,8 +20,9 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { useStudentProfile } from '../utils/useStudentProfile';
+import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
+import { saveNextSteps } from '../utils/nextStepsStorage';
 import {
   formatEventDate,
   formatEventDuration,
@@ -40,6 +41,7 @@ import ScrollRevealText from '../components/ScrollRevealText';
 
 export default function EventDivisionPage() {
   const { divisionSlug } = useParams();
+  const navigate = useNavigate();
   const { siteData } = useSiteData();
   const student = useStudentProfile();
   const { membershipPlans = [] } = siteData;
@@ -67,6 +69,33 @@ export default function EventDivisionPage() {
   }, [student]);
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
+  const [openingId, setOpeningId] = useState('');
+
+  const registeredByEventId = new Map();
+  if (student?.authed && Array.isArray(student.festRegistrations)) {
+    for (const reg of student.festRegistrations) {
+      if (reg?.eventId) registeredByEventId.set(reg.eventId, reg);
+    }
+  }
+
+  const openNextSteps = async (reg) => {
+    setOpeningId(reg.id);
+    try {
+      const res = await api(
+        `/api/member?action=next-steps&kind=fest&id=${encodeURIComponent(reg.id)}`
+      );
+      if (res?.nextSteps) {
+        saveNextSteps(res.nextSteps);
+        navigate('/next-steps', { state: { nextSteps: res.nextSteps } });
+        return;
+      }
+    } catch {
+      // Fallback to Student Portal if server lookup fails
+    } finally {
+      setOpeningId('');
+    }
+    navigate('/login');
+  };
 
   const toggleExpand = (id) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -78,8 +107,38 @@ export default function EventDivisionPage() {
     setRsvpError('');
     try {
       const target = [rsvpEvent.title, formatEventDate(rsvpEvent) || rsvpEvent.date].filter(Boolean).join(' · ');
-      await api('/api/submit', { method: 'POST', body: { type: 'seat', target, ...rsvpForm } });
+      const res = await api('/api/submit', {
+        method: 'POST',
+        body: {
+          type: 'seat',
+          target,
+          divisionSlug: division?.slug || '',
+          eventId: rsvpEvent.id || '',
+          ...rsvpForm,
+        },
+      });
       setRsvpDone(true);
+      const nextSteps = res.nextSteps || {
+        kind: 'seat',
+        referenceId: res.id || '',
+        paymentId: '',
+        amount: 0,
+        isTest: false,
+        studentName: rsvpForm.name,
+        rollNo: rsvpForm.rollNo,
+        badge: 'Seat Reservation Received',
+        title: 'Your seat request is in!',
+        subtitle: target,
+        slot: [formatEventDate(rsvpEvent) || rsvpEvent.date, rsvpEvent.venue].filter(Boolean).join(' · '),
+        instructions: '',
+        whatsappGroups: [],
+        backTo: division?.slug ? `/events/${division.slug}` : '/events',
+        backLabel: 'Back to Events',
+      };
+      saveNextSteps(nextSteps);
+      notifyStudentAuthChange();
+      setRsvpEvent(null);
+      navigate('/next-steps', { state: { nextSteps } });
     } catch (err) {
       setRsvpError(err.message);
     } finally {
@@ -414,26 +473,70 @@ export default function EventDivisionPage() {
                             <span />
                           )}
 
-                          {evtStatus === 'Completed' ? null : evt.festLinkedId ? (
-                            <Link
-                              to={`/fest-registrations?event=${evt.festLinkedId}`}
-                              className="ev-cta-btn"
-                            >
-                              Register in Fest Portal <ArrowRight size={14} />
-                            </Link>
-                          ) : evtStatus === 'Upcoming' && !evt.sample ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRsvpEvent(evt);
-                                setRsvpDone(false);
-                                setRsvpError('');
-                              }}
-                              className="ev-cta-btn"
-                            >
-                              <Calendar size={14} /> Reserve Seat
-                            </button>
-                          ) : null}
+                          {(() => {
+                            const existingReg =
+                              registeredByEventId.get(evt.id) ||
+                              (evt.festLinkedId ? registeredByEventId.get(evt.festLinkedId) : null);
+                            if (existingReg) {
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={openingId === existingReg.id}
+                                  onClick={() => openNextSteps(existingReg)}
+                                  className="ev-cta-btn"
+                                  style={{ backgroundColor: '#16a34a' }}
+                                >
+                                  <CheckCircle2 size={14} />
+                                  {openingId === existingReg.id ? 'Opening...' : 'View Group & Info'}
+                                  <ArrowRight size={14} />
+                                </button>
+                              );
+                            }
+                            if (evtStatus === 'Completed') return null;
+                            if (evt.registrationOpen === false) {
+                              return (
+                                <span
+                                  className="ev-pill"
+                                  style={{
+                                    backgroundColor: '#fef2f2',
+                                    color: '#b91c1c',
+                                    border: '1px solid #fecaca',
+                                    padding: '0.52rem 0.95rem',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  Registrations Closed
+                                </span>
+                              );
+                            }
+                            if (evt.festLinkedId) {
+                              return (
+                                <Link
+                                  to={`/fest-registrations?event=${evt.festLinkedId}`}
+                                  className="ev-cta-btn"
+                                >
+                                  Register in Fest Portal <ArrowRight size={14} />
+                                </Link>
+                              );
+                            }
+                            if (evtStatus === 'Upcoming' && !evt.sample) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRsvpEvent(evt);
+                                    setRsvpDone(false);
+                                    setRsvpError('');
+                                  }}
+                                  className="ev-cta-btn"
+                                >
+                                  <Calendar size={14} /> Reserve Seat
+                                </button>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
                       </article>
                     );

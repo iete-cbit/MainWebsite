@@ -401,6 +401,49 @@ export default route(async (req, res) => {
     );
   }
 
+  if (action === 'checkin-qr') {
+    const raw = clean(body.payload, 240);
+    if (!raw) throw httpError(400, 'Scan or enter a valid QR pass code.');
+    let passId = raw;
+    let qrRoll = '';
+    const match = /^CBIT-IETE:FEST:([^:]+)(?::(.*))?$/i.exec(raw);
+    if (match) {
+      passId = match[1].trim();
+      qrRoll = String(match[2] || '').trim().toUpperCase();
+    }
+    const rec = await getRecord('fest', passId);
+    const expectedEventId = clean(body.expectedEventId, 80);
+    if (expectedEventId && rec.eventId !== expectedEventId) {
+      throw httpError(400, `Wrong event: this pass belongs to "${rec.eventName || 'another event'}".`);
+    }
+    if (rec.status !== 'paid' && rec.status !== 'confirmed') {
+      throw httpError(400, `Payment is not confirmed for ${rec.id} (status: ${rec.status || 'pending'}).`);
+    }
+    const recRoll = String(rec.leader?.rollNo || rec.customer?.rollNo || '').trim().toUpperCase();
+    if (qrRoll && recRoll && qrRoll !== recRoll) {
+      throw httpError(400, 'QR pass roll number does not match this registration.');
+    }
+    if (rec.checkedIn) {
+      return sendJson(res, 200, {
+        ok: true,
+        alreadyCheckedIn: true,
+        record: rec,
+        message: `${rec.leader?.name || rec.teamName || rec.id} already checked in${
+          rec.checkedInAt ? ` at ${new Date(rec.checkedInAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''
+        }.`,
+      });
+    }
+    rec.checkedIn = true;
+    rec.checkedInAt = new Date().toISOString();
+    const saved = await saveRecord(rec);
+    return sendJson(res, 200, {
+      ok: true,
+      alreadyCheckedIn: false,
+      record: saved,
+      message: `${saved.leader?.name || saved.teamName || saved.id} checked in!`,
+    });
+  }
+
   if (action === 'update') {
     const rec = await getRecord(body.kind, body.id);
     applyPatch(rec, body.patch);

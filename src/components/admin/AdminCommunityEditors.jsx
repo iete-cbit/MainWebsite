@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, Check, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, ArrowUp, ArrowDown, Eye, EyeOff, Megaphone, Upload, Video, X } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { MEMBERSHIP_PLANS } from '../../data/siteData';
 import {
@@ -14,8 +14,11 @@ import {
 } from '../../utils/dhyuthi';
 import { PlanDiscountsEditor } from './AdminCatalogEditors';
 import { AnnouncementTicker, safeAnnouncementLink } from '../AnnouncementBar';
+import { parseHeroVideoUrl } from '../WelcomeSection';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
+import GroupLinksEditor from './GroupLinksEditor';
+import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
 export function WingsAdmin() {
@@ -457,7 +460,34 @@ export function MembershipAdmin() {
     badge: '',
     description: '',
     perksText: '',
+    whatsappLink: '',
+    groupLinks: [],
+    instructions: '',
   });
+  const [memberLinks, setMemberLinks] = useState(() =>
+    groupLinksForEditor(
+      siteData.aboutConfig?.membershipGroupLinks,
+      siteData.aboutConfig?.membershipWhatsappLink,
+      'Join IETE–ISF Members WhatsApp Group'
+    )
+  );
+  const [memberNotes, setMemberNotes] = useState(siteData.aboutConfig?.membershipInstructions || '');
+  const [memberSaved, setMemberSaved] = useState(false);
+
+  const saveMemberDefaults = (e) => {
+    e.preventDefault();
+    const cleanLinks = normalizeGroupLinks(memberLinks, '', 'Join IETE–ISF Members WhatsApp Group');
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      membershipWhatsappLink: cleanLinks[0]?.url || '',
+      membershipGroupLinks: cleanLinks,
+      membershipInstructions: memberNotes.trim(),
+      membershipOpen: prev?.membershipOpen ?? true,
+    }));
+    setMemberLinks(groupLinksForEditor(cleanLinks, '', 'Join IETE–ISF Members WhatsApp Group'));
+    setMemberSaved(true);
+    setTimeout(() => setMemberSaved(false), 2500);
+  };
 
   const startNew = () => {
     setEditing('new');
@@ -471,12 +501,27 @@ export function MembershipAdmin() {
       badge: '',
       description: '',
       perksText: 'Member discounts on fest events\nJoin project wings & pitch projects',
+      whatsappLink: '',
+      groupLinks: [],
+      instructions: '',
     });
   };
 
   const startEdit = (plan) => {
     setEditing(plan.id);
-    setForm({ ...plan, year: plan.year || '', mrp: plan.mrp ?? '', perksText: plan.perks.join('\n') });
+    setForm({
+      ...plan,
+      year: plan.year || '',
+      mrp: plan.mrp ?? '',
+      perksText: plan.perks.join('\n'),
+      whatsappLink: plan.whatsappLink || '',
+      groupLinks: groupLinksForEditor(
+        plan.groupLinks,
+        plan.whatsappLink,
+        plan.name ? `Join ${plan.name} WhatsApp Group` : 'Join Members WhatsApp Group'
+      ),
+      instructions: plan.instructions || '',
+    });
   };
 
   const loadYearDefaults = () => {
@@ -500,6 +545,9 @@ export function MembershipAdmin() {
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
+      whatsappLink: normalizeGroupLinks(form.groupLinks, '', 'Join Members WhatsApp Group')[0]?.url || '',
+      groupLinks: normalizeGroupLinks(form.groupLinks, '', 'Join Members WhatsApp Group'),
+      instructions: (form.instructions || '').trim(),
     };
     updateSection('membershipPlans', (prev) =>
       editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? record : p))
@@ -522,6 +570,34 @@ export function MembershipAdmin() {
         <Button icon={Plus} onClick={startNew}>Add plan</Button>
         <Button onClick={loadYearDefaults}>Load year defaults (₹813 / ₹625 / ₹438)</Button>
       </PageHeader>
+
+      <form onSubmit={saveMemberDefaults} className="adm-card">
+        <div className="adm-card-head">
+          <h3>Default Members group links &amp; next steps</h3>
+          <Button type="submit" size="sm" variant="primary">
+            {memberSaved ? 'Saved!' : 'Save'}
+          </Button>
+        </div>
+        <p className="adm-muted">
+          Buttons shown on the confirmation page right after any student submits a membership application (alongside any plan-specific links below).
+        </p>
+        <div className="adm-fields">
+          <GroupLinksEditor
+            links={memberLinks}
+            onChange={setMemberLinks}
+            title="Default member links"
+            labelPlaceholder="e.g. Join IETE–ISF Members WhatsApp Group"
+          />
+          <Field
+            label="Important instructions (optional)"
+            wide
+            rows={2}
+            placeholder="e.g. Check your portal for your interview date & time."
+            value={memberNotes}
+            onChange={setMemberNotes}
+          />
+        </div>
+      </form>
 
       {editing && (
         <EditorForm
@@ -557,6 +633,19 @@ export function MembershipAdmin() {
           <Field label="Badge" {...set('badge')} />
           <Field label="Description" wide rows={2} {...set('description')} />
           <Field label="Perks (one per line)" wide rows={4} {...set('perksText')} />
+          <h4 className="adm-section-title adm-wide">After application (optional plan-specific links &amp; notes)</h4>
+          <GroupLinksEditor
+            links={form.groupLinks || []}
+            onChange={(next) => setForm({ ...form, groupLinks: next })}
+            labelPlaceholder="e.g. Join 2nd Year Members WhatsApp Group"
+          />
+          <Field
+            label="Important instructions for this plan (optional)"
+            wide
+            rows={2}
+            placeholder="e.g. 2nd Year orientation schedule & interview details."
+            {...set('instructions')}
+          />
         </EditorForm>
       )}
 
@@ -587,23 +676,211 @@ export function MembershipAdmin() {
 
 export function SiteSettingsAdmin() {
   const { siteData, updateSection } = useSiteData();
-  const [about, setAbout] = useState(siteData.aboutConfig);
-  const [stats, setStats] = useState(siteData.impactStats);
-  const [slides, setSlides] = useState(siteData.heroSlides);
-  const [galleryUrls, setGalleryUrls] = useState(
+  const [tab, setTab] = useState('welcome'); // 'welcome' | 'slides' | 'stats' | 'about'
+
+  // Welcome & Hero Video state
+  const [welcome, setWelcome] = useState({
+    introQuote: siteData.aboutConfig?.introQuote || '',
+    chapterTitle: siteData.aboutConfig?.chapterTitle || '',
+    chapterSubtitle: siteData.aboutConfig?.chapterSubtitle || '',
+    heroVideoUrl: siteData.aboutConfig?.heroVideoUrl || '',
+    heroVideoPoster: siteData.aboutConfig?.heroVideoPoster || '',
+    heroVideoOverlay:
+      siteData.aboutConfig?.heroVideoOverlay !== undefined
+        ? Number(siteData.aboutConfig.heroVideoOverlay)
+        : 0.58,
+  });
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState('');
+  const [welcomeSaved, setWelcomeSaved] = useState(false);
+
+  // Carousel Slides state (saves live immediately on save/delete/reorder!)
+  const slides = Array.isArray(siteData.heroSlides) ? siteData.heroSlides : [];
+  const [editingSlide, setEditingSlide] = useState(null); // null | 'new' | slide.id
+  const [slideForm, setSlideForm] = useState({
+    id: '',
+    eyebrow: '',
+    title: '',
+    subtitle: '',
+    image: '/images/hero-electronics-lab.jpg',
+    caption: '',
+    primaryLabel: '',
+    primaryTo: '',
+    secondaryLabel: '',
+    secondaryTo: '',
+  });
+
+  // Numbers & Gallery state
+  const [stats, setStats] = useState(() =>
+    Array.isArray(siteData.impactStats) ? siteData.impactStats.map((s) => ({ ...s })) : []
+  );
+  const [galleryUrls, setGalleryUrls] = useState(() =>
     (siteData.campusGallery || []).map((g) => g.image)
   );
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [statsSaved, setStatsSaved] = useState(false);
 
-  const saveSettings = (e) => {
+  // About & Contact state
+  const [about, setAbout] = useState({
+    email: siteData.aboutConfig?.email || '',
+    mottoSanskrit: siteData.aboutConfig?.mottoSanskrit || '',
+    mottoEnglish: siteData.aboutConfig?.mottoEnglish || '',
+    address: siteData.aboutConfig?.address || '',
+  });
+  const [aboutSaved, setAboutSaved] = useState(false);
+
+  const flash = (setter) => {
+    setter(true);
+    setTimeout(() => setter(false), 2500);
+  };
+
+  /* ---- Welcome & Video ---- */
+  const handleVideoFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVideoError('');
+    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) {
+      setVideoError('Please choose an MP4, WebM, or MOV video file.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setVideoError('Video is larger than 25 MB. Compress it or paste a direct .mp4 / YouTube URL.');
+      return;
+    }
+    setVideoUploading(true);
+    try {
+      const res = await fetch('/api/video', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status}).`);
+      setWelcome((prev) => ({ ...prev, heroVideoUrl: data.url }));
+      updateSection('aboutConfig', (prev) => ({
+        ...prev,
+        heroVideoUrl: data.url,
+        membershipOpen: prev?.membershipOpen ?? true,
+      }));
+      flash(setWelcomeSaved);
+    } catch (err) {
+      setVideoError(err.message);
+    } finally {
+      setVideoUploading(false);
+    }
+  };
+
+  const saveWelcome = (e) => {
     e.preventDefault();
+    setVideoError('');
     updateSection('aboutConfig', (prev) => ({
       ...prev,
-      ...about,
-      membershipOpen: prev?.membershipOpen ?? about?.membershipOpen ?? true,
+      ...welcome,
+      heroVideoUrl: String(welcome.heroVideoUrl || '').trim(),
+      heroVideoPoster: String(welcome.heroVideoPoster || '').trim(),
+      heroVideoOverlay: Math.min(0.88, Math.max(0.25, Number(welcome.heroVideoOverlay) || 0.58)),
+      membershipOpen: prev?.membershipOpen ?? true,
     }));
-    updateSection('impactStats', stats);
-    updateSection('heroSlides', slides);
+    flash(setWelcomeSaved);
+  };
+
+  const removeVideo = () => {
+    setWelcome((prev) => ({ ...prev, heroVideoUrl: '' }));
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      heroVideoUrl: '',
+      membershipOpen: prev?.membershipOpen ?? true,
+    }));
+    flash(setWelcomeSaved);
+  };
+
+  /* ---- Carousel Slides ---- */
+  const startNewSlide = () => {
+    setEditingSlide('new');
+    setSlideForm({
+      id: `slide-${Date.now()}`,
+      eyebrow: 'CBIT IETE STUDENT FORUM',
+      title: '',
+      subtitle: '',
+      image: '/images/hero-electronics-lab.jpg',
+      caption: '',
+      primaryLabel: 'Explore More',
+      primaryTo: '/membership',
+      secondaryLabel: '',
+      secondaryTo: '',
+    });
+  };
+
+  const startEditSlide = (sl) => {
+    setEditingSlide(sl.id);
+    setSlideForm({
+      id: sl.id,
+      eyebrow: sl.eyebrow || '',
+      title: sl.title || '',
+      subtitle: sl.subtitle || '',
+      image: sl.image || '/images/hero-electronics-lab.jpg',
+      caption: sl.caption || '',
+      primaryLabel: sl.primaryCta?.label || '',
+      primaryTo: sl.primaryCta?.to || '',
+      secondaryLabel: sl.secondaryCta?.label || '',
+      secondaryTo: sl.secondaryCta?.to || '',
+    });
+  };
+
+  const saveSlide = (e) => {
+    e.preventDefault();
+    const record = {
+      id: slideForm.id,
+      eyebrow: slideForm.eyebrow.trim(),
+      title: slideForm.title.trim(),
+      subtitle: slideForm.subtitle.trim(),
+      image: slideForm.image || '/images/hero-electronics-lab.jpg',
+      caption: slideForm.caption.trim(),
+      primaryCta:
+        slideForm.primaryLabel.trim() && slideForm.primaryTo.trim()
+          ? { label: slideForm.primaryLabel.trim(), to: slideForm.primaryTo.trim() }
+          : null,
+      secondaryCta:
+        slideForm.secondaryLabel.trim() && slideForm.secondaryTo.trim()
+          ? { label: slideForm.secondaryLabel.trim(), to: slideForm.secondaryTo.trim() }
+          : null,
+    };
+    updateSection('heroSlides', (prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      return editingSlide === 'new'
+        ? [...current, record]
+        : current.map((s) => (s.id === editingSlide ? record : s));
+    });
+    setEditingSlide(null);
+  };
+
+  const moveSlide = (idx, delta) => {
+    updateSection('heroSlides', (prev) => {
+      const current = [...(Array.isArray(prev) ? prev : [])];
+      const target = idx + delta;
+      if (target < 0 || target >= current.length) return current;
+      const [moved] = current.splice(idx, 1);
+      current.splice(target, 0, moved);
+      return current;
+    });
+  };
+
+  const deleteSlide = (id) => {
+    if (!window.confirm('Delete this carousel slide?')) return;
+    updateSection('heroSlides', (prev) =>
+      (Array.isArray(prev) ? prev : []).filter((s) => s.id !== id)
+    );
+    if (editingSlide === id) setEditingSlide(null);
+  };
+
+  /* ---- Numbers & Gallery ---- */
+  const saveStatsAndGallery = (e) => {
+    e.preventDefault();
+    updateSection(
+      'impactStats',
+      stats.filter((s) => String(s.value || '').trim() || String(s.label || '').trim())
+    );
     updateSection(
       'campusGallery',
       galleryUrls.map((url, idx) => ({
@@ -613,79 +890,370 @@ export function SiteSettingsAdmin() {
         image: url,
       }))
     );
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    flash(setStatsSaved);
   };
 
-  const change = (list, setList, idx, key) => ({
-    value: list[idx][key],
-    onChange: (v) => setList(list.map((item, i) => (i === idx ? { ...item, [key]: v } : item))),
-  });
+  /* ---- About & Contact ---- */
+  const saveAbout = (e) => {
+    e.preventDefault();
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      ...about,
+      membershipOpen: prev?.membershipOpen ?? true,
+    }));
+    flash(setAboutSaved);
+  };
+
+  const setW = (key) => ({ value: welcome[key], onChange: (v) => setWelcome({ ...welcome, [key]: v }) });
+  const setS = (key) => ({ value: slideForm[key], onChange: (v) => setSlideForm({ ...slideForm, [key]: v }) });
   const setA = (key) => ({ value: about[key], onChange: (v) => setAbout({ ...about, [key]: v }) });
+  const parsedVideo = parseHeroVideoUrl(welcome.heroVideoUrl);
 
   return (
-    <form onSubmit={saveSettings} className="adm-main">
-      <PageHeader title="Hero & About" text="Opening quote, homepage slides, numbers and photos, plus the About page and contact details." />
+    <div className="adm-main">
+      <PageHeader
+        title="Hero & About"
+        text="Clean, focused tabs for the opening welcome banner & background video, carousel slides, numbers, gallery, and contact info."
+      >
+        {tab === 'slides' && (
+          <Button variant="primary" icon={Plus} onClick={startNewSlide}>
+            Add slide
+          </Button>
+        )}
+      </PageHeader>
 
-      <section className="adm-card">
-        <div className="adm-card-head"><h3>Opening screen and welcome</h3></div>
-        <div className="adm-fields">
-          <Field
-            label="Tagline or quote under the logo (shown for about 1.5 seconds, so keep it short)"
-            wide
-            rows={2}
-            maxLength={160}
-            {...setA('introQuote')}
-          />
-          <Field label="Welcome title (Home and About pages)" wide {...setA('chapterTitle')} />
-        </div>
-      </section>
+      <Tabs
+        label="Hero and About section"
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          setEditingSlide(null);
+        }}
+        items={[
+          { id: 'welcome', label: 'Welcome & Video' },
+          { id: 'slides', label: 'Carousel slides', count: slides.length },
+          { id: 'stats', label: 'Numbers & Gallery', count: stats.length },
+          { id: 'about', label: 'About & Contact' },
+        ]}
+      />
 
-      <section className="adm-card">
-        <div className="adm-card-head"><h3>Homepage slides</h3></div>
-        {slides.map((sl, idx) => (
-          <div key={sl.id} className="adm-panel">
-            <h3>Slide {idx + 1}</h3>
-            <Field label="Headline" {...change(slides, setSlides, idx, 'title')} />
-            <Field label="Text under the headline" rows={2} {...change(slides, setSlides, idx, 'subtitle')} />
-            <ImagePickerField label="Photo" {...change(slides, setSlides, idx, 'image')} />
-            <Field label="Small line about the photo" {...change(slides, setSlides, idx, 'caption')} />
+      {/* Tab 1: Welcome Banner & Background Video */}
+      {tab === 'welcome' && (
+        <form onSubmit={saveWelcome} className="adm-main">
+          <section className="adm-card">
+            <div className="adm-card-head"><h3>Opening banner text</h3></div>
+            <div className="adm-fields">
+              <Field
+                label="Opening tagline / quote (under the logo & above headline)"
+                wide
+                maxLength={160}
+                placeholder="INNOVATE.CONNECT.ENGINEER."
+                {...setW('introQuote')}
+              />
+              <Field label="Welcome heading (Home & About pages)" wide {...setW('chapterTitle')} />
+              <Field label="Welcome subtitle" wide rows={3} {...setW('chapterSubtitle')} />
+            </div>
+          </section>
+
+          <section className="adm-card">
+            <div className="adm-card-head">
+              <h3>Home hero background video</h3>
+              {welcome.heroVideoUrl && (
+                <Button size="sm" variant="danger" icon={X} onClick={removeVideo}>
+                  Remove video
+                </Button>
+              )}
+            </div>
+            <p className="adm-muted">
+              Plays silently on loop behind the welcome section on the Home page (like a modern university banner).
+              Upload an <strong>MP4 / WebM</strong> (up to 25 MB), or paste a direct video URL, <strong>YouTube</strong>, <strong>Google Drive</strong> (<em>Anyone with the link</em>), or <strong>Instagram</strong> link.
+            </p>
+
+            {videoError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {videoError}
+              </div>
+            )}
+
+            <div className="adm-fields">
+              <Field
+                label="Video URL (direct .mp4/.webm, YouTube, Google Drive, or Instagram)"
+                wide
+                placeholder="https://drive.google.com/file/d/... or YouTube / Instagram / .mp4 URL"
+                {...setW('heroVideoUrl')}
+              />
+              {parsedVideo.kind !== 'none' && (
+                <div className="adm-wide">
+                  {parsedVideo.kind === 'gdrive' && (
+                    <span className="adm-muted">
+                      <Badge tone="ok">Google Drive</Badge> Streams through the site proxy — make sure sharing is set to <strong>Anyone with the link → Viewer</strong>.
+                    </span>
+                  )}
+                  {parsedVideo.kind === 'youtube' && (
+                    <span className="adm-muted">
+                      <Badge tone="ok">YouTube</Badge> Plays muted on loop in the background.
+                    </span>
+                  )}
+                  {parsedVideo.kind === 'direct' && (
+                    <span className="adm-muted">
+                      <Badge tone="ok">Direct video</Badge> Seamless muted autoplay loop.
+                    </span>
+                  )}
+                  {parsedVideo.kind === 'instagram' && (
+                    <span className="adm-muted">
+                      <Badge tone="wait">Instagram embed</Badge> Note: Instagram&apos;s official embed blocks silent autoplay &amp; hides controls restrictions — for a true seamless background loop, Google Drive, YouTube, or direct MP4 works best.
+                    </span>
+                  )}
+                  {parsedVideo.kind === 'invalid' && (
+                    <span className="adm-bad text-xs font-medium">
+                      Unrecognized video URL. Paste a valid https:// link from YouTube, Google Drive, Instagram, or a direct .mp4/.webm file.
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="adm-wide adm-video-actions">
+                <label className="adm-btn adm-btn--secondary">
+                  <Upload aria-hidden="true" />
+                  {videoUploading ? 'Uploading video...' : 'Upload video file (MP4 / WebM)'}
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    disabled={videoUploading}
+                    onChange={handleVideoFile}
+                    className="adm-file"
+                  />
+                </label>
+                <span className="adm-muted">Best results: 1080p, 10–30s muted clip, under 15 MB.</span>
+              </div>
+
+              <div className="adm-wide">
+                <div className="adm-label" style={{ marginBottom: '0.4rem' }}>
+                  Dark overlay strength ({Math.round(Number(welcome.heroVideoOverlay || 0.58) * 100)}%) — keeps white text crisp
+                </div>
+                <input
+                  type="range"
+                  min="0.25"
+                  max="0.88"
+                  step="0.03"
+                  value={welcome.heroVideoOverlay}
+                  onChange={(e) => setWelcome({ ...welcome, heroVideoOverlay: Number(e.target.value) })}
+                  className="adm-video-slider"
+                />
+              </div>
+
+              <div className="adm-wide">
+                <ImagePickerField
+                  label="Fallback poster photo (optional — shown while video loads)"
+                  value={welcome.heroVideoPoster}
+                  onChange={(url) => setWelcome({ ...welcome, heroVideoPoster: url })}
+                />
+              </div>
+            </div>
+
+            {parsedVideo.kind !== 'none' && parsedVideo.kind !== 'invalid' && (
+              <div className="adm-video-preview">
+                {parsedVideo.kind === 'youtube' || parsedVideo.kind === 'instagram' ? (
+                  <iframe
+                    src={parsedVideo.src}
+                    title="Hero video preview"
+                    allow="autoplay; encrypted-media"
+                  />
+                ) : (
+                  <video
+                    src={parsedVideo.src}
+                    poster={welcome.heroVideoPoster || undefined}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    controls
+                  />
+                )}
+                <div
+                  className="adm-video-preview-scrim"
+                  style={{ opacity: Number(welcome.heroVideoOverlay || 0.58) }}
+                >
+                  <Video aria-hidden="true" /> Live overlay preview
+                </div>
+              </div>
+            )}
+          </section>
+
+          <div className="adm-savebar">
+            <span role="status">
+              {welcomeSaved ? 'Saved live!' : 'Click Save to publish your welcome text & video.'}
+            </span>
+            <Button type="submit" variant="primary" icon={Check} disabled={videoUploading}>
+              Save welcome &amp; video
+            </Button>
           </div>
-        ))}
-      </section>
+        </form>
+      )}
 
-      <section className="adm-card">
-        <div className="adm-card-head"><h3>Homepage numbers</h3></div>
-        {stats.map((st, idx) => (
-          <div key={idx} className="adm-fields adm-fields--3">
-            <Field label={`Number ${idx + 1}`} {...change(stats, setStats, idx, 'value')} />
-            <Field label="Label" {...change(stats, setStats, idx, 'label')} />
-            <Field label="Small text" {...change(stats, setStats, idx, 'sub')} />
+      {/* Tab 2: Carousel Slides (Add / Edit / Reorder / Delete) */}
+      {tab === 'slides' && (
+        <>
+          {editingSlide && (
+            <EditorForm
+              key={editingSlide}
+              title={editingSlide === 'new' ? 'New carousel slide' : `Edit slide: ${slideForm.title || 'Slide'}`}
+              saveLabel="Save slide"
+              onSubmit={saveSlide}
+              onCancel={() => setEditingSlide(null)}
+            >
+              <Field label="Headline" wide required placeholder="e.g. Hands-On Labs & Real Hardware" {...setS('title')} />
+              <Field label="Description" wide required rows={2} placeholder="Short summary shown beside the photo" {...setS('subtitle')} />
+              <Field label="Photo caption (optional)" wide placeholder="e.g. ECE Innovation Lab · CBIT Gandipet" {...setS('caption')} />
+              <Field label="Primary button label (optional)" placeholder="e.g. Become an ISF Member" {...setS('primaryLabel')} />
+              <Field label="Primary button link (optional)" placeholder="e.g. /membership" {...setS('primaryTo')} />
+              <Field label="Secondary button label (optional)" placeholder="e.g. Explore Events" {...setS('secondaryLabel')} />
+              <Field label="Secondary button link (optional)" placeholder="e.g. /events" {...setS('secondaryTo')} />
+              <div className="adm-wide">
+                <ImagePickerField
+                  label="Slide photo"
+                  value={slideForm.image}
+                  onChange={(url) => setSlideForm({ ...slideForm, image: url })}
+                />
+              </div>
+            </EditorForm>
+          )}
+
+          <div className="adm-list">
+            {slides.length === 0 && (
+              <p className="adm-empty">No slides yet. Click &ldquo;Add slide&rdquo; to create your first carousel slide.</p>
+            )}
+            {slides.map((sl, idx) => (
+              <div key={sl.id || idx} className="adm-item">
+                <div className="adm-item-body">
+                  <div className="adm-ann-order">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveSlide(idx, -1)}
+                      aria-label={`Move slide ${idx + 1} up`}
+                      title="Move up"
+                      className="adm-ann-move"
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === slides.length - 1}
+                      onClick={() => moveSlide(idx, 1)}
+                      aria-label={`Move slide ${idx + 1} down`}
+                      title="Move down"
+                      className="adm-ann-move"
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </button>
+                  </div>
+                  {sl.image && <img src={sl.image} alt="" />}
+                  <div>
+                    <h3>{String(idx + 1).padStart(2, '0')} · {sl.title || 'Untitled slide'}</h3>
+                    <div>{sl.caption || sl.subtitle || 'No caption'}</div>
+                    {sl.primaryCta?.label && (
+                      <div className="adm-ann-badges">
+                        <Badge tone="info">{sl.primaryCta.label} → {sl.primaryCta.to}</Badge>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <EditDelete
+                  name={sl.title || `Slide ${idx + 1}`}
+                  onEdit={() => startEditSlide(sl)}
+                  onDelete={() => deleteSlide(sl.id)}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </section>
+        </>
+      )}
 
-      <section className="adm-card">
-        <div className="adm-card-head"><h3>About page and contact details</h3></div>
-        <div className="adm-fields">
-          <Field label="Club email" type="email" {...setA('email')} />
-          <Field label="Motto" {...setA('mottoSanskrit')} />
-          <Field label="Campus address" wide rows={2} {...setA('address')} />
-        </div>
-      </section>
+      {/* Tab 3: Numbers & Campus Gallery */}
+      {tab === 'stats' && (
+        <form onSubmit={saveStatsAndGallery} className="adm-main">
+          <section className="adm-card">
+            <div className="adm-card-head">
+              <h3>Homepage impact numbers</h3>
+              <Button
+                size="sm"
+                icon={Plus}
+                onClick={() => setStats([...stats, { value: '', label: '', sub: '' }])}
+              >
+                Add number
+              </Button>
+            </div>
+            <div className="space-y-3">
+              {stats.map((st, idx) => (
+                <div key={idx} className="adm-stat-row">
+                  <Field
+                    label={`Number ${idx + 1}`}
+                    placeholder="500+"
+                    value={st.value}
+                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, value: v } : item)))}
+                  />
+                  <Field
+                    label="Label"
+                    placeholder="Active Student Members"
+                    value={st.label}
+                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, label: v } : item)))}
+                  />
+                  <Field
+                    label="Sub-label"
+                    placeholder="Across All Engineering Branches"
+                    value={st.sub}
+                    onChange={(v) => setStats(stats.map((item, i) => (i === idx ? { ...item, sub: v } : item)))}
+                  />
+                  <Button
+                    size="icon"
+                    variant="danger"
+                    icon={Trash2}
+                    title="Remove number"
+                    aria-label="Remove number"
+                    disabled={stats.length <= 1}
+                    onClick={() => setStats(stats.filter((_, i) => i !== idx))}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
 
-      <section className="adm-card">
-        <div className="adm-card-head"><h3>Homepage photo gallery</h3></div>
-        <MultiImagePickerField label="Campus photos" images={galleryUrls} onChange={setGalleryUrls} />
-      </section>
+          <section className="adm-card">
+            <div className="adm-card-head"><h3>Campus moments photo gallery</h3></div>
+            <MultiImagePickerField label="Campus photos" images={galleryUrls} onChange={setGalleryUrls} />
+          </section>
 
-      <div className="adm-savebar">
-        <span role="status">
-          {savedNotice ? 'Saved live to the website!' : 'Changes update the live website automatically when you save.'}
-        </span>
-        <Button type="submit" variant="primary" icon={Check}>Save changes</Button>
-      </div>
-    </form>
+          <div className="adm-savebar">
+            <span role="status">
+              {statsSaved ? 'Saved live!' : 'Click Save to update numbers & gallery.'}
+            </span>
+            <Button type="submit" variant="primary" icon={Check}>Save numbers &amp; gallery</Button>
+          </div>
+        </form>
+      )}
+
+      {/* Tab 4: About & Contact */}
+      {tab === 'about' && (
+        <form onSubmit={saveAbout} className="adm-main">
+          <section className="adm-card">
+            <div className="adm-card-head"><h3>Official motto &amp; contact details</h3></div>
+            <div className="adm-fields">
+              <Field label="Club email" type="email" {...setA('email')} />
+              <Field label="Official motto (Sanskrit)" {...setA('mottoSanskrit')} />
+              <Field label="Motto meaning (English)" wide {...setA('mottoEnglish')} />
+              <Field label="Campus address" wide rows={2} {...setA('address')} />
+            </div>
+          </section>
+
+          <div className="adm-savebar">
+            <span role="status">
+              {aboutSaved ? 'Saved live!' : 'Click Save to update motto & contact info.'}
+            </span>
+            <Button type="submit" variant="primary" icon={Check}>Save about &amp; contact</Button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -963,6 +1531,7 @@ export function DhyuthiAdmin() {
     rulesText: '',
     defaultSlot: '',
     whatsappLink: '',
+    groupLinks: [],
     instructions: '',
     formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
     customFields: [],
@@ -995,6 +1564,7 @@ export function DhyuthiAdmin() {
       rulesText: 'Carry valid college ID card.\nReport 15 mins before event start.',
       defaultSlot: '',
       whatsappLink: '',
+      groupLinks: [],
       instructions: '',
       formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
       customFields: [],
@@ -1028,6 +1598,11 @@ export function DhyuthiAdmin() {
       rulesText: Array.isArray(item.rules) ? item.rules.join('\n') : '',
       defaultSlot: item.defaultSlot || '',
       whatsappLink: item.whatsappLink || '',
+      groupLinks: groupLinksForEditor(
+        item.groupLinks,
+        item.whatsappLink,
+        `Join ${item.title || 'Event'} WhatsApp Group`
+      ),
       instructions: item.instructions || '',
       formConfig: normalizeFormConfig(item),
       customFields: normalizeCustomFields(item.customFields).map((f) => ({
@@ -1144,7 +1719,8 @@ export function DhyuthiAdmin() {
         .map((s) => s.trim())
         .filter(Boolean),
       defaultSlot: form.defaultSlot.trim(),
-      whatsappLink: form.whatsappLink.trim(),
+      whatsappLink: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`)[0]?.url || '',
+      groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`),
       instructions: form.instructions.trim(),
       formConfig: {
         showTeamName: form.formConfig?.showTeamName !== false,
@@ -1418,9 +1994,13 @@ export function DhyuthiAdmin() {
             ))}
           </div>
 
-          <h4 className="adm-section-title adm-wide">Only registered students see these, after signing in</h4>
-          <Field label="Default slot or batch" placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
-          <Field label="WhatsApp group link" type="url" placeholder="https://chat.whatsapp.com/..." {...set('whatsappLink')} />
+          <h4 className="adm-section-title adm-wide">Only registered students see these (on Next Steps page &amp; portal)</h4>
+          <Field label="Default slot or batch" wide placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
+          <GroupLinksEditor
+            links={form.groupLinks || []}
+            onChange={(next) => setForm({ ...form, groupLinks: next })}
+            labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
+          />
           <Field
             label="Instructions"
             wide

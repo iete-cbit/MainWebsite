@@ -449,3 +449,36 @@ export async function uploadPublicImage({ id, mimeType, bytes }) {
 
   return `${supabaseUrl()}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`;
 }
+
+/** Uploads raw binary video bytes (MP4/WebM/MOV) to Supabase Storage and returns its public CDN URL. */
+export async function uploadPublicVideo({ id, mimeType, bytes }) {
+  if (!hasSupabase()) return null;
+  const extMap = {
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+  };
+  const ext = extMap[mimeType] || 'mp4';
+  const objectPath = `videos/${id}.${ext}`;
+  const bucket = supabaseBucket();
+
+  const res = await fetch(`${supabaseUrl()}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`, {
+    method: 'POST',
+    headers: {
+      ...supaAuthHeaders(),
+      'Content-Type': mimeType,
+      'x-upsert': 'true',
+      'Cache-Control': '31536000',
+    },
+    body: bytes,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `Video storage upload failed (${res.status}): ${errText || 'Check bucket iete-media allows video uploads and file size limit.'}`
+    );
+  }
+
+  return `${supabaseUrl()}/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectPath}`;
+}

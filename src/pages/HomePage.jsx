@@ -71,7 +71,7 @@ export default function HomePage() {
               tone="slate"
               className="text-slate-600 text-base sm:text-lg leading-relaxed"
             >
-              Operating under the Department of ECE at Chaitanya Bharathi Institute of Technology, the IETE Student Forum connects undergraduates with specialized project wings, hands-on workshops, fest arenas, and senior alumni mentorship.
+              Based at Chaitanya Bharathi Institute of Technology, the IETE Student Forum connects undergraduates from all engineering disciplines with specialized project wings, hands-on workshops, fest arenas, and senior alumni mentorship.
             </ScrollRevealText>
             <div className="flex flex-wrap items-center gap-6 pt-2">
               <ScrollRevealLink

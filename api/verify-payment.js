@@ -14,6 +14,8 @@ import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError } from './_lib/http.js';
 import { getRecord, markPaid, publicReceipt } from './_lib/records.js';
 import { paymentMode, verifySignature } from './_lib/razorpay.js';
+import { getPublished } from './_lib/content.js';
+import { resolveNextSteps } from './_lib/nextSteps.js';
 
 export default route(async (req, res) => {
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
@@ -35,7 +37,12 @@ export default route(async (req, res) => {
           paymentId: `sim_${crypto.randomBytes(5).toString('hex')}`,
           mode: 'simulator',
         });
-    return sendJson(res, 200, { verified: true, record: publicReceipt(paid) });
+    const { content } = await getPublished();
+    return sendJson(res, 200, {
+      verified: true,
+      record: publicReceipt(paid),
+      nextSteps: resolveNextSteps(paid, content),
+    });
   }
 
   const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = body;
@@ -47,5 +54,10 @@ export default route(async (req, res) => {
   }
 
   const paid = alreadyPaid ? record : await markPaid(record, { paymentId, mode: 'live' });
-  return sendJson(res, 200, { verified: true, record: publicReceipt(paid) });
+  const { content } = await getPublished();
+  return sendJson(res, 200, {
+    verified: true,
+    record: publicReceipt(paid),
+    nextSteps: resolveNextSteps(paid, content),
+  });
 });

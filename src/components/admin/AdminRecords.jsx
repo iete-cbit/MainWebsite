@@ -18,12 +18,15 @@ import {
   PackageCheck,
   Undo2,
   Upload,
+  ScanLine,
+  ArrowLeft,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
 import { CBIT_BRANCHES } from '../../data/siteData';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import QrCheckInScanner from './QrCheckInScanner';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
 
 /* ---------------------------------------------------------------- helpers */
@@ -1262,13 +1265,14 @@ export function MembersAdmin({ showToast }) {
 
 /* ---------------------------------------------------------------- Fest registrations */
 
-export function RegistrationsAdmin({ showToast }) {
+export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
   const { siteData } = useSiteData();
-  const { records, loading, error, reload, run, remove } = useRecords('fest');
+  const { records, loading, error, reload, run, remove, replace } = useRecords('fest');
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('paid');
+  const [filter, setFilter] = useState(lockedEvent && !lockedEvent.hasPayments ? 'all' : 'paid');
   const [eventId, setEventId] = useState('all');
-  const [busyId, act] = useAction(showToast);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [busyId, act] = useAction(showToast || (() => {}));
   const [editingPassId, setEditingPassId] = useState('');
   const [passDraft, setPassDraft] = useState({
     slot: '',
@@ -1306,17 +1310,52 @@ export function RegistrationsAdmin({ showToast }) {
     );
   };
 
+  // Keep regular event registrations (source === 'seat') strictly inside Events -> View registrations
+  const baseRecords = useMemo(
+    () =>
+      lockedEvent
+        ? records.filter((r) => r.eventId === lockedEvent.id)
+        : records.filter((r) => r.source !== 'seat'),
+    [records, lockedEvent]
+  );
+
   const events = useMemo(() => {
     const names = new Map(getDhyuthiFestEvents(siteData).map((e) => [e.id, e.name]));
-    records.forEach((r) => names.set(r.eventId, r.eventName));
+    baseRecords.forEach((r) => names.set(r.eventId, r.eventName));
     return [...names.entries()];
-  }, [siteData.dhyuthiEvents, records]);
+  }, [siteData.dhyuthiEvents, baseRecords]);
 
-  const ofEvent = records.filter((r) => eventId === 'all' || r.eventId === eventId);
-  const filters = STATUS_FILTERS.map((t) => ({ ...t, count: ofEvent.filter(statusFilter(t.id)).length }));
+  const ofEvent = lockedEvent
+    ? baseRecords
+    : baseRecords.filter((r) => eventId === 'all' || r.eventId === eventId);
+
+  // Free regular events shouldn't show irrelevant Paid / Payment pending / Cancelled tabs
+  const showPaymentFilters =
+    !lockedEvent ||
+    Boolean(lockedEvent.hasPayments) ||
+    ofEvent.some((r) => Number(r.amount) > 0 || r.status === 'pending' || r.status === 'cancelled');
+
+  const checkInTabFilter = (id) => (r) => {
+    if (id === 'checked_in') return isPaid(r) && Boolean(r.checkedIn);
+    if (id === 'not_checked_in') return isPaid(r) && !r.checkedIn;
+    return true;
+  };
+  const activeTabMatcher = showPaymentFilters ? statusFilter : checkInTabFilter;
+  const activeFilter = showPaymentFilters
+    ? (['all', 'paid', 'pending', 'cancelled'].includes(filter) ? filter : 'all')
+    : (['all', 'not_checked_in', 'checked_in'].includes(filter) ? filter : 'all');
+
+  const filters = showPaymentFilters
+    ? STATUS_FILTERS.map((t) => ({ ...t, count: ofEvent.filter(statusFilter(t.id)).length }))
+    : [
+        { id: 'all', label: 'All' },
+        { id: 'not_checked_in', label: 'Not checked in' },
+        { id: 'checked_in', label: 'Checked in' },
+      ].map((t) => ({ ...t, count: ofEvent.filter(checkInTabFilter(t.id)).length }));
+
   const visible = ofEvent.filter(
     (r) =>
-      statusFilter(filter)(r) &&
+      activeTabMatcher(activeFilter)(r) &&
       matches(r, search, [(x) => x.id, (x) => x.teamName, (x) => x.leader?.name, (x) => x.leader?.rollNo, (x) => x.leader?.email, (x) => x.college])
   );
 
@@ -1331,38 +1370,88 @@ export function RegistrationsAdmin({ showToast }) {
         r.slot || '', r.amount, r.status + (r.paymentMode === 'simulator' ? ' (test)' : ''), r.paymentId, r.checkedIn ? 'yes' : 'no',
       ])
     );
-    downloadTextFile('cbit-iete-fest-registrations.csv', toCsv(rows), 'text/csv;charset=utf-8');
+    const filename = lockedEvent
+      ? `cbit-iete-${String(lockedEvent.slug || lockedEvent.id).replace(/[^a-z0-9-]+/gi, '-')}-registrations.csv`
+      : 'cbit-iete-fest-registrations.csv';
+    downloadTextFile(filename, toCsv(rows), 'text/csv;charset=utf-8');
   };
 
-  const confirmed = visible.filter(isPaid);
+  const confirmed = ofEvent.filter(isPaid);
+  const scanTargetId = lockedEvent?.id || (eventId !== 'all' ? eventId : '');
+  const scanTargetLabel = lockedEvent?.name || (eventId !== 'all' ? (events.find(([id]) => id === eventId)?.[1] || '') : '');
+  const regOpen = lockedEvent ? lockedEvent.registrationOpen !== false : true;
 
   const setPass = (key) => ({ value: passDraft[key], onChange: (v) => setPassDraft({ ...passDraft, [key]: v }) });
 
   return (
     <>
       <Toolbar
-        title="Fest registrations"
-        text={`${confirmed.length} confirmed team${confirmed.length === 1 ? '' : 's'} in this view · ${confirmed.filter((r) => r.checkedIn).length} checked in.`}
-        searchHint="Search by team, leader, roll number, email or pass ID"
-        {...{ search, setSearch, filter, setFilter, loading, filters }}
+        title={lockedEvent ? lockedEvent.name : 'Fest registrations'}
+        text={
+          lockedEvent
+            ? `${confirmed.length} confirmed registration${confirmed.length === 1 ? '' : 's'} · ${confirmed.filter((r) => r.checkedIn).length} checked in · ${regOpen ? 'Accepting registrations' : 'Registrations stopped'}.`
+            : `${confirmed.length} confirmed team${confirmed.length === 1 ? '' : 's'} in this view · ${confirmed.filter((r) => r.checkedIn).length} checked in.`
+        }
+        searchHint="Search by name, team, roll number, email or pass ID"
+        {...{ search, setSearch, loading, filters }}
+        filter={activeFilter}
+        setFilter={setFilter}
         onRefresh={reload}
         onExport={exportCsv}
+        actions={
+          <>
+            {lockedEvent && (
+              <>
+                <Button icon={ArrowLeft} onClick={lockedEvent.onBack}>Back to Events</Button>
+                <Button
+                  variant={regOpen ? 'danger' : 'success'}
+                  icon={regOpen ? XCircle : CheckCircle2}
+                  onClick={lockedEvent.onToggleOpen}
+                >
+                  {regOpen ? 'Stop registrations' : 'Accept registrations'}
+                </Button>
+              </>
+            )}
+            <Button
+              variant={scannerOpen ? 'secondary' : 'primary'}
+              icon={ScanLine}
+              aria-expanded={scannerOpen}
+              onClick={() => setScannerOpen((v) => !v)}
+            >
+              {scannerOpen ? 'Hide scanner' : 'Scan QR'}
+            </Button>
+          </>
+        }
         extraFilter={
-          <select className="adm-input" value={eventId} onChange={(e) => setEventId(e.target.value)} aria-label="Event">
-            <option value="all">All events</option>
-            {events.map(([id, name]) => (
-              <option key={id} value={id}>{name}</option>
-            ))}
-          </select>
+          lockedEvent ? undefined : (
+            <select className="adm-input" value={eventId} onChange={(e) => setEventId(e.target.value)} aria-label="Event">
+              <option value="all">All events</option>
+              {events.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          )
         }
       />
 
+      {scannerOpen && (
+        <QrCheckInScanner
+          expectedEventId={scanTargetId}
+          eventLabel={scanTargetLabel}
+          onCheckedIn={(rec) => replace(rec)}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
+
       {visible.length === 0 ? (
-        <Empty loading={loading} error={error}>No registrations in this view.</Empty>
+        <Empty loading={loading} error={error}>
+          {lockedEvent ? 'No registrations in this view.' : 'No registrations in this view.'}
+        </Empty>
       ) : (
-        <RecordTable heads={['Pass', 'Team', 'Fee and status', 'Actions']}>
+        <RecordTable heads={['Pass', lockedEvent ? 'Participant / Team' : 'Team', showPaymentFilters ? 'Fee and status' : 'Status', 'Actions']}>
           {visible.map((r) => {
             const busy = busyId === r.id;
+            const isSeat = r.source === 'seat';
             return (
               <React.Fragment key={r.id}>
                 <tr className="adm-row">
@@ -1373,8 +1462,8 @@ export function RegistrationsAdmin({ showToast }) {
                     {r.track && <div className="adm-muted">{r.track}</div>}
                   </td>
                   <td>
-                    <strong>{r.teamName}</strong>{r.college && ` · ${r.college}`}
-                    <div>Leader: {r.leader?.name} ({r.leader?.rollNo})</div>
+                    <strong>{r.teamName}</strong>{!isSeat && r.college && ` · ${r.college}`}
+                    <div>{isSeat ? 'Participant' : 'Leader'}: {r.leader?.name} ({r.leader?.rollNo})</div>
                     <div>{[r.leader?.email, r.leader?.phone].filter(Boolean).join(' · ')}</div>
                     {r.teammates?.length > 0 && <div>Team: {r.teammates.join(', ')}</div>}
                     {r.customAnswers?.length > 0 && (

@@ -7,11 +7,12 @@
  */
 import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError, clean, isEmail, makeId, clientIp } from './_lib/http.js';
-import { incrWithTtl } from './_lib/store.js';
+import { incrWithTtl, hgetall } from './_lib/store.js';
 import { saveRecord } from './_lib/records.js';
 import { sendInboxNotification } from './_lib/brevo.js';
-import { getMemberSession, getStudentByEmail, getActiveMembershipStatus } from './_lib/memberAuth.js';
+import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail } from './_lib/memberAuth.js';
 import { getPublished } from './_lib/content.js';
+import { resolveNextSteps } from './_lib/nextSteps.js';
 import { verifyPitchToken } from './_lib/gdrive.js';
 
 function safeUrl(value) {
@@ -67,7 +68,15 @@ export default route(async (req, res) => {
     }
     await saveRecord(rec);
     await sendInboxNotification(rec);
-    return sendJson(res, 200, { ok: true, id: rec.id });
+    const { content } = await getPublished();
+    return sendJson(res, 200, {
+      ok: true,
+      id: rec.id,
+      nextSteps: resolveSeatNextSteps(
+        { rec, divisionSlug: clean(body.divisionSlug, 60), eventId: clean(body.eventId, 80) },
+        content
+      ),
+    });
   }
 
   // Project pitches & wing join requests require a logged-in student account and support docs + links.
@@ -161,29 +170,113 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { ok: true, id: rec.id, attachmentCount: attachments.length, linkCount: links.length });
   }
 
-  // Seat reservations go to the same admin inbox as messages, marked with a category.
+  // Free event registrations (Reserve Seat) save directly into `records:fest` so they appear
+  // in Admin → Fest registrations, inside the student's portal, and block duplicate sign-ups.
   if (body.type === 'seat') {
     const target = clean(body.target, 160);
-    const rec = {
-      id: makeId('SEAT'),
-      kind: 'message',
-      category: 'seat',
-      status: 'new',
-      createdAt,
-      personName: target,
-      senderName: clean(body.name, 80),
-      rollNo: clean(body.rollNo, 30).toUpperCase(),
-      senderContact: clean(body.email, 160).toLowerCase(),
-      topic: 'Seat reservation',
-      message: `Please reserve a seat for ${target}.`,
-    };
-    if (!target || !rec.senderName || !rec.rollNo) {
+    const eventId = clean(body.eventId, 80);
+    const divisionSlug = clean(body.divisionSlug, 60);
+    const name = clean(body.name, 80);
+    const rollNo = clean(body.rollNo, 30).toUpperCase();
+    const email = clean(body.email, 160).toLowerCase();
+
+    if (!target || !name || !rollNo) {
       throw httpError(400, 'Please fill in all the fields.');
     }
-    if (!isEmail(rec.senderContact)) throw httpError(400, 'Please enter a valid email address.');
-    await saveRecord(rec);
-    await sendInboxNotification(rec);
-    return sendJson(res, 200, { ok: true, id: rec.id });
+    if (!isEmail(email)) throw httpError(400, 'Please enter a valid email address.');
+
+    const { content } = await getPublished();
+    let matchedEvt = null;
+    let matchedDiv = divisionSlug;
+    for (const d of content.eventDivisions || []) {
+      if (divisionSlug && d.slug !== divisionSlug) continue;
+      const found = (d.events || []).find((e) => e.id === eventId);
+      if (found) {
+        matchedEvt = found;
+        matchedDiv = d.slug;
+        break;
+      }
+    }
+    if (!matchedEvt && eventId) {
+      for (const d of content.eventDivisions || []) {
+        const found = (d.events || []).find((e) => e.id === eventId);
+        if (found) {
+          matchedEvt = found;
+          matchedDiv = d.slug;
+          break;
+        }
+      }
+    }
+
+    // Check if this email is already registered for this exact event — return their existing pass
+    const existingList = await hgetall('records:fest');
+    const already = existingList.find(
+      (f) =>
+        (f.status === 'paid' || f.status === 'confirmed') &&
+        ((eventId && f.eventId === eventId) || (!eventId && f.eventName === target)) &&
+        [f.leader?.email, f.customer?.email].some((e) => normalizeEmail(e) === normalizeEmail(email))
+    );
+    if (already) {
+      return sendJson(res, 200, {
+        ok: true,
+        alreadyRegistered: true,
+        id: already.id,
+        nextSteps: resolveNextSteps(already, content),
+      });
+    }
+
+    if (matchedEvt && matchedEvt.registrationOpen === false) {
+      throw httpError(403, 'Registrations for this event are currently closed.');
+    }
+
+    const festRec = {
+      id: makeId('EVT'),
+      kind: 'fest',
+      source: 'seat',
+      status: 'confirmed',
+      eventId: eventId || `seat-${Date.now()}`,
+      divisionSlug: matchedDiv || '',
+      eventName: matchedEvt?.title || target,
+      eventDate: matchedEvt?.date || '',
+      venue: matchedEvt?.venue || '',
+      teamName: name,
+      college: 'CBIT, Hyderabad',
+      track: '',
+      leader: { name, rollNo, email, phone: '' },
+      teammates: [],
+      isIsfMember: false,
+      isfMemberId: '',
+      standardFee: 0,
+      subtotal: 0,
+      memberDiscount: 0,
+      discount: 0,
+      discountAmount: 0,
+      waiverVerified: null,
+      customer: { name, email, phone: '', rollNo },
+      amount: 0,
+      paymentId: 'FREE',
+      paymentMode: 'free',
+      createdAt,
+      paidAt: createdAt,
+    };
+    await saveRecord(festRec);
+    await sendInboxNotification({
+      id: festRec.id,
+      kind: 'message',
+      category: 'seat',
+      personName: festRec.eventName,
+      senderName: name,
+      rollNo,
+      senderContact: email,
+      topic: 'Event registration (Free)',
+      message: `${name} (${rollNo}) registered for ${festRec.eventName}.`,
+    }).catch(() => {});
+
+    return sendJson(res, 200, {
+      ok: true,
+      id: festRec.id,
+      nextSteps: resolveNextSteps(festRec, content),
+    });
   }
 
   if (body.type === 'profile') {

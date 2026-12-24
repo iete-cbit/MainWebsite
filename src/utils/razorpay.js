@@ -28,13 +28,13 @@ export function loadRazorpayScript() {
 export async function startCheckout(payload, { onOpenSimulator }) {
   const order = await api('/api/create-order', { method: 'POST', body: payload });
 
-  if (order.free) return order.record;
+  if (order.free) return { ...order.record, nextSteps: order.nextSteps || null };
 
   const verify = (extra) =>
     api('/api/verify-payment', {
       method: 'POST',
       body: { kind: order.kind, recordId: order.recordId, ...extra },
-    }).then((r) => r.record);
+    }).then((r) => ({ ...r.record, nextSteps: r.nextSteps || null }));
 
   if (order.mode === 'simulator') {
     return new Promise((resolve, reject) => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
   CreditCard,
@@ -20,6 +20,7 @@ import {
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
+import { saveNextSteps } from '../utils/nextStepsStorage';
 import { api } from '../utils/api';
 import {
   planIncludesTshirt,
@@ -212,6 +213,7 @@ const EMPTY_PHOTO = { uploading: false, token: '', fileName: '', previewUrl: '',
 export default function MembershipPage({ onOpenSimulator }) {
   const { siteData, payments } = useSiteData();
   const student = useStudentProfile();
+  const navigate = useNavigate();
   const { membershipPlans } = siteData;
 
   const studentYear = normalizeStudyYear(
@@ -455,6 +457,26 @@ export default function MembershipPage({ onOpenSimulator }) {
         aadhaarFront: { ...EMPTY_PHOTO },
         aadhaarBack: { ...EMPTY_PHOTO },
       });
+      const nextSteps = record.nextSteps || {
+        kind: 'membership',
+        referenceId: record.id,
+        paymentId: record.paymentId,
+        amount: record.amount,
+        isTest: record.paymentMode === 'simulator',
+        studentName: record.customer?.sscName || record.customer?.name || '',
+        rollNo: record.customer?.rollNo || '',
+        badge: 'Membership Application Submitted',
+        title: 'Welcome to CBIT IETE–ISF!',
+        subtitle: record.planName || selectedPlan?.name || 'IETE–ISF Membership',
+        slot: '',
+        instructions: '',
+        whatsappGroups: [],
+        backTo: '/membership',
+        backLabel: 'Back to Membership',
+      };
+      saveNextSteps(nextSteps);
+      notifyStudentAuthChange();
+      navigate('/next-steps', { state: { nextSteps } });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -468,7 +490,7 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section className="mem-hero">
         <div className="mem-container">
           <div className="mem-hero-inner">
-            <span className="mem-eyebrow">CBIT · Department of ECE</span>
+            <span className="mem-eyebrow">CBIT · IETE Student Forum</span>
             <h1 className="mem-hero-title">IETE Membership</h1>
             <p className="mem-hero-lead">
               The Institution of Electronics and Telecommunication Engineers (IETE) is a professional

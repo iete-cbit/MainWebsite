@@ -28,6 +28,8 @@ import {
   safeExternalUrl,
 } from './_lib/memberAuth.js';
 import { studentInterview } from './_lib/interviews.js';
+import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
+import { resolveNextSteps } from './_lib/nextSteps.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
 
 function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
@@ -176,6 +178,33 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { authed: false }, { 'Set-Cookie': clearMemberCookie(req) });
   }
 
+  if (action === 'next-steps' && req.method === 'GET') {
+    const session = requireMember(req);
+    const { kind, id, eventId } = getQuery(req);
+    if (!['fest', 'membership', 'merch'].includes(kind)) {
+      throw httpError(400, 'Invalid record kind.');
+    }
+    const [{ content }, records] = await Promise.all([
+      getPublished(),
+      hgetall(KINDS[kind]),
+    ]);
+    const isMine = (rec) =>
+      [rec.customer?.email, rec.customer?.officialEmail, rec.leader?.email].some(
+        (e) => normalizeEmail(e) === session.email
+      );
+    const isPaidStatus = (s) => s === 'paid' || s === 'confirmed';
+    const match = records.find(
+      (r) =>
+        isPaidStatus(r.status) &&
+        isMine(r) &&
+        ((id && r.id === id) || (kind === 'fest' && eventId && r.eventId === eventId))
+    );
+    if (!match) {
+      throw httpError(404, 'Registration not found for your account.');
+    }
+    return sendJson(res, 200, { nextSteps: resolveNextSteps(match, content) });
+  }
+
   if (action === 'me' && req.method === 'GET') {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
@@ -232,7 +261,13 @@ export default route(async (req, res) => {
       ? 'rejected'
       : 'none';
 
-    const festEventMap = new Map((content.festEvents || []).map((evt) => [evt.id, evt]));
+    const festEventMap = new Map([
+      ...(content.eventDivisions || []).flatMap((d) =>
+        (d.events || []).map((evt) => [evt.id, { ...evt, name: evt.title, divisionSlug: d.slug }])
+      ),
+      ...(content.festEvents || []).map((evt) => [evt.id, evt]),
+      ...getDhyuthiFestEvents(content).map((evt) => [evt.id, evt]),
+    ]);
 
     const myAllFest = allFest
       .filter(isMine)

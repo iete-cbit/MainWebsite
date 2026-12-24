@@ -148,6 +148,7 @@ html.has-intro {
   position: relative;
   display: flex;
   align-items: center;
+  overflow: hidden;
   /* Screen height minus the site header, so the carousel starts just below the fold */
   min-height: calc(100vh - 6.5rem);
   min-height: calc(100svh - 6.5rem);
@@ -156,7 +157,99 @@ html.has-intro {
   background-image: radial-gradient(circle 46rem at 80% 50%, rgba(84, 98, 255, 0.3), transparent);
 }
 
+.welcome-full.has-video {
+  background-image: none;
+  background-color: #05053a;
+}
+
+.welcome-video-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.welcome-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Full-bleed cover scaling for YouTube background embeds (16:9 forced to fill any viewport) */
+.welcome-yt-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  height: max(56.25vw, 100vh);
+  border: 0;
+  transform: translate(-50%, -50%) scale(1.06);
+  pointer-events: none;
+}
+
+/* Official Instagram embed centered & scaled as background fallback */
+.welcome-ig-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 120vh);
+  height: max(125vw, 140vh);
+  border: 0;
+  transform: translate(-50%, -50%) scale(1.08);
+  pointer-events: none;
+}
+
+.welcome-video-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 5, 58, calc(var(--hero-overlay, 0.58) * 0.72)) 0%,
+      rgba(5, 5, 58, calc(var(--hero-overlay, 0.58) * 0.92)) 55%,
+      rgba(5, 5, 58, min(0.95, calc(var(--hero-overlay, 0.58) * 1.18))) 100%
+    ),
+    radial-gradient(
+      circle 44rem at 18% 55%,
+      rgba(5, 5, 58, 0.38),
+      transparent 75%
+    );
+}
+
+.welcome-video-toggle {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(5, 5, 58, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.welcome-video-toggle:hover {
+  background: rgba(5, 5, 58, 0.8);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
 .welcome-row {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;

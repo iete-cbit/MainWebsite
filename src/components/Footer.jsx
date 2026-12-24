@@ -19,7 +19,7 @@ export default function Footer() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="max-w-2xl">
               <p className="text-xs font-mono-tech uppercase tracking-[0.2em] text-iete-600 font-semibold mb-2">
-                CBIT · DEPARTMENT OF ECE · IETE STUDENT FORUM
+                CBIT · IETE STUDENT FORUM
               </p>
               <h2 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight text-iete-950">
                 Join CBIT IETE &amp; Connect with Our ECE Community
@@ -67,7 +67,7 @@ export default function Footer() {
             </div>
 
             <p className="text-sm text-slate-400 leading-relaxed">
-              Official student chapter under the Department of ECE at Chaitanya Bharathi Institute
+              Official student chapter at Chaitanya Bharathi Institute
               of Technology, advancing VLSI, IoT, RF communications, and peer-led hardware
               innovation.
             </p>
@@ -188,10 +188,10 @@ export default function Footer() {
         {/* Bottom Copyright Bar */}
         <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>
-            © {new Date().getFullYear()} IETE Student Forum (ISF), Department of ECE · CBIT
+            © {new Date().getFullYear()} IETE Student Forum (ISF) · CBIT
             Hyderabad. All rights reserved.
           </p>
-          <p className="font-mono-tech text-slate-400">सह वीर्यं करवावहै · Est. CBIT ECE Chapter</p>
+          <p className="font-mono-tech text-slate-400">सह वीर्यं करवावहै · CBIT Student Chapter</p>
         </div>
       </div>
     </footer>

@@ -1,5 +1,5 @@
 /** Published website content (what every visitor sees), stored on the server. */
-import { INITIAL_CMS_STATE, PRIVATE_FEST_FIELDS } from '../../src/utils/cmsExport.js';
+import { INITIAL_CMS_STATE, PRIVATE_FEST_FIELDS, PRIVATE_ABOUT_FIELDS } from '../../src/utils/cmsExport.js';
 import { getJSON, StorageNotConfiguredError } from './store.js';
 
 export const CONTENT_KEY = 'site:content';
@@ -28,17 +28,31 @@ export function mergeWithDefaults(content = {}) {
  */
 export function keepPrivateFestDetails(content, saved) {
   const mergePrivate = (list = [], beforeList = []) => {
-    const savedEvents = new Map((beforeList || []).map((e) => [e.id, e]));
-    return (list || []).map((evt) => {
-      const before = savedEvents.get(evt.id) || {};
-      const kept = PRIVATE_FEST_FIELDS.filter((f) => evt[f] === undefined && before[f] !== undefined);
-      return kept.length ? { ...evt, ...Object.fromEntries(kept.map((f) => [f, before[f]])) } : evt;
+    const savedItems = new Map((beforeList || []).map((e) => [e.id, e]));
+    return (list || []).map((item) => {
+      const before = savedItems.get(item.id) || {};
+      const kept = PRIVATE_FEST_FIELDS.filter((f) => item[f] === undefined && before[f] !== undefined);
+      return kept.length ? { ...item, ...Object.fromEntries(kept.map((f) => [f, before[f]])) } : item;
     });
   };
+  const savedAbout = saved?.aboutConfig || {};
+  const nextAbout = { ...(content.aboutConfig || {}) };
+  for (const f of PRIVATE_ABOUT_FIELDS) {
+    if (nextAbout[f] === undefined && savedAbout[f] !== undefined) nextAbout[f] = savedAbout[f];
+  }
+  const savedDivs = new Map((saved?.eventDivisions || []).map((d) => [d.slug, d]));
   return {
     ...content,
+    aboutConfig: nextAbout,
     festEvents: mergePrivate(content.festEvents, saved?.festEvents),
     dhyuthiEvents: mergePrivate(content.dhyuthiEvents, saved?.dhyuthiEvents),
+    membershipPlans: mergePrivate(content.membershipPlans, saved?.membershipPlans),
+    merchProducts: mergePrivate(content.merchProducts, saved?.merchProducts),
+    vaultIds: mergePrivate(content.vaultIds, saved?.vaultIds),
+    eventDivisions: (content.eventDivisions || []).map((div) => ({
+      ...div,
+      events: mergePrivate(div.events, savedDivs.get(div.slug)?.events),
+    })),
   };
 }
 

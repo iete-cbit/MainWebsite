@@ -1542,5 +1542,212 @@ textarea.adm-input {
   border-color: var(--color-iete-600);
 }
 
+/* ---------------- Hero Video Uploader & Tabbed Stats Editor ---------------- */
+
+.adm-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.adm-video-slider {
+  width: 100%;
+  max-width: 24rem;
+  accent-color: var(--color-iete-600);
+  cursor: pointer;
+}
+
+.adm-video-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 18rem;
+  border-radius: 0.85rem;
+  overflow: hidden;
+  border: 1px solid var(--color-slate-200);
+  background-color: #05053a;
+}
+
+.adm-video-preview video,
+.adm-video-preview iframe {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+  display: block;
+}
+
+.adm-video-preview-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: #05053a;
+  color: #ffffff;
+  display: flex;
+  align-items: flex-end;
+  padding: 0.65rem 0.9rem;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.adm-video-preview-scrim svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.adm-stat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: end;
+  padding: 0.75rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  background-color: #f8fafc;
+}
+
+@media (min-width: 48rem) {
+  .adm-stat-row {
+    grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+}
+
+/* ---------------- Per-event registration actions & QR Check-In Scanner ---------------- */
+
+.adm-event-reg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.adm-qr-card {
+  border-color: var(--color-iete-300);
+  background: linear-gradient(180deg, #f5f7ff 0%, #ffffff 35%);
+}
+
+.adm-qr-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.adm-qr-video-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 28rem;
+  aspect-ratio: 4 / 3;
+  margin-inline: auto;
+  border-radius: 0.85rem;
+  overflow: hidden;
+  background-color: #05053a;
+  border: 2px solid var(--color-iete-600);
+}
+
+.adm-qr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.adm-qr-frame {
+  position: absolute;
+  inset: 14%;
+  border: 2.5px solid rgba(255, 255, 255, 0.9);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 9999px rgba(5, 5, 58, 0.35);
+  pointer-events: none;
+}
+
+.adm-qr-manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.adm-qr-manual .adm-input {
+  flex: 1 1 16rem;
+}
+
+.adm-qr-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-slate-200);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.adm-qr-result svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.adm-qr-result.is-ok {
+  background-color: var(--color-emerald-50);
+  border-color: var(--color-emerald-200);
+  color: var(--color-emerald-800, #065f46);
+}
+
+.adm-qr-result.is-warn {
+  background-color: var(--color-amber-50);
+  border-color: var(--color-amber-200);
+  color: var(--color-amber-800);
+}
+
+.adm-qr-result.is-bad {
+  background-color: var(--color-red-50);
+  border-color: var(--color-red-200);
+  color: var(--color-red-700);
+}
+
+.adm-qr-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-slate-200);
+}
+
+.adm-qr-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  border: 1px solid var(--color-slate-100);
+  font-size: 0.75rem;
+  color: var(--color-slate-700);
+}
+
+.adm-qr-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background-color: var(--color-slate-400);
+}
+
+.adm-qr-dot.is-ok {
+  background-color: #10b981;
+}
+
+.adm-qr-dot.is-warn {
+  background-color: #f59e0b;
+}
+
+.adm-qr-dot.is-bad {
+  background-color: #ef4444;
+}
+
+
 
 

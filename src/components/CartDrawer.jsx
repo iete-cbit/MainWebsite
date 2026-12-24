@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, ShoppingBag, Plus, Minus, Trash2, CheckCircle2, CreditCard, Loader2 } from 'lucide-react';
 import { startCheckout } from '../utils/razorpay';
+import { saveNextSteps } from '../utils/nextStepsStorage';
 import { computePlanDiscount } from '../utils/pricing';
 import { useSiteData } from '../context/SiteDataContext';
-import { useStudentProfile } from '../utils/useStudentProfile';
+import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 
 export default function CartDrawer({
   open,
@@ -15,6 +17,7 @@ export default function CartDrawer({
   onOpenSimulator,
 }) {
   const { siteData } = useSiteData();
+  const navigate = useNavigate();
   const merchProducts = [...(siteData.merchProducts || []), ...(siteData.vaultIds || [])];
   const student = useStudentProfile();
   const [printName, setPrintName] = useState('');
@@ -101,6 +104,28 @@ export default function CartDrawer({
       );
       setOrderReceipt(record);
       onClearCart();
+      const nextSteps = record.nextSteps || {
+        kind: 'merch',
+        referenceId: record.id,
+        paymentId: record.paymentId,
+        amount: record.amount,
+        isTest: record.paymentMode === 'simulator',
+        studentName: record.printDetails?.name || record.customer?.name || '',
+        rollNo: record.printDetails?.rollNo || record.customer?.rollNo || '',
+        badge: 'IETE Vault Order Confirmed',
+        title: 'Your order is confirmed!',
+        subtitle: 'IETE Vault Order',
+        slot: 'Pickup at CBIT ECE Block — IETE Desk',
+        instructions: '',
+        whatsappGroups: [],
+        backTo: '/vault',
+        backLabel: 'Back to IETE Vault',
+      };
+      saveNextSteps(nextSteps);
+      notifyStudentAuthChange();
+      setOrderReceipt(null);
+      onClose();
+      navigate('/next-steps', { state: { nextSteps } });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -142,7 +167,7 @@ export default function CartDrawer({
                   {orderReceipt.printDetails?.name || orderReceipt.customer?.name} (
                   {orderReceipt.printDetails?.rollNo || orderReceipt.customer?.rollNo})
                 </strong>
-                . Show this receipt at the CBIT ECE IETE Desk for pickup.
+                . Show this receipt at the CBIT IETE Desk for pickup.
               </p>
               <button
                 onClick={() => {

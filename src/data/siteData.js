@@ -3,7 +3,7 @@
 export const HERO_SLIDES = [
   {
     id: 'slide-1',
-    eyebrow: 'IETE STUDENT FORUM · DEPT. OF ECE, CBIT HYDERABAD',
+    eyebrow: 'IETE STUDENT FORUM · CBIT HYDERABAD',
     title: 'Where Classroom Theory Meets Real Silicon & Circuits.',
     subtitle:
       'Empowering engineering students at Chaitanya Bharathi Institute of Technology across VLSI, IoT, RF Communications, Hackathons, Fest Arenas, and Peer-to-Alumni Mentorship.',
@@ -37,7 +37,7 @@ export const HERO_SLIDES = [
 ];
 
 export const IMPACT_STATS = [
-  { value: '500+', label: 'Active Student Members', sub: 'CBIT ECE & Allied Branches' },
+  { value: '500+', label: 'Active Student Members', sub: 'Across All Engineering Branches' },
   { value: '03', label: 'Project Wings', sub: 'Communications, Embedded & IoT, VLSI' },
   { value: '25+', label: 'Workshops & Hackathons', sub: 'Hands-on Labs & Fest Arenas' },
   { value: '40+', label: 'Alumni & Core Mentors', sub: 'Direct LinkedIn & Insta Connect' },
@@ -45,6 +45,9 @@ export const IMPACT_STATS = [
 
 export const ABOUT_CONFIG = {
   membershipOpen: true,
+  heroVideoUrl: '',
+  heroVideoPoster: '',
+  heroVideoOverlay: 0.58,
   introQuote: 'INNOVATE.CONNECT.ENGINEER.',
   chapterTitle: 'Welcome to IETE–ISF, CBIT.',
   chapterSubtitle:
@@ -53,7 +56,7 @@ export const ABOUT_CONFIG = {
   mottoEnglish: 'Let us work together with vigor',
   email: 'cbitietestudentforum@gmail.com',
   address:
-    'Department of ECE, Chaitanya Bharathi Institute of Technology (CBIT), Gandipet, Hyderabad, Telangana – 500075',
+    'Chaitanya Bharathi Institute of Technology (CBIT), Gandipet, Hyderabad, Telangana – 500075',
   highlights: [
     'Hands-on PCB Design workshops (including OUCE collaborations)',
     'Guest lectures by telecom, VLSI & semiconductor industry experts',
@@ -652,19 +655,19 @@ export const STUDENT_ALUMNI_DIRECTORY = [
 export const FACULTY_BOARD = [
   {
     role: 'Patron & Head of Department',
-    title: 'Department of ECE, CBIT Hyderabad',
+    title: 'CBIT Hyderabad',
     focus: 'Academic Patronage, Lab Infrastructure & Institutional Support',
     badge: 'FACULTY PATRON',
   },
   {
     role: 'IETE-ISF Faculty Coordinator',
-    title: 'Department of ECE, CBIT Hyderabad',
+    title: 'CBIT Hyderabad',
     focus: 'IETE Hyderabad Liaison, Annual Calendar & Technical Mentorship',
     badge: 'FACULTY ADVISOR',
   },
   {
     role: 'IETE-ISF Co-Coordinator',
-    title: 'Department of ECE, CBIT Hyderabad',
+    title: 'CBIT Hyderabad',
     focus: 'Workshop Logistics, Student Research & Competition Supervision',
     badge: 'CO-ADVISOR',
   },

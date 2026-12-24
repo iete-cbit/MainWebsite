@@ -145,13 +145,13 @@ export default function AboutPage() {
 
               <div className="abt-prose">
                 <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
-                  The Institution of Electronics and Telecommunication Engineers (IETE) Student Forum at Chaitanya Bharathi Institute of Technology (CBIT), Hyderabad, functions under the Department of Electronics and Communication Engineering (ECE).
+                  The Institution of Electronics and Telecommunication Engineers (IETE) Student Forum at Chaitanya Bharathi Institute of Technology (CBIT), Hyderabad, is an interdisciplinary technical community open to students across all engineering branches.
                 </ScrollRevealText>
                 <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
                   IETE–ISF CBIT is a student-driven technical forum dedicated to fostering innovation, technical excellence and collaborative learning. It provides a platform for students to explore emerging technologies, develop practical skills and transform their ideas into meaningful projects.
                 </ScrollRevealText>
                 <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
-                  While rooted in Electronics and Communication Engineering, the forum welcomes students from various disciplines, including ECE, Electronics and VLSI Design (EVL), Computer Science and Engineering (CSE), Electrical and Electronics Engineering (EEE), Information Technology (IT) and other allied branches.
+                  The forum welcomes students from all engineering disciplines, including ECE, Electronics and VLSI Design (EVL), Computer Science and Engineering (CSE), Electrical and Electronics Engineering (EEE), Information Technology (IT) and other allied branches.
                 </ScrollRevealText>
                 <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
                   By bringing together students with diverse technical interests and perspectives, IETE–ISF CBIT encourages interdisciplinary collaboration and creates an environment where knowledge, creativity and innovation come together.
@@ -195,8 +195,8 @@ export default function AboutPage() {
                   <dd className="abt-meta-val">CBIT, Gandipet</dd>
                 </div>
                 <div className="abt-meta-row">
-                  <dt className="abt-meta-key">Department</dt>
-                  <dd className="abt-meta-val">Dept. of ECE</dd>
+                  <dt className="abt-meta-key">Community</dt>
+                  <dd className="abt-meta-val">All Engineering Branches</dd>
                 </div>
                 <div className="abt-meta-row">
                   <dt className="abt-meta-key">Centre</dt>
@@ -238,7 +238,7 @@ export default function AboutPage() {
               The Institution of Electronics and Telecommunication Engineers (IETE) is one of India&apos;s leading professional societies dedicated to the advancement of Electronics, Telecommunications and Information Technology. It promotes technical education, professional development, research and innovation through various academic and industry-oriented initiatives.
             </ScrollRevealText>
             <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
-              At Chaitanya Bharathi Institute of Technology (CBIT), Hyderabad, the IETE Student Forum (ISF) carries forward this vision by creating opportunities for undergraduate students to connect theoretical knowledge with practical engineering applications. While primarily rooted in Electronics and Communication Engineering, the forum welcomes students from allied engineering disciplines, encouraging interdisciplinary learning and collaboration.
+              At Chaitanya Bharathi Institute of Technology (CBIT), Hyderabad, the IETE Student Forum (ISF) carries forward this vision by creating opportunities for undergraduate students from all disciplines to connect theoretical knowledge with practical engineering applications, encouraging interdisciplinary learning and collaboration.
             </ScrollRevealText>
             <ScrollRevealText
               as="p"
@@ -411,7 +411,7 @@ export default function AboutPage() {
 
           <div className="abt-prose">
             <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
-              Although IETE–ISF CBIT is established under the Department of ECE, its activities extend beyond a single department. We believe that innovation becomes more meaningful when students from different engineering backgrounds come together.
+              IETE–ISF CBIT is built by and for students across engineering disciplines. We believe that innovation becomes more meaningful when students from diverse technical backgrounds come together to learn, design, and build.
             </ScrollRevealText>
             <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
               Students from various branches bring their own perspectives, technical knowledge and problem-solving approaches, contributing to a collaborative learning environment.

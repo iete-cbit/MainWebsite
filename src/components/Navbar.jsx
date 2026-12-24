@@ -94,7 +94,7 @@ export default function Navbar() {
               <div className="navbar-brand-text font-display font-extrabold text-base sm:text-lg tracking-tight text-iete-950">
                 CBIT <span className="text-iete-600">IETE</span>
               </div>
-              <p className="text-[11px] text-slate-500">Dept. of ECE · Student Forum</p>
+              <p className="text-[11px] text-slate-500">CBIT · Student Forum</p>
             </div>
           </Link>
 

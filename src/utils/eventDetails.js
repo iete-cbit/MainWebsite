@@ -138,6 +138,10 @@ export function normalizeEventForEditor(evt = {}) {
     contactInfo: evt.contactInfo || '',
     format,
     festLinkedId: evt.festLinkedId || '',
+    registrationOpen: evt.registrationOpen !== false,
+    whatsappLink: evt.whatsappLink || '',
+    groupLinks: Array.isArray(evt.groupLinks) ? evt.groupLinks : [],
+    instructions: evt.instructions || '',
     images: Array.isArray(evt.images) ? evt.images : [],
   };
 }

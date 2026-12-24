@@ -164,6 +164,7 @@ export function dhyuthiToFestEvent(evt = {}) {
     // Student-only fields (stripped from public GET /api/content)
     defaultSlot: evt.defaultSlot,
     whatsappLink: evt.whatsappLink,
+    groupLinks: Array.isArray(evt.groupLinks) ? evt.groupLinks : undefined,
     instructions: evt.instructions,
   };
 }

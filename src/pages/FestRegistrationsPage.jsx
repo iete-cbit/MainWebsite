@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Ticket,
   Calendar,
@@ -14,9 +14,11 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { useStudentProfile } from '../utils/useStudentProfile';
+import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
+import { api } from '../utils/api';
 import { startCheckout } from '../utils/razorpay';
 import { computeFestPlanPricing } from '../utils/pricing';
+import { saveNextSteps } from '../utils/nextStepsStorage';
 import {
   getDhyuthiFestEvents,
   normalizeFormConfig,
@@ -31,6 +33,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   const { membershipPlans = [] } = siteData;
   const festEvents = getDhyuthiFestEvents(siteData);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const initialSlug = searchParams.get('event');
   const [selectedEventId, setSelectedEventId] = useState(
     () => (festEvents.find((f) => f.id === initialSlug) || festEvents[0])?.id || ''
@@ -50,6 +53,32 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   const [customAnswers, setCustomAnswers] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [openingNext, setOpeningNext] = useState(false);
+
+  const existingFestReg =
+    student?.authed && selectedEvent && Array.isArray(student.festRegistrations)
+      ? student.festRegistrations.find((r) => r?.eventId === selectedEvent.id) || null
+      : null;
+
+  const openExistingNextSteps = async () => {
+    if (!existingFestReg) return;
+    setOpeningNext(true);
+    try {
+      const res = await api(
+        `/api/member?action=next-steps&kind=fest&id=${encodeURIComponent(existingFestReg.id)}`
+      );
+      if (res?.nextSteps) {
+        saveNextSteps(res.nextSteps);
+        navigate('/next-steps', { state: { nextSteps: res.nextSteps } });
+        return;
+      }
+    } catch {
+      // Fallback to Student Portal
+    } finally {
+      setOpeningNext(false);
+    }
+    navigate('/login');
+  };
 
   const [tickets, setTickets] = useState(() => {
     try {
@@ -189,6 +218,26 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       setTeamName('');
       setMembers(['']);
       setCustomAnswers({});
+      const nextSteps = record.nextSteps || {
+        kind: 'fest',
+        referenceId: record.id,
+        paymentId: record.paymentId,
+        amount: record.amount,
+        isTest: record.paymentMode === 'simulator',
+        studentName: record.leader?.name || '',
+        rollNo: record.leader?.rollNo || '',
+        badge: 'DHYUTHI Registration Confirmed',
+        title: `You're registered for ${record.eventName || selectedEvent.name}!`,
+        subtitle: [record.eventDate, record.venue].filter(Boolean).join(' · '),
+        slot: '',
+        instructions: '',
+        whatsappGroups: [],
+        backTo: '/fest-registrations',
+        backLabel: 'Back to Fest Registrations',
+      };
+      saveNextSteps(nextSteps);
+      notifyStudentAuthChange();
+      navigate('/next-steps', { state: { nextSteps } });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -418,6 +467,26 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
             </div>
           )}
 
+          {existingFestReg ? (
+            <div className="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+              <h3 className="font-display font-bold text-lg text-emerald-950">
+                You&apos;re already registered!
+              </h3>
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                Pass ID: <strong>{existingFestReg.id}</strong>. Open your registration page to join the
+                WhatsApp group(s) and check important instructions.
+              </p>
+              <button
+                type="button"
+                disabled={openingNext}
+                onClick={openExistingNextSteps}
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {openingNext ? 'Opening...' : 'View Group Links & Info'} <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {hasActiveMember ? (
               <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
@@ -676,6 +745,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               )}
             </button>
           </form>
+          )}
         </div>
       </div>
     </div>

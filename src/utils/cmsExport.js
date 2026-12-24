@@ -32,16 +32,40 @@ export const INITIAL_CMS_STATE = {
   dhyuthiEvents: DHYUTHI_EVENTS,
 };
 
-/** Fest event fields meant only for registered students (shown in their portal) and admins. */
-export const PRIVATE_FEST_FIELDS = ['whatsappLink', 'defaultSlot', 'instructions'];
+/** Private post-registration / post-payment fields meant only for confirmed students and admins. */
+export const PRIVATE_FEST_FIELDS = ['whatsappLink', 'groupLinks', 'defaultSlot', 'instructions'];
+export const PRIVATE_ABOUT_FIELDS = [
+  'membershipWhatsappLink',
+  'membershipGroupLinks',
+  'membershipInstructions',
+  'vaultWhatsappLink',
+  'vaultGroupLinks',
+  'vaultInstructions',
+];
 
 export function withoutPrivateFestDetails(content) {
-  const strip = (evt) =>
-    Object.fromEntries(Object.entries(evt).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)));
+  const strip = (item) =>
+    item && typeof item === 'object'
+      ? Object.fromEntries(Object.entries(item).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)))
+      : item;
+  const aboutConfig =
+    content.aboutConfig && typeof content.aboutConfig === 'object'
+      ? Object.fromEntries(
+          Object.entries(content.aboutConfig).filter(([key]) => !PRIVATE_ABOUT_FIELDS.includes(key))
+        )
+      : content.aboutConfig;
   return {
     ...content,
+    aboutConfig,
     festEvents: (content.festEvents || []).map(strip),
     dhyuthiEvents: (content.dhyuthiEvents || []).map(strip),
+    membershipPlans: (content.membershipPlans || []).map(strip),
+    merchProducts: (content.merchProducts || []).map(strip),
+    vaultIds: (content.vaultIds || []).map(strip),
+    eventDivisions: (content.eventDivisions || []).map((div) => ({
+      ...div,
+      events: (div.events || []).map(strip),
+    })),
   };
 }
 

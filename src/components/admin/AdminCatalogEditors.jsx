@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Plus, Pencil, Trash2, Users, CheckCircle2, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   computeFestPlanPricing,
@@ -21,6 +21,9 @@ import { deleteSample, removeSamples, resetSamples, saveSample } from '../../uti
 import EventCalendar from '../EventCalendar';
 import MultiImagePickerField from './MultiImagePickerField';
 import ImagePickerField from './ImagePickerField';
+import GroupLinksEditor from './GroupLinksEditor';
+import { RegistrationsAdmin, useRecords, isPaid } from './AdminRecords';
+import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
 
 /**
@@ -181,11 +184,13 @@ const slugifyDivision = (raw) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
 
-export function EventsAdmin() {
+export function EventsAdmin({ showToast }) {
   const { siteData, updateSection } = useSiteData();
   const allEvents = useAllEvents();
   const now = useNow();
+  const festStore = useRecords('fest');
   const [view, setView] = useState('calendar'); // 'calendar' or a division's slug
+  const [regEventId, setRegEventId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_EVENT);
   const [savedDay, setSavedDay] = useState('');
@@ -201,6 +206,58 @@ export function EventsAdmin() {
     highlightsText: '',
     heroImage: '/images/campus-auditorium-seminar.jpg',
   });
+
+  const regCounts = useMemo(() => {
+    const counts = {};
+    for (const r of festStore.records) {
+      if (!isPaid(r) || !r.eventId) continue;
+      counts[r.eventId] = (counts[r.eventId] || 0) + 1;
+    }
+    return counts;
+  }, [festStore.records]);
+
+  const toggleEventRegistration = (evt) => {
+    if (!evt || evt.sample) return;
+    const nextOpen = evt.registrationOpen === false;
+    updateSection('eventDivisions', (prev) =>
+      prev.map((div) =>
+        div.slug !== evt.divisionSlug
+          ? div
+          : {
+              ...div,
+              events: div.events.map((item) =>
+                item.id === evt.id ? { ...item, registrationOpen: nextOpen } : item
+              ),
+            }
+      )
+    );
+    showToast?.(
+      nextOpen
+        ? `Registrations reopened for "${evt.title}".`
+        : `Registrations stopped for "${evt.title}".`
+    );
+  };
+
+  const activeRegEvent = regEventId ? allEvents.find((e) => e.id === regEventId) : null;
+  if (activeRegEvent) {
+    return (
+      <RegistrationsAdmin
+        showToast={showToast}
+        lockedEvent={{
+          id: activeRegEvent.festLinkedId || activeRegEvent.id,
+          name: activeRegEvent.title,
+          slug: activeRegEvent.id,
+          hasPayments: Boolean(activeRegEvent.festLinkedId),
+          registrationOpen: activeRegEvent.registrationOpen !== false,
+          onToggleOpen: () => toggleEventRegistration(activeRegEvent),
+          onBack: () => {
+            setRegEventId(null);
+            festStore.reload();
+          },
+        }}
+      />
+    );
+  }
 
   const divisions = siteData.eventDivisions;
   const division = divisions.find((d) => d.slug === view);
@@ -344,7 +401,12 @@ export function EventsAdmin() {
 
   const startEdit = (evt) => {
     setEditing(evt.id);
-    setForm({ ...normalizeEventForEditor(evt), divisionSlug: evt.divisionSlug, sample: evt.sample });
+    setForm({
+      ...normalizeEventForEditor(evt),
+      groupLinks: groupLinksForEditor(evt.groupLinks, evt.whatsappLink, `Join ${evt.title || 'Event'} WhatsApp Group`),
+      divisionSlug: evt.divisionSlug,
+      sample: evt.sample,
+    });
   };
 
   const handleSave = (e) => {
@@ -367,6 +429,7 @@ export function EventsAdmin() {
       }),
     };
 
+    const cleanLinks = normalizeGroupLinks(form.groupLinks, '', `Join ${form.title.trim() || 'Event'} WhatsApp Group`);
     const record = {
       id: form.id,
       title: form.title.trim(),
@@ -398,6 +461,10 @@ export function EventsAdmin() {
       calendarNote: (form.calendarNote || '').trim(),
       fullDescription: (form.fullDescription || '').trim(),
       festLinkedId: form.festLinkedId?.trim() || undefined,
+      whatsappLink: cleanLinks[0]?.url || '',
+      groupLinks: cleanLinks,
+      instructions: (form.instructions || '').trim(),
+      registrationOpen: form.registrationOpen !== false,
       images: form.images || [],
     };
 
@@ -592,7 +659,7 @@ export function EventsAdmin() {
             <Field label="Status (until a date is set)" wide options={['Upcoming', 'Completed']} {...set('status')} />
           )}
           <Field label="Duration" required placeholder="e.g. 2 Days, 3 Hours, Full Day" {...set('duration')} />
-          <Field label="Venue / Platform" required placeholder="e.g. CBIT ECE Seminar Hall" {...set('venue')} />
+          <Field label="Venue / Platform" required placeholder="e.g. CBIT Seminar Hall" {...set('venue')} />
           <Field label="Start time (optional)" type="time" {...set('startTime')} />
           <Field label="End time (optional)" type="time" {...set('endTime')} />
           <StatusPreview form={form} now={now} />
@@ -614,6 +681,15 @@ export function EventsAdmin() {
           <Field label="Seats / Capacity" placeholder="e.g. 80 Seats, Open to All" {...set('capacity')} />
           <Field label="Team size" placeholder="e.g. Individual, Teams of 2–4" {...set('teamSize')} />
           <Field label="Registration deadline" type="date" {...set('registrationDeadline')} />
+          <Field
+            label="Registrations status"
+            options={[
+              ['open', 'Accepting registrations'],
+              ['closed', 'Stopped (closed)'],
+            ]}
+            value={form.registrationOpen === false ? 'closed' : 'open'}
+            onChange={(val) => setForm({ ...form, registrationOpen: val !== 'closed' })}
+          />
           <Field
             label="Who can attend"
             placeholder="e.g. All B.E. students (Any branch or year)"
@@ -678,6 +754,20 @@ export function EventsAdmin() {
             {...set('contactInfo')}
           />
 
+          <h4 className="adm-section-title adm-wide">After registration (only shown on the Next Steps page)</h4>
+          <GroupLinksEditor
+            links={form.groupLinks || []}
+            onChange={(next) => setForm({ ...form, groupLinks: next })}
+            labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
+          />
+          <Field
+            label="Important instructions for registered students (optional)"
+            wide
+            rows={2}
+            placeholder="e.g. Join the group before Friday, carry college ID & laptop."
+            {...set('instructions')}
+          />
+
           {/* 5. Media */}
           <div className="adm-wide">
             <MultiImagePickerField
@@ -736,6 +826,9 @@ export function EventsAdmin() {
             const status = getEventStatus(evt, now);
             const dLabel = formatEventDate(evt);
             const durLabel = formatEventDuration(evt);
+            const targetRegId = evt.festLinkedId || evt.id;
+            const regCount = regCounts[targetRegId] || 0;
+            const regOpen = evt.registrationOpen !== false;
             return (
               <div key={evt.id} className="adm-item">
                 <div className="adm-item-body">
@@ -749,9 +842,30 @@ export function EventsAdmin() {
                     <div className="adm-event-sub">
                       {[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}
                     </div>
+                    {!evt.sample && (
+                      <div className="adm-event-reg-bar">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={Users}
+                          onClick={() => setRegEventId(evt.id)}
+                        >
+                          View registrations ({regCount})
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={regOpen ? 'danger' : 'success'}
+                          icon={regOpen ? XCircle : CheckCircle2}
+                          onClick={() => toggleEventRegistration(evt)}
+                        >
+                          {regOpen ? 'Stop registrations' : 'Accept registrations'}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                   <span className="adm-event-badges">
                     {evt.sample && <Badge>Sample</Badge>}
+                    {!regOpen && <Badge tone="bad">Closed</Badge>}
                     <Badge tone={STATUS_TONE[status]}>{status}</Badge>
                   </span>
                 </div>
@@ -772,7 +886,7 @@ export function FestAdmin() {
     id: '',
     badge: 'FEST EVENT',
     name: '',
-    festName: 'Sudhee · CBIT ECE IETE Fest',
+    festName: 'DHYUTHI · CBIT IETE Fest',
     date: '',
     time: '',
     venue: '',
@@ -796,7 +910,7 @@ export function FestAdmin() {
       id: `fest-${Date.now()}`,
       badge: 'FEST ARENA',
       name: '',
-      festName: 'Sudhee · CBIT ECE IETE Fest',
+      festName: 'DHYUTHI · CBIT IETE Fest',
       date: '26 Feb 2027',
       time: '10:00 AM – 04:00 PM',
       venue: 'CBIT ECE Block',
@@ -1036,8 +1150,35 @@ export function MerchAdmin({ section = 'merchProducts' }) {
     image: '/images/merch-hoodie-black.jpg',
     images: ['/images/merch-hoodie-black.jpg'],
     highlightsText: '',
+    whatsappLink: '',
+    groupLinks: [],
+    instructions: '',
     planDiscounts: {},
   });
+  const [vaultLinks, setVaultLinks] = useState(() =>
+    groupLinksForEditor(
+      siteData.aboutConfig?.vaultGroupLinks,
+      siteData.aboutConfig?.vaultWhatsappLink,
+      'Join IETE Vault Updates Group'
+    )
+  );
+  const [vaultNotes, setVaultNotes] = useState(siteData.aboutConfig?.vaultInstructions || '');
+  const [vaultSaved, setVaultSaved] = useState(false);
+
+  const saveVaultDefaults = (e) => {
+    e.preventDefault();
+    const cleanLinks = normalizeGroupLinks(vaultLinks, '', 'Join IETE Vault Updates Group');
+    updateSection('aboutConfig', (prev) => ({
+      ...prev,
+      vaultWhatsappLink: cleanLinks[0]?.url || '',
+      vaultGroupLinks: cleanLinks,
+      vaultInstructions: vaultNotes.trim(),
+      membershipOpen: prev?.membershipOpen ?? true,
+    }));
+    setVaultLinks(groupLinksForEditor(cleanLinks, '', 'Join IETE Vault Updates Group'));
+    setVaultSaved(true);
+    setTimeout(() => setVaultSaved(false), 2500);
+  };
 
   const startNew = () => {
     setEditing('new');
@@ -1057,6 +1198,9 @@ export function MerchAdmin({ section = 'merchProducts' }) {
       image: cfg.image,
       images: [cfg.image],
       highlightsText: cfg.highlights,
+      whatsappLink: '',
+      groupLinks: [],
+      instructions: '',
       planDiscounts: {},
     });
   };
@@ -1070,6 +1214,9 @@ export function MerchAdmin({ section = 'merchProducts' }) {
       sizesText: (prod.sizes || []).join(', '),
       images: prod.images?.length ? prod.images : prod.image ? [prod.image] : [],
       highlightsText: (prod.highlights || []).join('\n'),
+      whatsappLink: prod.whatsappLink || '',
+      groupLinks: groupLinksForEditor(prod.groupLinks, prod.whatsappLink, `Join ${prod.title || 'Order'} WhatsApp Group`),
+      instructions: prod.instructions || '',
       planDiscounts: prod.planDiscounts || {},
     });
   };
@@ -1120,6 +1267,9 @@ export function MerchAdmin({ section = 'merchProducts' }) {
         .split('\n')
         .map((h) => h.trim())
         .filter(Boolean),
+      whatsappLink: normalizeGroupLinks(form.groupLinks, '', `Join ${form.title || 'Order'} WhatsApp Group`)[0]?.url || '',
+      groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${form.title || 'Order'} WhatsApp Group`),
+      instructions: (form.instructions || '').trim(),
     };
     updateSection(section, (prev = []) =>
       editing === 'new'
@@ -1140,6 +1290,34 @@ export function MerchAdmin({ section = 'merchProducts' }) {
       <PageHeader title={cfg.title} text={cfg.text}>
         <Button variant="primary" icon={Plus} onClick={startNew}>Add product</Button>
       </PageHeader>
+
+      <form onSubmit={saveVaultDefaults} className="adm-card">
+        <div className="adm-card-head">
+          <h3>Post-order group links &amp; pickup instructions</h3>
+          <Button type="submit" size="sm" variant="primary">
+            {vaultSaved ? 'Saved!' : 'Save'}
+          </Button>
+        </div>
+        <p className="adm-muted">
+          Buttons shown on the confirmation page right after any Vault payment (in addition to any product-specific links below).
+        </p>
+        <div className="adm-fields">
+          <GroupLinksEditor
+            links={vaultLinks}
+            onChange={setVaultLinks}
+            title="Vault links"
+            labelPlaceholder="e.g. Join IETE Vault Updates Group"
+          />
+          <Field
+            label="Important pickup instructions (optional)"
+            wide
+            rows={2}
+            placeholder="e.g. Pickup timing 1–4 PM at ECE Block desk."
+            value={vaultNotes}
+            onChange={setVaultNotes}
+          />
+        </div>
+      </form>
 
       {editing && (
         <EditorForm
@@ -1179,6 +1357,19 @@ export function MerchAdmin({ section = 'merchProducts' }) {
           <Field label="Colors (separate with commas)" {...set('colorsText')} />
           <Field label="Sizes (separate with commas)" placeholder="S, M, L, XL" {...set('sizesText')} />
           <Field label="Highlights (one per line)" wide rows={3} {...set('highlightsText')} />
+          <h4 className="adm-section-title adm-wide">After payment (optional links for this product)</h4>
+          <GroupLinksEditor
+            links={form.groupLinks || []}
+            onChange={(next) => setForm({ ...form, groupLinks: next })}
+            labelPlaceholder="e.g. Join Hoodie Drop WhatsApp Group"
+          />
+          <Field
+            label="Important instructions (optional)"
+            wide
+            rows={2}
+            placeholder="e.g. Batch printing takes 5 days — updates in WhatsApp group."
+            {...set('instructions')}
+          />
           <div className="adm-wide">
             <MultiImagePickerField
               label="Product photos (the first is the cover)"
