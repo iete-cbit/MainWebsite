@@ -8,6 +8,7 @@ import Block from '../blocks/Block';
 import SiteIcon from '../SiteIcon';
 import { Actions, Badge, Button, EditorForm, MoveButtons, PageHeader, Tabs, moved } from './AdminUI';
 import ContentForm from './ContentForm';
+import { QrButton } from './QrCodes';
 import { SchemaFields, findProblem, newId, tidy } from './SchemaForm';
 
 /* ------------------------------------------------------------------ One section */
@@ -234,6 +235,7 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
         <a href={path} target="_blank" rel="noreferrer" className="adm-btn adm-btn--secondary">
           <ExternalLink aria-hidden="true" /> View page
         </a>
+        <QrButton size={undefined} path={path} name={pageName} />
         {own && <Button icon={Settings2} onClick={onSettings}>Title and address</Button>}
         {(own || !['home', 'gallery'].includes(page.id)) && (
           <Button icon={hidden ? Eye : EyeOff} onClick={togglePage}>{hidden ? 'Show page' : 'Hide page'}</Button>

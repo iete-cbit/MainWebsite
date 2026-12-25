@@ -2470,3 +2470,20 @@ textarea.adm-input {
 .adm-chat-email .adm-btn {
   height: 100%;
 }
+
+/* ---------------- QR codes for posters ---------------- */
+
+.adm-qrm { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); gap: 1.5rem; }
+.adm-qrm-picture img { width: 100%; border: 1px solid var(--color-slate-200); border-radius: 0.75rem; }
+.adm-qrm-ok { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.6rem; font-size: 0.8125rem; color: #047857; }
+.adm-qrm-ok svg { flex: none; width: 1rem; height: 1rem; }
+.adm-qrm-form { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.adm-qrm-link { margin: 0.15rem 0 0.5rem; font-size: 0.875rem; overflow-wrap: anywhere; color: var(--color-iete-950); }
+.adm-qrm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.adm-qrm-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.adm-card > .adm-qrm { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--color-slate-200); }
+
+@media (max-width: 40rem) {
+  .adm-qrm { grid-template-columns: minmax(0, 1fr); }
+  .adm-qrm-picture { max-width: 16rem; margin: 0 auto; }
+}

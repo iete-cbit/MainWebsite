@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
   Database, ExternalLink, Eye, EyeOff, FileText, History, IdCard, ImagePlus, Images, Inbox, KeyRound,
-  Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, Settings, ShoppingBag,
+  Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, QrCode, Settings, ShoppingBag,
   Sparkles, Undo2, Users, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
@@ -12,6 +12,7 @@ import AlbumsAdmin from '../components/admin/AlbumsAdmin';
 import { ChatsAdmin } from '../components/admin/ChatsAdmin';
 import FindAnything from '../components/admin/FindAnything';
 import PagesAdmin from '../components/admin/PagesAdmin';
+import { QrCodesAdmin } from '../components/admin/QrCodes';
 import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
 import { MembersHubAdmin } from '../components/admin/AdminMembersHub';
@@ -619,6 +620,7 @@ const NAV = [
   {
     group: 'Tools',
     items: [
+      { id: 'qr', label: 'QR codes', icon: QrCode },
       { id: 'library', label: 'Photo library', icon: ImagePlus },
       { id: 'history', label: 'History and backup', icon: History },
       { id: 'security', label: 'Change password', icon: KeyRound },
@@ -653,6 +655,7 @@ const SCREENS = {
   orders: OrdersAdmin,
   chats: ChatsAdmin,
   inbox: InboxAdmin,
+  qr: QrCodesAdmin,
   library: LibraryAdmin,
   history: HistoryAdmin,
   security: SecurityAdmin,

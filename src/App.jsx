@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
@@ -11,7 +11,7 @@ import SiteHead from './components/SiteHead';
 import SiteNotice from './components/SiteNotice';
 import HiddenPage from './components/HiddenPage';
 import { SiteDataProvider, useSiteData } from './context/SiteDataContext';
-import { isPageHidden, pageForPath } from './utils/siteLayout';
+import { eventById, isPageHidden, pageForPath } from './utils/siteLayout';
 
 import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
@@ -39,6 +39,15 @@ function ScrollToTop() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
   return null;
+}
+
+/** /e/<event>: the address in QR codes. Goes to the page the event is on now. */
+function EventLink() {
+  const { siteData, contentLoaded } = useSiteData();
+  const { eventId } = useParams();
+  const found = eventById(siteData, eventId);
+  if (!found && !contentLoaded) return <div className="py-24 text-center text-sm text-slate-500">Loading the event...</div>;
+  return <Navigate to={found?.path || '/events'} replace />;
 }
 
 /** Checks whether the page at this address was hidden in Admin → Pages. */
@@ -140,6 +149,7 @@ export default function App() {
               <Route path="/projects/:wingSlug/pitch" element={<ProjectPitchPage />} />
               <Route path="/projects/:wingSlug" element={<WingDetailPage />} />
               <Route path="/events" element={<EventsPage />} />
+              <Route path="/e/:eventId" element={<EventLink />} />
               <Route
                 path="/events/:divisionSlug"
                 element={<EventDivisionPage onOpenSimulator={setRazorpaySession} />}

@@ -105,6 +105,17 @@ export default function EventDivisionPage({ onOpenSimulator }) {
     setRsvpError('');
   }, [registerParam, division, student.loading, student.authed]);
 
+  // From a QR code or shared link: show that event first, with all its details
+  const eventParam = searchParams.get('event');
+  const hasEvent = Boolean(eventParam && division?.events.some((e) => e.id === eventParam));
+  useEffect(() => {
+    if (!hasEvent) return undefined;
+    setExpandedIds((prev) => ({ ...prev, [eventParam]: true }));
+    const show = () => document.getElementById(`event-${eventParam}`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const timer = setTimeout(show, 80);
+    return () => clearTimeout(timer);
+  }, [hasEvent, eventParam]);
+
   const openNextSteps = async (reg) => {
     setOpeningId(reg.id);
     try {
@@ -359,7 +370,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                     );
 
                     return (
-                      <article key={evt.id} className="ev-card">
+                      <article key={evt.id} id={`event-${evt.id}`} className={`ev-card${evt.id === eventParam ? ' is-picked' : ''}`}>
                         {/* Top status & badges row */}
                         {hasPills && (
                           <div className="ev-card-top">

@@ -22,6 +22,7 @@ import { uniqueSlug } from '../../utils/siteLayout';
 import ContentForm from './ContentForm';
 import { LinkField } from './SchemaForm';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
+import { EventQrButton } from './QrCodes';
 
 export function WingsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
@@ -1577,6 +1578,7 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
                     >
                       {regOpen ? 'Stop registrations' : 'Accept registrations'}
                     </Button>
+                    <EventQrButton event={item} />
                     <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: item.id })}>
                       Photo album
                     </Button>

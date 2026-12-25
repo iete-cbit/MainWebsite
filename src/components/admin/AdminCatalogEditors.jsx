@@ -27,6 +27,7 @@ import { RegistrationsAdmin, useRecords, isPaid } from './AdminRecords';
 import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
 import { toSlug } from '../../utils/siteLayout';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
+import { EventQrButton } from './QrCodes';
 
 /**
  * Reusable dynamic discount editor wired live to `siteData.membershipPlans`.
@@ -604,6 +605,9 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           onCancel={() => setEditing(null)}
           onDelete={editing === 'new' ? undefined : () => handleDelete(form)}
         >
+          {editing !== 'new' && !form.sample && (
+            <div className="adm-wide"><EventQrButton event={form} label="QR code for posters" /></div>
+          )}
           {/* 1. Basic Info */}
           <h4 className="adm-section-title adm-wide">Basic Info</h4>
           <Field label="Event title" wide required placeholder="e.g. Hands-On PCB Design Bootcamp" {...set('title')} />
@@ -866,6 +870,7 @@ export function EventsAdmin({ showToast, place, setPlace }) {
                         >
                           {regOpen ? 'Stop registrations' : 'Accept registrations'}
                         </Button>
+                        <EventQrButton event={evt} />
                         <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: evt.id })}>
                           Photo album
                         </Button>

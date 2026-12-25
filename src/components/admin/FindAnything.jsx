@@ -26,6 +26,7 @@ const SCREENS = [
   ['Chat invitations', 'chat student invite invitation email message', { tab: 'chats' }],
   ['Reported chats', 'report spam block pause abuse chat', { tab: 'chats', view: 'reports' }],
   ['Chat rules and ready replies', 'chat limit spam blocked words ready replies questions per day', { tab: 'chats', view: 'rules' }],
+  ['QR codes for posters', 'qr code scan poster download print flyer', { tab: 'qr' }],
   ['Undo a change', 'undo history backup restore version', { tab: 'history' }],
 ];
 

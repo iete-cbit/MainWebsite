@@ -4,7 +4,7 @@ import { makeText } from './siteText.js';
 
 /** Addresses the website itself uses, so an admin's own page cannot take them. */
 export const RESERVED_ADDRESSES = new Set([
-  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'events', 'fest-registrations', 'gallery',
+  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'e', 'events', 'fest-registrations', 'gallery',
   'healthz', 'images', 'login', 'member-login', 'membership', 'merch', 'my-membership', 'next-steps',
   'portal', 'projects', 'student-login', 'vault',
 ]);
@@ -65,6 +65,22 @@ export const findCustomPage = (content, pathname) => {
   return (content.customPages || []).find((p) => p.slug === slug);
 };
 
+/**
+ * Short address of an event, used in QR codes. It finds the event by its id, so a printed poster
+ * keeps working after the event is renamed or moved to another event type.
+ */
+export const eventAddress = (id) => `/e/${encodeURIComponent(id)}`;
+
+/** { event, path } with the page an event is shown on now, or null. */
+export function eventById(content, id) {
+  const division = content.eventDivisions.find((d) => d.events.some((e) => e.id === id));
+  if (division) {
+    return { event: division.events.find((e) => e.id === id), path: `/events/${division.slug}?event=${encodeURIComponent(id)}` };
+  }
+  const event = (content.dhyuthiEvents || []).find((e) => e.id === id);
+  return event ? { event, path: `/fest-registrations?event=${encodeURIComponent(id)}` } : null;
+}
+
 /** The website page an address belongs to, e.g. /projects/vlsi -> projects. */
 export function pageForPath(pathname) {
   const path = String(pathname || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
@@ -109,6 +125,12 @@ export function pageMeta(content, pathname) {
     const division = content.eventDivisions.find((d) => d.slug === parts[1]);
     if (division) {
       return { title: withName(division.name), text: division.tagline || meta.text, image: division.heroImage || meta.image };
+    }
+  }
+  if (parts[0] === 'e' && parts[1]) {
+    const event = eventById(content, parts[1])?.event;
+    if (event) {
+      return { title: withName(event.title), text: event.summary || event.description || meta.text, image: event.images?.[0] || meta.image };
     }
   }
   if (parts[0] === 'chats') return { ...meta, title: withName(makeText(content)('chat.tab.mine')) };

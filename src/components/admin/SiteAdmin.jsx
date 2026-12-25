@@ -123,7 +123,7 @@ const DETAIL_TABS = {
           required: true, wide: true, note: 'Where students collect orders and ask for help. It replaces {desk} in every text.',
         }),
         at('siteDetails.siteUrl', 'Address of this website', 'web', {
-          wide: true, note: 'Used for the links inside emails, e.g. https://www.example.org. Left empty, the address from the hosting is used.',
+          wide: true, note: 'Used for the links inside emails and QR codes, e.g. https://www.example.org. Left empty, the address from the hosting is used.',
         }),
         at('siteDetails.instagram', 'Instagram link', 'web'),
         at('siteDetails.linkedin', 'LinkedIn link', 'web'),

@@ -14,6 +14,13 @@
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
+/* Opened from a QR code or a shared link */
+.ev-card.is-picked {
+  scroll-margin-top: 8rem;
+  border-color: var(--color-iete-600);
+  box-shadow: 0 0 0 3px var(--color-iete-100);
+}
+
 .ev-card:hover {
   border-color: #c7d2fe;
   box-shadow: 0 12px 30px -22px rgba(5, 5, 58, 0.22);

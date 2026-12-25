@@ -6,6 +6,7 @@ import { asPhotos } from '../../utils/photos';
 import { uniqueSlug } from '../../utils/siteLayout';
 import { albumDate, newestAlbums } from '../blocks/AlbumCards';
 import { Actions, Badge, Button, EditorForm, PageHeader } from './AdminUI';
+import { QrButton } from './QrCodes';
 import { SchemaFields, findProblem, newId, tidy } from './SchemaForm';
 
 /** Every event an album can belong to: [id, name, first day]. */
@@ -114,6 +115,7 @@ export default function AlbumsAdmin({ place, setPlace }) {
                 </div>
               </div>
               <Actions>
+                <QrButton path={`/gallery/${album.slug}`} name={album.title} caption="Scan for photos" />
                 <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'albums', item: album.id })} aria-label={`Edit ${album.title}`}>Edit</Button>
                 <Button
                   size="sm"
