@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Cpu, CreditCard,
+  AlertTriangle, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
   Database, ExternalLink, Eye, EyeOff, FileText, History, IdCard, ImagePlus, Images, Inbox, KeyRound,
-  LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, Settings, ShoppingBag,
+  Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, Settings, ShoppingBag,
   Sparkles, Undo2, Users, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
 import AlbumsAdmin from '../components/admin/AlbumsAdmin';
+import { ChatsAdmin } from '../components/admin/ChatsAdmin';
 import FindAnything from '../components/admin/FindAnything';
 import PagesAdmin from '../components/admin/PagesAdmin';
 import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
@@ -396,9 +397,10 @@ function useOverviewStats() {
   const load = useCallback(async () => {
     try {
       const kinds = ['merch', 'membership', 'fest', 'message', 'profile'];
-      const lists = await Promise.all(
-        kinds.map((k) => api(`/api/admin?action=records&kind=${k}`).then((d) => d.records))
-      );
+      const [chats, ...lists] = await Promise.all([
+        api('/api/chat?action=admin'),
+        ...kinds.map((k) => api(`/api/admin?action=records&kind=${k}`).then((d) => d.records)),
+      ]);
       const [merch, members, fest, messages, profiles] = lists;
       const real = (r) => isPaid(r) && r.paymentMode !== 'simulator';
       setStats({
@@ -408,8 +410,8 @@ function useOverviewStats() {
         members: members.filter(isPaid).length,
         registrations: fest.filter((r) => isPaid(r) && r.source !== 'seat').length,
         pending: [...merch, ...members, ...fest].filter((r) => r.status === 'pending').length,
-        newMessages: messages.filter((m) => m.status === 'new').length,
-        profileRequests: profiles.filter((p) => p.status === 'pending').length,
+        inbox: messages.filter((m) => m.status === 'new').length + profiles.filter((p) => p.status === 'pending').length,
+        reports: chats.openReports,
       });
     } catch {
       setStats(null);
@@ -434,8 +436,8 @@ function Overview({ setPlace }) {
 
   const activity = [
     { label: 'Merch to hand over', val: stats?.toHandOver, tab: 'orders', icon: Package, highlight: stats?.toHandOver > 0 },
-    { label: 'New messages', val: stats?.newMessages, tab: 'inbox', icon: Inbox, highlight: stats?.newMessages > 0 },
-    { label: 'Profile requests', val: stats?.profileRequests, tab: 'inbox', icon: MessageCircle, highlight: stats?.profileRequests > 0 },
+    { label: 'New in the inbox', val: stats?.inbox, tab: 'inbox', icon: Inbox, highlight: stats?.inbox > 0 },
+    { label: 'Reported chats', val: stats?.reports, tab: 'chats', view: 'reports', icon: Flag, highlight: stats?.reports > 0 },
     { label: 'ISF members & EB', val: stats?.members, tab: 'members', icon: Users },
     { label: 'Fest registrations', val: stats?.registrations, tab: 'registrations', icon: ClipboardList },
     { label: 'Merch orders', val: stats?.orders, tab: 'orders', icon: ShoppingBag },
@@ -467,8 +469,8 @@ function Overview({ setPlace }) {
 
       <h3 className="adm-section-title is-plain">Activity</h3>
       <div className="adm-stats">
-        {activity.map(({ label, val, tab, icon: Icon, highlight }) => (
-          <button key={label} type="button" onClick={() => setPlace({ tab })} className={`adm-stat${highlight ? ' is-new' : ''}`}>
+        {activity.map(({ label, val, tab, view, icon: Icon, highlight }) => (
+          <button key={label} type="button" onClick={() => setPlace({ tab, ...(view ? { view } : {}) })} className={`adm-stat${highlight ? ' is-new' : ''}`}>
             <Icon aria-hidden="true" />
             <strong>{val ?? '–'}</strong>
             <span>{label}</span>
@@ -598,7 +600,7 @@ const NAV = [
       { id: 'events', label: 'Events', icon: Calendar },
       { id: 'dhyuthi', label: 'DHYUTHI fest', icon: Sparkles },
       { id: 'wings', label: 'Project wings', icon: Cpu },
-      { id: 'directory', label: 'People', icon: MessageCircle },
+      { id: 'directory', label: 'People', icon: Contact },
       { id: 'membership', label: 'Membership', icon: CreditCard },
       { id: 'merch', label: 'Vault: Merch', icon: ShoppingBag },
       { id: 'vault-ids', label: 'Vault: IDs', icon: IdCard },
@@ -610,6 +612,7 @@ const NAV = [
       { id: 'members', label: 'ISF members & EB', icon: Users },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
       { id: 'orders', label: 'Vault orders', icon: Package },
+      { id: 'chats', label: 'Chats', icon: MessageCircle },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
     ],
   },
@@ -648,6 +651,7 @@ const SCREENS = {
   members: MembersHubAdmin,
   registrations: RegistrationsAdmin,
   orders: OrdersAdmin,
+  chats: ChatsAdmin,
   inbox: InboxAdmin,
   library: LibraryAdmin,
   history: HistoryAdmin,

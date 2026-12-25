@@ -1,6 +1,5 @@
 /**
  * POST /api/submit – public forms that the admin team reviews.
- *   { type: 'message', personId, personName, senderName, senderContact, topic, message }
  *   { type: 'seat', target, name, rollNo, email }          – Reserve Seat on an event
  *   { type: 'join', target, name, rollNo, email, message } – Join or pitch a project in a wing
  *   { type: 'profile', name, roleType, batch, title, wing, topics, bio, linkedin, instagram, email }
@@ -50,25 +49,9 @@ export default route(async (req, res) => {
 
   const createdAt = new Date().toISOString();
 
+  // A page opened before the update still shows the old one-way form
   if (body.type === 'message') {
-    const rec = {
-      id: makeId('MSG'),
-      kind: 'message',
-      status: 'new',
-      createdAt,
-      personId: clean(body.personId, 80),
-      personName: clean(body.personName, 80),
-      senderName: clean(body.senderName, 80),
-      senderContact: clean(body.senderContact, 160),
-      topic: clean(body.topic, 120),
-      message: clean(body.message, 2000),
-    };
-    if (!rec.senderName || !rec.senderContact || !rec.message) {
-      throw httpError(400, 'Please fill in your name, contact and message.');
-    }
-    await saveRecord(rec);
-    await sendInboxNotification(rec);
-    return sendJson(res, 200, { ok: true, id: rec.id });
+    throw httpError(410, 'Messages moved to private chats. Please refresh this page and press the button again.');
   }
 
   // Project pitches & wing join requests require a logged-in student account and support docs + links.
@@ -298,6 +281,7 @@ export default route(async (req, res) => {
     if (!rec.name || !rec.batch || !rec.title || !rec.bio) {
       throw httpError(400, 'Please fill in your name, batch, role and a short bio.');
     }
+    if (!isEmail(rec.email)) throw httpError(400, 'Please enter your email, so people can chat with you.');
     await saveRecord(rec);
     await sendInboxNotification(rec);
     return sendJson(res, 200, { ok: true, id: rec.id });

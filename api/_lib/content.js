@@ -3,6 +3,7 @@ import {
   INITIAL_CMS_STATE,
   PRIVATE_FEST_FIELDS,
   PRIVATE_ABOUT_FIELDS,
+  PRIVATE_PERSON_FIELDS,
   SECTION_LABELS,
   mergeWithDefaults,
 } from '../../src/utils/cmsExport.js';
@@ -51,6 +52,7 @@ async function store(current, content, keys, entry) {
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(current?.updatedAt || 0) + 1)).toISOString();
   const changed = { ...current?.changed, ...Object.fromEntries(keys.map((k) => [k, updatedAt])) };
   await setJSON(CONTENT_KEY, { content, updatedAt, changed });
+  recent = { content, at: Date.now() };
 
   try {
     const history = await getHistory();
@@ -135,11 +137,11 @@ export function restoreVersion(id) {
  * admin panel with such a field missing (not just blank), keep the saved value instead of losing it.
  */
 export function keepPrivateFestDetails(content, saved) {
-  const mergePrivate = (list = [], beforeList = []) => {
+  const mergePrivate = (list = [], beforeList = [], fields = PRIVATE_FEST_FIELDS) => {
     const savedItems = new Map((beforeList || []).map((e) => [e.id, e]));
     return (list || []).map((item) => {
       const before = savedItems.get(item.id) || {};
-      const kept = PRIVATE_FEST_FIELDS.filter((f) => item[f] === undefined && before[f] !== undefined);
+      const kept = fields.filter((f) => item[f] === undefined && before[f] !== undefined);
       return kept.length ? { ...item, ...Object.fromEntries(kept.map((f) => [f, before[f]])) } : item;
     });
   };
@@ -157,11 +159,20 @@ export function keepPrivateFestDetails(content, saved) {
     membershipPlans: mergePrivate(content.membershipPlans, saved?.membershipPlans),
     merchProducts: mergePrivate(content.merchProducts, saved?.merchProducts),
     vaultIds: mergePrivate(content.vaultIds, saved?.vaultIds),
+    directory: mergePrivate(content.directory, saved?.directory, PRIVATE_PERSON_FIELDS),
     eventDivisions: (content.eventDivisions || []).map((div) => ({
       ...div,
       events: mergePrivate(div.events, savedDivs.get(div.slug)?.events),
     })),
   };
+}
+
+let recent = null;
+
+/** The published content, at most a minute old. For requests that come every few seconds. */
+export async function getRecentContent() {
+  if (!recent || Date.now() - recent.at > 60 * 1000) recent = { content: (await getPublished()).content, at: Date.now() };
+  return recent.content;
 }
 
 /** Returns the published content, falling back to the built-in defaults. */

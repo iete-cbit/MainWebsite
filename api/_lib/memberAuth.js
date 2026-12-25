@@ -22,27 +22,28 @@ const SESSION_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const OTP_TTL_SECONDS = 10 * 60; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
 
-function sessionSecret() {
+/** A signing key for one purpose, so a token made for one thing never works for another. */
+export function secretFor(purpose) {
   const base =
     process.env.MEMBER_SESSION_SECRET ||
     process.env.ADMIN_SESSION_SECRET ||
     process.env.ADMIN_PASSWORD ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     'cbit-iete-local-member-dev';
-  return crypto.createHash('sha256').update(`iete-member-session:${base}`).digest('hex');
+  return crypto.createHash('sha256').update(`${purpose}:${base}`).digest('hex');
 }
 
 function sign(payload) {
-  return crypto.createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+  return crypto.createHmac('sha256', secretFor('iete-member-session')).update(payload).digest('base64url');
 }
 
-function safeEqual(a, b) {
+export function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
 
-function cookieAttrs(req) {
+export function cookieAttrs(req) {
   const host = String(req.headers.host || '');
   const local = host.startsWith('localhost') || host.startsWith('127.0.0.1');
   return `Path=/; HttpOnly; SameSite=Strict${local ? '' : '; Secure'}`;
@@ -151,7 +152,7 @@ function validateCollegeOrThrow(college, isCbitStudent) {
   };
 }
 
-function validateEmailOrThrow(email) {
+export function validateEmailOrThrow(email) {
   const clean = normalizeEmail(email);
   if (!clean || clean.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
     throw httpError(400, 'Please enter a valid email address.');

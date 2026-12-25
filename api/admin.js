@@ -807,20 +807,20 @@ export default route(async (req, res) => {
       roleType: rec.roleType,
       title: rec.title,
       batch: rec.batch,
-      org: 'CBIT IETE Network',
-      wing: rec.wing || 'VLSI & Silicon',
+      org: '',
+      wing: rec.wing || '',
       initials: initialsOf(rec.name),
       avatarColor: 'from-iete-600 to-iete-950',
-      availability: 'Open to DM',
+      availability: '',
       topics: rec.topics
         .split(',')
         .map((t) => t.trim())
         .filter(Boolean),
       bio: rec.bio,
-      linkedin: rec.linkedin || 'https://www.linkedin.com/',
-      instagram: rec.instagram || 'https://www.instagram.com/',
-      github: 'https://github.com/',
-      email: rec.email || 'cbitietestudentforum@gmail.com',
+      linkedin: rec.linkedin || '',
+      instagram: rec.instagram || '',
+      github: '',
+      email: rec.email || '',
     };
     const { updatedAt } = await saveSections(
       { directory: (list) => [person, ...list.filter((p) => p.id !== person.id)] },

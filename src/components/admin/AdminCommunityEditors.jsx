@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Images, Megaphone, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   buildNormalizedPlanDiscounts,
@@ -411,6 +411,7 @@ export function DirectoryAdmin({ place, setPlace }) {
     <>
       {!editing && (
         <PageHeader title="People" text="Committee members and alumni listed on the Chat with a Student page.">
+          <Button icon={MessageCircle} onClick={() => setPlace({ tab: 'chats' })}>Chat invitations</Button>
           <Button variant="primary" icon={Plus} onClick={startNew}>Add person</Button>
         </PageHeader>
       )}
@@ -461,8 +462,7 @@ export function DirectoryAdmin({ place, setPlace }) {
           />
           <Field label="LinkedIn" type="url" {...set('linkedin')} />
           <Field label="Instagram" type="url" {...set('instagram')} />
-          <Field label="Email" type="email" {...set('email')} />
-          <Field label="Availability" placeholder="e.g. Open to DM" {...set('availability')} />
+          <Field label="Email (private)" type="email" note="Only for chat messages. Visitors never see it." {...set('email')} />
           <Field label="Ask me about (separate with commas)" wide {...set('topicsText')} />
           <Field label="Short bio" wide rows={3} {...set('bio')} />
         </EditorForm>

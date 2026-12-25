@@ -65,6 +65,7 @@ export const DEFAULT_SITE_DETAILS = {
   mainColor: '#0304d2',
   darkColor: '#05053a',
   desk: 'ECE Block',
+  siteUrl: '',
   phone: '',
   instagram: '',
   linkedin: '',
@@ -72,6 +73,24 @@ export const DEFAULT_SITE_DETAILS = {
   whatsapp: '',
   facebook: '',
   x: '',
+};
+
+/** Chat with a Student. Numbers are kept as typed in the form, so they may be texts. */
+export const DEFAULT_CHAT_SETTINGS = {
+  on: true,
+  newPerDay: '3',
+  newPerStudent: '5',
+  inARow: '5',
+  reportsToPause: '2',
+  blockedWords: [],
+  who: ['School student', 'Parent', 'CBIT student', 'Student from another college', 'Alumni', 'Someone else'],
+  replies: [
+    'Hi! Happy to help.',
+    'I am a little busy now. I will reply by tonight.',
+    'Could you tell me a bit more?',
+    'Someone else on this page knows this better than I do.',
+  ],
+  reasons: ['Rude or unkind', 'Spam or selling something', 'Asks for personal details', 'Something else'],
 };
 
 export const DEFAULT_SITE_NOTICE = {

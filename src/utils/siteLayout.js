@@ -4,7 +4,7 @@ import { makeText } from './siteText.js';
 
 /** Addresses the website itself uses, so an admin's own page cannot take them. */
 export const RESERVED_ADDRESSES = new Set([
-  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'events', 'fest-registrations', 'gallery',
+  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'events', 'fest-registrations', 'gallery',
   'healthz', 'images', 'login', 'member-login', 'membership', 'merch', 'my-membership', 'next-steps',
   'portal', 'projects', 'student-login', 'vault',
 ]);
@@ -111,6 +111,7 @@ export function pageMeta(content, pathname) {
       return { title: withName(division.name), text: division.tagline || meta.text, image: division.heroImage || meta.image };
     }
   }
+  if (parts[0] === 'chats') return { ...meta, title: withName(makeText(content)('chat.tab.mine')) };
   const page = pageForPath(path);
   if (page) return { ...meta, title: withName(page.id === 'about' ? page.label : makeText(content)(`${page.id}.${page.id === 'vault' ? 'shop' : 'top'}.title`)) };
   const own = findCustomPage(content, path);

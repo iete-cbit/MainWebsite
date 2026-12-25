@@ -2402,3 +2402,71 @@ textarea.adm-input {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* ---------------- Chats ---------------- */
+
+.adm-problem.is-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  border-color: var(--color-amber-200);
+  background-color: var(--color-amber-50);
+  color: var(--color-amber-900);
+}
+
+.adm-problem.is-warning svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.adm-chat-email {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.375rem;
+}
+
+.adm-report {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-slate-700);
+}
+
+.adm-chat {
+  max-height: 24rem;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--color-slate-50);
+}
+
+.adm-chat > div {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--color-slate-300);
+}
+
+.adm-chat > .is-student {
+  border-color: var(--color-iete-600);
+}
+
+.adm-chat time {
+  font-size: 0.75rem;
+  color: var(--color-slate-500);
+}
+
+.adm-chat p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .adm-chat-people .adm-item {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+}
+
+.adm-chat-email .adm-btn {
+  height: 100%;
+}

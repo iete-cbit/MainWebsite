@@ -20,6 +20,7 @@ import {
   Upload,
   ScanLine,
   ArrowLeft,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
@@ -1564,11 +1565,11 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
 
 /* ---------------------------------------------------------------- Inbox */
 
-export function InboxAdmin({ showToast }) {
+export function InboxAdmin({ showToast, setPlace }) {
   const { applyServerChange } = useSiteData();
   const messages = useRecords('message');
   const profiles = useRecords('profile');
-  const [view, setView] = useState('messages');
+  const [view, setView] = useState('requests');
   const [busyId, act] = useAction(showToast);
 
   const isRequest = (m) => m.category === 'seat' || m.category === 'join';
@@ -1610,7 +1611,9 @@ export function InboxAdmin({ showToast }) {
         (content) => ({ ...content, directory: [data.person, ...content.directory.filter((x) => x.id !== data.person.id)] }),
         data.updatedAt
       );
-    }, `${p.name} is now listed on the Chat with a Student page.`);
+      const { sent } = await api('/api/chat?action=admin-invite', { method: 'POST', body: { personId: data.person.id, how: 'email' } }).catch(() => ({}));
+      return sent;
+    }, (sent) => `${p.name} is now listed. ${sent ? 'They got an invitation to chat by email.' : 'Send them an invitation under Chats.'}`);
 
   const del = (store, rec) =>
     window.confirm('Delete this permanently?') &&
@@ -1621,7 +1624,7 @@ export function InboxAdmin({ showToast }) {
 
   return (
     <>
-      <PageHeader title="Inbox" text="Messages, seat and join requests, and people asking to be listed in the directory.">
+      <PageHeader title="Inbox" text="Seat and join requests, and people asking to be listed on the Chat with a Student page.">
         <Button
           icon={RefreshCw}
           spin={messages.loading || profiles.loading}
@@ -1641,9 +1644,10 @@ export function InboxAdmin({ showToast }) {
         value={view}
         onChange={setView}
         items={[
-          { id: 'messages', label: 'Messages', count: newCount(chats) },
           { id: 'requests', label: 'Seats & join requests', count: newCount(requests) },
           { id: 'profiles', label: 'Profile requests', count: pendingProfiles },
+          // From before private chats
+          ...(chats.length ? [{ id: 'messages', label: 'Older messages', count: newCount(chats) }] : []),
         ]}
       />
 
@@ -1777,7 +1781,7 @@ export function InboxAdmin({ showToast }) {
                       {p.status === 'approved' && <Badge tone="ok" icon={CheckCircle2}>Listed</Badge>}
                       {p.status === 'rejected' && <Badge>Declined</Badge>}
                     </h3>
-                    <div>{[p.roleType, p.batch, p.title, p.wing].filter(Boolean).join(' · ')}</div>
+                    <div>{[p.roleType, p.batch, p.title, p.wing, p.email].filter(Boolean).join(' · ')}</div>
                     {p.topics && <div>Topics: {p.topics}</div>}
                     <p className="mt-2 text-sm text-slate-700">{p.bio}</p>
                     <div className="flex gap-3">
@@ -1788,6 +1792,9 @@ export function InboxAdmin({ showToast }) {
                   </div>
                 </div>
                 <Actions stack>
+                  {p.status === 'approved' && (
+                    <Button size="sm" icon={MessageCircle} onClick={() => setPlace({ tab: 'chats' })}>Open Chats</Button>
+                  )}
                   {p.status !== 'approved' && (
                     <Button size="sm" variant="primary" icon={Check} disabled={busyId === p.id} onClick={() => approve(p)}>
                       Approve &amp; list

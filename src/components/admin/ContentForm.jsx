@@ -69,7 +69,7 @@ function Inner({ title, prefix = '', section, onClose, onSaved, setPlace, alsoCh
       {(section.manage || !isOriginal) && (
         <div className="adm-wide adm-links">
           {section.manage && (
-            <button type="button" className="adm-link" onClick={() => setPlace({ tab: section.manage[0] }, true)}>
+            <button type="button" className="adm-link" onClick={() => setPlace(typeof section.manage[0] === 'string' ? { tab: section.manage[0] } : section.manage[0], true)}>
               {section.manage[1]} →
             </button>
           )}

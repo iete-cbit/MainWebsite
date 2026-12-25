@@ -356,6 +356,38 @@ export async function hgetall(collection, { limit } = {}) {
   return Object.values(readFile().hash[collection] || {});
 }
 
+/** Records of a collection whose `field` has exactly this value, newest first. */
+export async function hfind(collection, field, value) {
+  assertConfigured();
+  if (storageMode() === 'postgres') {
+    const kind = String(collection).replace(/^records:/, '');
+    const rows = await supaFetch(
+      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&${encodeURIComponent(`data->>${field}`)}=eq.${encodeURIComponent(value)}&select=data&order=created_at.desc`
+    );
+    return (rows || []).map((r) => r.data);
+  }
+  const list = (await hgetall(collection)).filter((r) => r?.[field] === value);
+  return list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+/** Deletes a whole collection, such as the messages of one chat. */
+export async function hclear(collection) {
+  assertConfigured();
+  const mode = storageMode();
+  if (mode === 'postgres') {
+    const kind = String(collection).replace(/^records:/, '');
+    await supaFetch(`/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}`, { method: 'DELETE' });
+    return;
+  }
+  if (mode === 'redis') {
+    await redis(['DEL', collection]);
+    return;
+  }
+  const db = readFile();
+  delete db.hash[collection];
+  writeFile(db);
+}
+
 /* ---------------- Indexed Lookups (Scale-Safe) ---------------- */
 
 /**

@@ -30,6 +30,7 @@ export function useLinkOptions() {
       ['/events#calendar', 'Event calendar'],
       ['/projects/pitch', 'Pitch a project'],
       ['/login', 'Student login'],
+      ['/chats', 'My chats (after signing in)'],
       ...siteData.customPages.map((p) => [`/${p.slug}`, `Page: ${p.title}`]),
       ...siteData.photoAlbums.map((a) => [`/gallery/${a.slug}`, `Photos: ${a.title}`]),
       ...siteData.projectWings.map((w) => [`/projects/${w.slug}`, `Wing: ${w.name}`]),

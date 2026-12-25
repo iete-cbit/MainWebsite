@@ -146,15 +146,15 @@ export async function sendResetOtpEmail({ code, expiresMinutes = 10 }) {
   return sendBrevoEmail({ to, subject, htmlContent, textContent });
 }
 
-export async function sendMemberOtpEmail({ to, name, code, expiresMinutes = 10 }) {
-  const subject = 'CBIT IETE — Student Login';
+export async function sendMemberOtpEmail({ to, name, code, expiresMinutes = 10, purpose = 'Student Login' }) {
+  const subject = `CBIT IETE — ${purpose}`;
   const greeting = name ? `Hi ${name},` : 'Hello,';
-  const textContent = `${greeting}\n\nYour 6-digit CBIT IETE Student Login code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, you can safely ignore this email.`;
+  const textContent = `${greeting}\n\nYour 6-digit CBIT IETE ${purpose} code is: ${code}\n\nThis code expires in ${expiresMinutes} minutes. If you did not request this, you can safely ignore this email.`;
   const htmlContent = emailShell(
-    'Student Login',
+    purpose,
     `
       <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 18px;">
-        ${escapeHtml(greeting)} use the 6-digit code below to complete your CBIT IETE Student Login. It expires in <strong>${expiresMinutes} minutes</strong>.
+        ${escapeHtml(greeting)} use the 6-digit code below to complete your CBIT IETE ${purpose}. It expires in <strong>${expiresMinutes} minutes</strong>.
       </p>
       <div style="font-size:28px;font-weight:800;letter-spacing:0.3em;text-align:center;background:#f3f5ff;border:1px solid #c5ccff;border-radius:12px;padding:16px;color:#0304d2;margin-bottom:18px;">
         ${escapeHtml(code)}
@@ -477,6 +477,51 @@ export async function sendInterviewInviteEmail(rec, { when, minutes, round, port
         ['When (India time)', when],
         ['Length', `About ${minutes} minutes`],
       ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <a href="${escapeHtml(portalUrl)}" style="color:#0304d2;font-weight:600;">Student Portal</a> with this email. A <strong>Join interview</strong> button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.</p><p style="font-size:13px;color:#475569;margin:10px 0 0;">If you cannot make this time, reply to this email.</p>`
+    ),
+  });
+}
+
+const button = (label, link) =>
+  `<p style="margin:20px 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:#0304d2;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:10px;">${escapeHtml(label)}</a></p>`;
+
+const small = (text) => `<p style="font-size:12px;color:#64748b;line-height:1.6;margin:0;">${escapeHtml(text)}</p>`;
+
+/**
+ * "Chat with a Student" emails: kind 'chatInvite' (to a listed student), 'chatNew' (a new question),
+ * 'chatReply' (any later message) or 'chatDeclined' (the student chose "Not now"). The link signs the receiver in to their chats.
+ */
+export async function sendChatEmail(kind, { to, name, message, about, link }) {
+  if (!brevoConfigured() || !to) return false;
+  const { t } = await siteTexts();
+  const words = { name };
+  const subject = t(`shared.email.${kind}Subject`, words);
+  const opening = t(`shared.email.${kind}Text`, words);
+  const label = { chatInvite: 'Open my chats', chatNew: 'Read and reply', chatReply: 'Open the chat', chatDeclined: 'Open my chats' }[kind];
+  const privacy = 'This button signs you in, so please do not forward this email. Replies to this email do not reach the chat.';
+  const quote = message
+    ? `<div style="background:#f3f5ff;border-left:3px solid #0304d2;border-radius:8px;padding:12px 14px;font-size:14px;color:#1e293b;line-height:1.6;white-space:pre-wrap;">${escapeHtml(message)}</div>`
+    : '';
+  return sendSafe({
+    to,
+    subject,
+    textContent: `${opening}${message ? `\n\n"${message}"${about ? `\n${about}` : ''}` : ''}\n\n${label}: ${link}\n\n${privacy}`,
+    htmlContent: emailShell(
+      subject,
+      `${typed(opening)}${quote}${about ? `<p style="font-size:12px;color:#64748b;margin:8px 0 0;">${escapeHtml(about)}</p>` : ''}${button(label, link)}${small(privacy)}`,
+      t('shared.email.signature')
+    ),
+  });
+}
+
+/** Tells the club that a chat was reported. The messages themselves stay in the admin panel. */
+export async function sendChatReportEmail({ from, about, reason, paused, link }) {
+  return sendSafe({
+    to: notifyEmail(),
+    subject: `Chat reported: ${reason}`,
+    textContent: `${from} reported a chat with ${about}.\nReason: ${reason}${paused ? `\n${about} was paused automatically.` : ''}\n\nRead it: ${link}`,
+    htmlContent: emailShell(
+      'Chat reported',
+      `${detailRows([['Reported by', from], ['About', about], ['Reason', reason], ['Paused automatically', paused ? 'Yes' : 'No']])}${button('Read the chat', link)}`
     ),
   });
 }

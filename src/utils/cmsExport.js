@@ -15,7 +15,7 @@ import {
   DHYUTHI_EVENTS,
   CBIT_BRANCHES,
 } from '../data/siteData.js';
-import { DEFAULT_NAVIGATION, DEFAULT_SITE_DETAILS, DEFAULT_SITE_NOTICE } from '../data/siteDefaults.js';
+import { DEFAULT_CHAT_SETTINGS, DEFAULT_NAVIGATION, DEFAULT_SITE_DETAILS, DEFAULT_SITE_NOTICE } from '../data/siteDefaults.js';
 
 export const INITIAL_CMS_STATE = {
   heroSlides: HERO_SLIDES,
@@ -39,6 +39,7 @@ export const INITIAL_CMS_STATE = {
   navigation: DEFAULT_NAVIGATION,
   siteDetails: DEFAULT_SITE_DETAILS,
   siteNotice: DEFAULT_SITE_NOTICE,
+  chatSettings: DEFAULT_CHAT_SETTINGS,
   formOptions: { branches: CBIT_BRANCHES, tshirtSizes: ['S', 'M', 'L', 'XL', 'XXL'] },
 };
 
@@ -65,6 +66,7 @@ export const SECTION_LABELS = {
   navigation: 'Menu and footer',
   siteDetails: 'Site details',
   siteNotice: 'Pop-up notice',
+  chatSettings: 'Chat rules',
   formOptions: 'Form choices',
 };
 
@@ -90,13 +92,16 @@ export const PRIVATE_ABOUT_FIELDS = [
   'vaultGroupLinks',
   'vaultInstructions',
 ];
+/** A listed student's email is only for sending them chat messages. */
+export const PRIVATE_PERSON_FIELDS = ['email'];
 
 /** What visitors may load: no student-only details and nothing an admin has hidden or not finished. */
 export function withoutPrivateFestDetails(content) {
-  const strip = (item) =>
+  const without = (fields) => (item) =>
     item && typeof item === 'object'
-      ? Object.fromEntries(Object.entries(item).filter(([key]) => !PRIVATE_FEST_FIELDS.includes(key)))
+      ? Object.fromEntries(Object.entries(item).filter(([key]) => !fields.includes(key)))
       : item;
+  const strip = without(PRIVATE_FEST_FIELDS);
   const aboutConfig =
     content.aboutConfig && typeof content.aboutConfig === 'object'
       ? Object.fromEntries(
@@ -117,6 +122,8 @@ export function withoutPrivateFestDetails(content) {
       ])
     ),
     siteNotice: content.siteNotice?.on ? content.siteNotice : { on: false },
+    directory: (content.directory || []).map(without(PRIVATE_PERSON_FIELDS)),
+    chatSettings: without(['blockedWords'])(content.chatSettings),
     festEvents: (content.festEvents || []).map(strip),
     dhyuthiEvents: (content.dhyuthiEvents || []).map(strip),
     membershipPlans: (content.membershipPlans || []).map(strip),

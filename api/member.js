@@ -28,6 +28,7 @@ import {
   safeExternalUrl,
 } from './_lib/memberAuth.js';
 import { studentInterview } from './_lib/interviews.js';
+import { clearChatCookie } from './_lib/chat.js';
 import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
@@ -175,7 +176,7 @@ export default route(async (req, res) => {
   }
 
   if (action === 'logout' && req.method === 'POST') {
-    return sendJson(res, 200, { authed: false }, { 'Set-Cookie': clearMemberCookie(req) });
+    return sendJson(res, 200, { authed: false }, { 'Set-Cookie': [clearMemberCookie(req), clearChatCookie(req)] });
   }
 
   if (action === 'next-steps' && req.method === 'GET') {

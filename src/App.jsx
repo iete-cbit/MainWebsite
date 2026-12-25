@@ -31,6 +31,7 @@ import CustomPage from './pages/CustomPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
+const ChatsPage = lazy(() => import('./pages/ChatsPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -51,6 +52,7 @@ function PageGate({ children }) {
 export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
+  const isChats = /^\/chats(\/|$)/.test(pathname); // fills the screen like an app
   // Logo screen: only when the website is opened (or refreshed) on the home page
   const [openedOnHome] = useState(pathname === '/');
   const [cartOpen, setCartOpen] = useState(false);
@@ -117,7 +119,7 @@ export default function App() {
 
   return (
     <SiteDataProvider>
-      <div className="min-h-screen flex flex-col bg-white text-iete-950">
+      <div className={`${isChats ? 'cht-app' : 'min-h-screen'} flex flex-col bg-white text-iete-950`}>
         <ScrollToTop />
         <SiteHead />
         {!isAdminRoute && <ScrollRevealFilters />}
@@ -163,6 +165,17 @@ export default function App() {
               ))}
               <Route path="/merch" element={<Navigate to="/vault" replace />} />
               <Route path="/chat-with-a-student" element={<ChatStudentPage />} />
+              {['/chats', '/chats/:chatId'].map((routePath) => (
+                <Route
+                  key={routePath}
+                  path={routePath}
+                  element={
+                    <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading your chats...</div>}>
+                      <ChatsPage />
+                    </Suspense>
+                  }
+                />
+              ))}
               <Route path="/gallery" element={<GalleryPage />} />
               <Route path="/gallery/:albumSlug" element={<AlbumPage />} />
               <Route path="/next-steps" element={<NextStepsPage />} />
@@ -209,10 +222,10 @@ export default function App() {
           </PageGate>
         </main>
 
-        {!isAdminRoute && <Footer />}
-        {!isAdminRoute && <SiteNotice />}
+        {!isAdminRoute && !isChats && <Footer />}
+        {!isAdminRoute && !isChats && <SiteNotice />}
 
-        {!isAdminRoute && pathname !== '/chat-with-a-student' && <ChatTab />}
+        {!isAdminRoute && !isChats && <ChatTab />}
 
         {!isAdminRoute && (
           <CartDrawer

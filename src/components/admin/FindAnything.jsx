@@ -23,6 +23,9 @@ const SCREENS = [
   ['Website colours', 'colour color theme blue', { tab: 'site', view: 'colours' }],
   ['Pop-up notice', 'popup pop-up notice message banner', { tab: 'site', view: 'notice' }],
   ['Branches and T-shirt sizes', 'branch branches tshirt t-shirt size form choices', { tab: 'membership', view: 'choices' }],
+  ['Chat invitations', 'chat student invite invitation email message', { tab: 'chats' }],
+  ['Reported chats', 'report spam block pause abuse chat', { tab: 'chats', view: 'reports' }],
+  ['Chat rules and ready replies', 'chat limit spam blocked words ready replies questions per day', { tab: 'chats', view: 'rules' }],
   ['Undo a change', 'undo history backup restore version', { tab: 'history' }],
 ];
 
