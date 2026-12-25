@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MessagesSquare } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { chatGet, chatPost, rememberChats, turnOffDevice, useChats, useDeviceAlerts } from '../utils/chat';
+import { chatGet, chatPost, rememberChats, useChats } from '../utils/chat';
+import { turnOffDevice, useDeviceAlerts, useInstallable } from '../utils/chatAlerts';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
+import { AlertsStep } from '../components/chat/AlertsOffer';
 import ChatList from '../components/chat/ChatList';
 import ChatSettings from '../components/chat/ChatSettings';
 import ChatSignIn from '../components/chat/ChatSignIn';
@@ -45,9 +47,11 @@ export default function ChatsPage() {
   const [me, setMe] = useState(null);
   const [notice, setNotice] = useState('');
   const [skipWelcome, setSkipWelcome] = useState(false);
+  const [askAlerts, setAskAlerts] = useState(false);
   const [settings, setSettings] = useState(false);
   const [states, setStates] = useState(null);
   useVisibleHeight();
+  useInstallable();
 
   const showMe = useCallback((next) => {
     setMe(next);
@@ -101,6 +105,7 @@ export default function ChatsPage() {
     if (earlier) navigate(`/chats/${earlier.id}`, { replace: true });
   }, [earlier, navigate]);
 
+  const closeAsk = useCallback(() => setAskAlerts(false), []);
   const signOut = async (everywhere) => {
     setSettings(false);
     await turnOffDevice().catch(() => {});
@@ -113,8 +118,13 @@ export default function ChatsPage() {
   if (!me) return <div className="cht"><p className="cht-empty">Loading your chats...</p></div>;
   if (!signedIn) return <div className="cht is-card"><ChatSignIn personName={person?.name} notice={notice} onDone={showMe} /></div>;
   if (me.person && !me.answers && !to && !chatId && !skipWelcome) {
-    return <div className="cht is-card"><StudentWelcome me={me} onDone={showMe} onSkip={() => setSkipWelcome(true)} /></div>;
+    const start = (next) => {
+      showMe(next);
+      setAskAlerts(true);
+    };
+    return <div className="cht is-card"><StudentWelcome me={me} onDone={start} onSkip={() => setSkipWelcome(true)} /></div>;
   }
+  if (askAlerts && !chatId && !to) return <div className="cht is-card"><AlertsStep alerts={alerts} onDone={closeAsk} /></div>;
 
   const chat = chats?.find((c) => c.id === chatId);
   const empty = (words) => (
@@ -145,6 +155,7 @@ export default function ChatsPage() {
           messages={messages}
           on={on}
           me={me}
+          alerts={alerts}
           onChange={put}
           onReload={reload}
           offline={problem}

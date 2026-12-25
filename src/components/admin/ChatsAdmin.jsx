@@ -99,6 +99,7 @@ function Students({ data, busy, act, setPlace }) {
           person.title,
           person.email,
           now.state === 'invited' && `Invited on ${day(now.invitedAt)}`,
+          joined && (now.popUps ? 'Pop-ups are on' : 'Emails only'),
           joined && `${now.chats} chat${now.chats === 1 ? '' : 's'}${now.waiting ? `, ${now.waiting} waiting for a reply` : ''}`,
         ].filter(Boolean);
         return (

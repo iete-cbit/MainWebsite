@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { playSound, popUpsOn, showUnread, useChatNews } from './chatAlerts';
 
-/** Chat with a Student: talking to the server, and notifications on this device. */
+/** Chat with a Student: talking to the server. How a new message is noticed is in chatAlerts.js. */
 
 export const chatGet = (action, params = {}) => api(`/api/chat?${new URLSearchParams({ action, ...params })}`);
 export const chatPost = (action, body = {}) => api(`/api/chat?action=${action}`, { method: 'POST', body });
@@ -15,6 +16,7 @@ export function rememberChats(on) {
   } catch {
     // Private windows: only the "My Chats" shortcut is missing
   }
+  if (!on) showUnread(0);
   window.dispatchEvent(new Event('iete-chats'));
 }
 export function hasChats() {
@@ -40,12 +42,21 @@ function useRepeat(job, seconds, on = true) {
   }, [job, seconds, on]);
 }
 
+/** The chat with a message that came in since the last look. `seen.at` is null before the first look. */
+function newsIn(chats, seen) {
+  const before = seen.at;
+  const latest = chats.filter((c) => !c.last.mine).reduce((a, c) => (c.last.at > (a?.last.at || '') ? c : a), null);
+  seen.at = latest && latest.last.at > (before || '') ? latest.last.at : before || '';
+  return before !== null && latest?.unread > 0 && latest.last.at > before ? latest : null;
+}
+
 /** The list of chats and the messages of the open one, kept up to date. */
 export function useChats(chatId, owner, onSignedOut) {
   const [data, setData] = useState({ chats: null, on: true, listOf: null });
   const [open, setOpen] = useState({ id: '', messages: null });
   const [problem, setProblem] = useState('');
   const last = useRef({ id: '', owner: '', t: 0, m: '', asked: 0, shown: 0, busy: false });
+  const seen = useRef({ owner: '', at: null });
 
   const load = useCallback(
     async (everything) => {
@@ -65,6 +76,12 @@ export function useChats(chatId, owner, onSignedOut) {
         if (res.same) return;
         now.t = res.t;
         setData({ chats: res.chats, on: res.on, listOf: chatId });
+        showUnread(res.unread);
+        if (seen.current.owner !== owner) seen.current = { owner, at: null };
+        const news = newsIn(res.chats, seen.current);
+        const reading = news?.id === chatId && !document.hidden;
+        // A pop-up on this device makes its own sound
+        if (news) popUpsOn().then((popUps) => (reading || !popUps) && playSound());
         if (res.messages) {
           now.m = res.messages.at(-1)?.id || '';
           setOpen({ id: chatId, messages: res.messages });
@@ -78,6 +95,7 @@ export function useChats(chatId, owner, onSignedOut) {
     [chatId, owner, onSignedOut]
   );
   useRepeat(load, chatId ? 3 : 8, Boolean(owner));
+  useChatNews(load);
 
   /** Puts a chat the server just sent back into the list, without waiting for the next round. */
   const put = useCallback(
@@ -87,11 +105,13 @@ export function useChats(chatId, owner, onSignedOut) {
   return { ...data, messages: open.id === chatId ? open.messages : null, problem, reload: load, put };
 }
 
-/** Number of chats with something new, for the tab at the edge of every page. */
+/** For the other pages: how many chats have something new, and a message that comes in meanwhile. */
 export function useUnreadChats() {
   const [mine, setMine] = useState(hasChats);
   const [unread, setUnread] = useState(0);
+  const [news, setNews] = useState(null);
   const t = useRef(0);
+  const seen = useRef({ at: null });
   useEffect(() => {
     const update = () => setMine(hasChats());
     window.addEventListener('iete-chats', update);
@@ -103,74 +123,21 @@ export function useUnreadChats() {
       if (!res.signedIn) return rememberChats(false);
       if (res.same) return undefined;
       t.current = res.t;
-      return setUnread(res.unread);
+      setUnread(res.unread);
+      showUnread(res.unread);
+      const next = newsIn(res.chats, seen.current);
+      if (next && !(await popUpsOn())) {
+        setNews(next);
+        playSound();
+      }
     } catch {
-      return undefined; // tried again in a minute
+      // tried again in a few seconds
     }
+    return undefined;
   }, []);
-  useRepeat(load, 60, mine);
-  return { mine, unread: mine ? unread : 0 };
-}
-
-/* ------------------------------------------------------------------ Notifications on this device */
-
-const canNotify = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-
-async function currentAddress() {
-  const worker = canNotify() ? await navigator.serviceWorker.getRegistration('/chat-sw.js') : null;
-  return (await worker?.pushManager.getSubscription()) || null;
-}
-
-/** 'on' | 'off' | 'blocked' (switched off in the browser) | 'none' (this browser cannot) */
-async function deviceState() {
-  if (!canNotify()) return 'none';
-  if (Notification.permission === 'denied') return 'blocked';
-  return Notification.permission === 'granted' && (await currentAddress()) ? 'on' : 'off';
-}
-
-const toBytes = (text) =>
-  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-
-async function turnOn() {
-  if ((await Notification.requestPermission()) !== 'granted') return;
-  const worker = await navigator.serviceWorker.register('/chat-sw.js');
-  await navigator.serviceWorker.ready;
-  const { key } = await chatGet('push-key');
-  const made = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(key) });
-  await chatPost('device', { address: made.endpoint });
-}
-
-export async function turnOffDevice() {
-  const made = await currentAddress().catch(() => null);
-  if (!made) return;
-  await chatPost('device-off', { address: made.endpoint }).catch(() => {});
-  await made.unsubscribe();
-}
-
-export function useDeviceAlerts(signedIn) {
-  const [state, setState] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!signedIn) return;
-    deviceState().then(setState, () => setState('none'));
-    // Signed in again on a device that already had notifications: link it to this person
-    currentAddress().then((made) => made && chatPost('device', { address: made.endpoint, quiet: true })).catch(() => {});
-  }, [signedIn]);
-
-  const change = async (on) => {
-    setBusy(true);
-    setError('');
-    try {
-      await (on ? turnOn() : turnOffDevice());
-    } catch {
-      setError('Notifications could not be turned on in this browser. We will email you instead.');
-    }
-    setState(await deviceState().catch(() => 'none'));
-    setBusy(false);
-  };
-  return { state, busy, error, change };
+  useRepeat(load, 15, mine);
+  useChatNews(useCallback(() => hasChats() && load(), [load]));
+  return { mine, unread: mine ? unread : 0, news: mine ? news : null, closeNews: useCallback(() => setNews(null), []) };
 }
 
 /* ------------------------------------------------------------------ Times */

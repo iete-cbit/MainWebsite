@@ -1,34 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, MessageCirclePlus, Settings, X } from 'lucide-react';
+import { MessageCirclePlus, Settings } from 'lucide-react';
 import { useSiteData, useText } from '../../context/SiteDataContext';
 import { shortTime } from '../../utils/chat';
+import AlertsOffer from './AlertsOffer';
 import { Face, Problem, Switch } from './ChatParts';
-
-const LATER = 'cbit_iete_chat_alerts_later';
-
-function AlertsOffer({ alerts }) {
-  const [later, setLater] = useState(() => Boolean(sessionStorage.getItem(LATER)));
-  if (alerts.state !== 'off' || later) return alerts.error ? <Problem>{alerts.error}</Problem> : null;
-  return (
-    <div className="cht-offer">
-      <Bell aria-hidden="true" />
-      <p>Get a notification here when someone writes to you.</p>
-      <button type="button" className="cht-btn is-main" disabled={alerts.busy} onClick={() => alerts.change(true)}>Turn on</button>
-      <button
-        type="button"
-        className="cht-icon"
-        aria-label="Hide this offer"
-        onClick={() => {
-          sessionStorage.setItem(LATER, '1');
-          setLater(true);
-        }}
-      >
-        <X />
-      </button>
-    </div>
-  );
-}
 
 function Row({ chat, active, photo }) {
   const preview = chat.role === 'asker' && chat.state === 'declined' ? 'Cannot answer right now' : `${chat.last.mine ? 'You: ' : ''}${chat.last.text}`;

@@ -20,7 +20,7 @@ import {
 } from './memberAuth.js';
 import { brevoConfigured, sendChatEmail, sendChatReportEmail, sendMemberOtpEmail } from './brevo.js';
 import { getRecentContent } from './content.js';
-import { isPushAddress, sendPush } from './push.js';
+import { areDeviceKeys, isPushAddress, sendPush } from './push.js';
 import { safeLink } from '../../src/utils/links.js';
 import { makeText } from '../../src/utils/siteText.js';
 
@@ -285,38 +285,73 @@ function setName(user, value, rules) {
 
 /* ------------------------------------------------------------------ Notifications on a device */
 
+const deviceOwner = (address) => `chat-device:${crypto.createHash('sha256').update(address).digest('hex').slice(0, 32)}`;
+const withoutDevice = (user, address) => ({ ...user, devices: (user.devices || []).filter((d) => d.address !== address) });
+
 export async function addDevice(req, body) {
   const user = await requireUser(req);
-  const address = String(body.address || '');
-  if (!isPushAddress(address)) throw httpError(400, 'Notifications do not work in this browser. We will email you instead.');
-  if (body.quiet && user.devices?.includes(address)) return { ok: true };
-  user.devices = [address, ...(user.devices || []).filter((d) => d !== address)].slice(0, MAX_DEVICES);
-  await saveUser(user);
-  if (!body.quiet) await sendPush(address); // shows at once that it works
-  return { ok: true };
+  const device = { address: String(body.address || ''), key: String(body.key || ''), auth: String(body.auth || '') };
+  const { address } = device;
+  if (!isPushAddress(address) || !areDeviceKeys(device.key, device.auth)) {
+    throw httpError(400, 'Notifications do not work in this browser. We will email you instead.');
+  }
+  // A phone or computer shows the messages of one person: the last one who signed in there
+  const before = (await getJSON(deviceOwner(address)))?.user;
+  const known = before === user.id && user.devices?.some((d) => d.address === address && d.key === device.key);
+  if (!known) {
+    if (before && before !== user.id) {
+      const earlier = await hget(USERS, before);
+      if (earlier) await saveUser(withoutDevice(earlier, address));
+    }
+    await setJSON(deviceOwner(address), { user: user.id });
+    await saveUser({ ...user, devices: [device, ...withoutDevice(user, address).devices].slice(0, MAX_DEVICES) });
+  }
+  if (body.quiet) return { ok: true };
+  const sent = await sendPush(device, {
+    title: 'Notifications are on',
+    body: 'New chat messages will pop up here, even when the website is closed.',
+    url: '/chats',
+    tag: 'chats',
+  });
+  return { ok: true, sent: sent === 'ok' };
 }
 
 export async function removeDevice(req, body) {
   const user = await userOf(req);
-  if (user?.devices?.includes(body.address)) {
-    user.devices = user.devices.filter((d) => d !== body.address);
-    await saveUser(user);
+  const address = String(body.address || '');
+  if (user?.devices?.some((d) => d.address === address)) {
+    await saveUser(withoutDevice(user, address));
+    await del(deviceOwner(address));
   }
   return { ok: true };
 }
 
-/** What a notification says. The browser asks for this itself when it is woken up. */
-export async function latestAlert(req) {
-  const user = await requireUser(req);
-  const content = await getRecentContent();
-  const newest = (await chatsOf(user, content))
-    .map((chat) => viewOf(chat, user.id, content))
-    .filter((c) => c.unread > 0)
-    .sort((a, b) => b.last.at.localeCompare(a.last.at))[0];
-  const declined = newest?.state === 'declined' && makeText(content)('chat.window.declined', { name: newest.name });
-  return newest
-    ? { title: newest.name, body: declined || newest.last.text, url: `/chats/${newest.id}`, tag: newest.id }
-    : { title: 'Notifications are on', body: 'You will see new chat messages here.', url: '/chats', tag: 'chats' };
+/** What the notification about a new message shows. */
+async function alertFor(chat, user, content) {
+  const view = viewOf(chat, user.id, content);
+  const photo = view.role === 'asker' ? content.directory.find((p) => p.id === chat.personId)?.photo : '';
+  const text = view.state === 'declined' ? makeText(content)('chat.window.declined', { name: view.name }) : view.last.text;
+  const waiting = (await chatsOf(user, content)).filter((c) => c.unread?.[roleOf(c, user.id)] > 0).length;
+  return {
+    title: `${view.state === 'waiting' ? 'New question from ' : ''}${view.name}${view.unread > 1 ? ` (${view.unread} messages)` : ''}`,
+    body: text,
+    icon: photo && photo.length < 500 && safeLink(photo) ? photo : '',
+    url: `/chats/${chat.id}`,
+    tag: chat.id,
+    chat: chat.id,
+    waiting,
+    at: Date.parse(chat.last.at),
+  };
+}
+
+/** Shows the message on every phone and computer of this person, and forgets those that are gone. */
+async function ring(user, chat) {
+  const alert = await alertFor(chat, user, await getRecentContent());
+  const results = await Promise.all(user.devices.map((d) => sendPush(d, alert)));
+  const gone = user.devices.filter((_, i) => results[i] === 'gone').map((d) => d.address);
+  if (!gone.length) return;
+  const latest = await hget(USERS, user.id);
+  await saveUser({ ...latest, devices: latest.devices.filter((d) => !gone.includes(d.address)) });
 }
 
 /** Tells one side about a new message, unless they have the chat open right now. */
@@ -326,16 +361,7 @@ async function tell(chat, role, { origin, email, declined }) {
   const user = await hget(USERS, uid);
   if (!user) return;
   const jobs = [];
-  if (user.devices?.length) {
-    jobs.push(
-      Promise.all(user.devices.map(async (d) => [d, await sendPush(d)])).then(async (results) => {
-        const gone = results.filter(([, result]) => result === 'gone').map(([d]) => d);
-        if (!gone.length) return;
-        const latest = await hget(USERS, uid);
-        await saveUser({ ...latest, devices: latest.devices.filter((d) => !gone.includes(d)) });
-      })
-    );
-  }
+  if (user.devices?.length) jobs.push(ring(user, chat));
   if (email && user.emailOn !== false) {
     const first = role === 'student' && chat.status === 'waiting';
     const kind = declined ? 'chatDeclined' : first ? 'chatNew' : 'chatReply';
@@ -692,6 +718,7 @@ export async function adminOverview() {
       invitedAt: user?.invitedAt || '',
       chats: own.length,
       waiting: own.filter((c) => c.status === 'waiting' && !c.closed).length,
+      popUps: Boolean(user?.devices?.length),
     };
   });
   const reports = chats

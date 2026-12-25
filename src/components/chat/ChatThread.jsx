@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Ban, EyeOff, Flag, MoreVertical } from 'lucide-react';
 import { useSiteData, useText } from '../../context/SiteDataContext';
 import { chatPost, clock, dayName } from '../../utils/chat';
+import { clearPopUps } from '../../utils/chatAlerts';
+import AlertsOffer from './AlertsOffer';
 import Composer from './Composer';
 import { Face, Popup, Problem } from './ChatParts';
 
@@ -80,7 +82,7 @@ function ReportPopup({ chat, onDone, onClose }) {
 
 const LONG_WAIT = 2 * 24 * 60 * 60 * 1000;
 
-export default function ChatThread({ chat, messages, on, me, offline, onChange, onReload, onLeave }) {
+export default function ChatThread({ chat, messages, on, me, alerts, offline, onChange, onReload, onLeave }) {
   const { siteData } = useSiteData();
   const t = useText();
   const [sending, setSending] = useState([]); // shown at once, until the server's copy arrives
@@ -94,6 +96,9 @@ export default function ChatThread({ chat, messages, on, me, offline, onChange, 
   useEffect(() => {
     if (chat.unread && !document.hidden) chatPost('act', { id: chat.id, what: 'read' }).then((r) => onChange(r.chat), () => {});
   }, [chat.id, chat.unread, onChange]);
+  useEffect(() => {
+    if (!document.hidden) clearPopUps(chat.id).catch(() => {});
+  }, [chat.id, chat.last.id]);
 
   const count = (messages?.length || 0) + sending.length;
   useLayoutEffect(() => {
@@ -187,6 +192,7 @@ export default function ChatThread({ chat, messages, on, me, offline, onChange, 
           </div>
         )}
         {note && <div className="cht-state">{note}</div>}
+        {!student && chat.state === 'waiting' && <AlertsOffer alerts={alerts} inChat />}
         <Problem>{problem || offline}</Problem>
         {chat.canWrite && !me.paused && (
           <Composer

@@ -594,6 +594,8 @@ export const PAGES = [
           long('safety', 'First message: line under the box', 'Be kind, and never share passwords, OTPs or bank details. Only the two of you can read this chat, unless one of you reports it to the IETE team.'),
           long('waiting', 'After sending', 'Your message was sent. You can write more once {name} replies, and we will email you when that happens.', { tokens: ['name'] }),
           long('declined', 'When the student cannot answer', '{name} cannot take this question right now. Please ask someone else on the page.', { tokens: ['name'] }),
+          text('alertsTitle', 'Notifications: heading', 'Get a pop-up when someone writes to you', { wide: true }),
+          long('alertsText', 'Notifications: text', 'It works like your other chat apps, even when this website is closed. You can turn it off at any time.'),
           text('welcomeTitle', 'Welcome for a listed student: heading', 'Hi {name}, people would like to ask you questions', { wide: true, tokens: ['name'] }),
           items('welcomeList', 'Welcome for a listed student: promises', 'line', [text('text', 'Line', '', { required: true, wide: true })], [
             { id: 'w1', text: 'Your email and phone number are never shown.' },

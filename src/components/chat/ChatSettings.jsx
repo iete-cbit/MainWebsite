@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { chatPost } from '../../utils/chat';
+import { setSound, soundOn, useInstall } from '../../utils/chatAlerts';
+import { HowToPopup } from './AlertsOffer';
 import { Popup, Problem, Switch } from './ChatParts';
 
 const DEVICE_NOTES = {
-  none: 'This browser cannot show them. On an iPhone, emails work best.',
+  on: 'New messages pop up here, even when this website is closed.',
+  iphone: 'Add your chats to the home screen first.',
+  none: 'This browser cannot show them. Open this page in Chrome, Edge or Firefox.',
   blocked: 'You blocked them for this website. Allow them in the browser settings first.',
 };
 
@@ -13,6 +17,9 @@ export default function ChatSettings({ me, alerts, onSaved, onSignOut, onClose }
   const [form, setForm] = useState({ name: me.name, who: me.who, away: me.away, perDay: me.perDay, emailOn: me.emailOn });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [sound, changeSound] = useState(soundOn);
+  const [howTo, setHowTo] = useState(false);
+  const install = useInstall();
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = async (e) => {
@@ -60,19 +67,32 @@ export default function ChatSettings({ me, alerts, onSaved, onSignOut, onClose }
           label="Notifications on this device"
           note={alerts.error || DEVICE_NOTES[alerts.state]}
           checked={alerts.state === 'on'}
-          disabled={alerts.busy || ['none', 'blocked', ''].includes(alerts.state)}
+          disabled={alerts.busy || ['none', 'blocked', 'iphone', ''].includes(alerts.state)}
           onChange={alerts.change}
+        />
+        {alerts.state === 'on' && <button type="button" className="cht-link" disabled={alerts.busy} onClick={alerts.test}>Send a test notification</button>}
+        {alerts.state === 'iphone' && <button type="button" className="cht-link" onClick={() => setHowTo(true)}>Show me how</button>}
+        <Switch
+          label="Sound"
+          note="While this website is open."
+          checked={sound}
+          onChange={(on) => {
+            changeSound(on);
+            setSound(on);
+          }}
         />
         <Switch label="Emails" note="One email per chat, until you open it." checked={form.emailOn} onChange={set('emailOn')} />
         {!form.emailOn && alerts.state !== 'on' && <p className="cht-note">With both off, you see new messages only when you open this page.</p>}
         <Problem>{problem}</Problem>
         <button type="submit" className="cht-btn is-main is-wide" disabled={busy}>Save</button>
       </form>
+      {install && <button type="button" className="cht-btn is-wide cht-install" onClick={install}>Install My Chats like an app</button>}
       <div className="cht-row">
         <span className="cht-small">{me.email}</span>
         <button type="button" className="cht-link" onClick={() => onSignOut(false)}>Sign out</button>
         <button type="button" className="cht-link" onClick={() => window.confirm('Sign out on every phone and computer?') && onSignOut(true)}>Sign out everywhere</button>
       </div>
+      {howTo && <HowToPopup onClose={() => setHowTo(false)} />}
     </Popup>
   );
 }

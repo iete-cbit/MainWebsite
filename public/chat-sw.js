@@ -1,30 +1,66 @@
-/* Shows chat notifications. A push carries no content; the message is asked from this website itself. */
+/* Shows chat notifications, also while the website is closed. See api/_lib/push.js for what is sent. */
+self.addEventListener('install', () => self.skipWaiting());
+
+const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+const tellPages = (message) => windows().then((open) => open.forEach((page) => page.postMessage(message)));
+const setCount = (count) =>
+  Promise.resolve(count ? self.navigator.setAppBadge?.(count) : self.navigator.clearAppBadge?.()).catch(() => {});
+
+function readAlert(event) {
+  try {
+    return event.data.json();
+  } catch {
+    return { title: 'New chat message', body: 'Open your chats to read it.', url: '/chats', tag: 'chats' };
+  }
+}
+
 self.addEventListener('push', (event) => {
+  const alert = readAlert(event);
   event.waitUntil(
-    fetch('/api/chat?action=alert', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .catch(() => ({ title: 'New chat message', body: 'Open your chats to read it.', url: '/chats', tag: 'chats' }))
-      .then((alert) =>
-        self.registration.showNotification(alert.title, {
-          body: alert.body,
-          tag: alert.tag,
-          renotify: true,
-          icon: '/IETE_Logo.png',
-          data: { url: alert.url },
-        })
-      )
+    Promise.all([
+      self.registration.showNotification(alert.title, {
+        body: alert.body,
+        tag: alert.tag, // one notification per chat
+        renotify: true, // and a sound for every message in it
+        icon: alert.icon || '/images/app-192.png',
+        badge: '/images/app-badge.png',
+        vibrate: [180, 80, 180],
+        timestamp: alert.at || Date.now(),
+        data: { url: alert.url, chat: alert.chat },
+        actions: alert.chat
+          ? [{ action: 'reply', title: 'Reply' }, { action: 'read', title: 'Mark as read' }]
+          : [],
+      }),
+      alert.chat && setCount(alert.waiting),
+      tellPages({ chatNews: true }),
+    ])
   );
 });
 
+const markAsRead = (id) =>
+  fetch('/api/chat?action=act', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, what: 'read' }),
+  })
+    .catch(() => {})
+    .then(() => self.registration.getNotifications())
+    .then((left) => Promise.all([setCount(left.filter((n) => n.data?.chat).length), tellPages({ chatNews: true })]));
+
 self.addEventListener('notificationclick', (event) => {
+  const { url = '/chats', chat } = event.notification.data || {};
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/chats', self.location.origin).href;
+  if (event.action === 'read') {
+    event.waitUntil(markAsRead(chat));
+    return;
+  }
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
-      const open = windows.find((w) => new URL(w.url).pathname.startsWith('/chats'));
-      if (!open) return self.clients.openWindow(url);
-      open.postMessage({ openChat: new URL(url).pathname });
-      return open.focus();
+    windows().then((open) => {
+      const chats = open.find((page) => new URL(page.url).pathname.startsWith('/chats'));
+      if (!chats) return self.clients.openWindow(url);
+      chats.postMessage({ openChat: url });
+      return chats.focus();
     })
   );
 });

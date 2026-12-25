@@ -1,6 +1,6 @@
 /**
  * /api/chat?action=...  Chat with a Student (see _lib/chat.js)
- *   GET  people | me | sync&id&m&t | alert | push-key
+ *   GET  people | me | sync&id&m&t | push-key
  *   POST code | verify | link | logout | logout-all | settings | device | device-off
  *   POST start | send | act | report
  *   Admin: GET admin, admin-chat&id    POST admin-invite, admin-report, admin-unpause, admin-delete
@@ -14,7 +14,6 @@ const READ = {
   people: () => chat.studentStates(),
   me: (req) => chat.me(req),
   sync: (req, query) => chat.sync(req, query),
-  alert: (req) => chat.latestAlert(req),
   'push-key': async () => ({ key: await pushKey() }),
   admin: () => chat.adminOverview(),
   'admin-chat': (req, query) => chat.adminReadChat(query.id),

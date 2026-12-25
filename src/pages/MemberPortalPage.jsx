@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
+import { turnOffDevice } from '../utils/chatAlerts';
 import CollegePicker from '../components/CollegePicker';
 import ScrollRevealText from '../components/ScrollRevealText';
 import { useSiteData, useText } from '../context/SiteDataContext';
@@ -1526,6 +1527,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
   }, [safeNext, navigate]);
 
   const handleLogout = async () => {
+    await turnOffDevice().catch(() => {}); // chat messages must not pop up here any more
     await api('/api/member?action=logout', { method: 'POST' }).catch(() => {});
     notifyStudentAuthChange();
     setData({ authed: false });

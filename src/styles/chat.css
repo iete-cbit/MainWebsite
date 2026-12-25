@@ -109,6 +109,12 @@
 .cht-promises li { display: flex; gap: 0.65rem; color: var(--color-slate-700); }
 .cht-promises svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.1rem; color: var(--color-emerald-600); }
 .cht-promises ~ .cht-link { display: block; margin: 0.75rem auto 0; }
+/* Turning notifications on */
+.cht-card-icon { width: 2.75rem; height: 2.75rem; margin-bottom: 0.9rem; padding: 0.65rem; border-radius: 50%; background: var(--color-iete-50); color: var(--color-iete-600); }
+.cht-card-icon ~ .cht-link { display: block; margin: 0.75rem auto 0; }
+.cht-steps { display: grid; gap: 0.75rem; margin: 0 0 1rem; counter-reset: step; }
+.cht-steps li { position: relative; padding-left: 2.35rem; color: var(--color-slate-700); counter-increment: step; }
+.cht-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 1.6rem; border-radius: 50%; background: var(--color-iete-600); color: #fff; font-size: 0.8125rem; font-weight: 700; line-height: 1.6rem; text-align: center; }
 .cht-topics, .cht-ready { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .cht-topics { margin-bottom: 0.9rem; }
 .cht-topics button, .cht-ready button {
@@ -129,6 +135,7 @@
 .cht-offer > svg { flex: none; width: 1.15rem; height: 1.15rem; color: var(--color-iete-600); }
 .cht-offer .cht-btn { min-height: 2.1rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 .cht-offer .cht-icon { width: 2rem; height: 2rem; }
+.cht-offer.is-in-chat { display: none; margin: 0.6rem 0 0; } /* wide screens show it above the list */
 .cht-side > .cht-problem { margin: 0 0.75rem 0.6rem; }
 .cht-items { flex: 1; min-height: 0; overflow-y: auto; }
 .cht-items h2 { padding: 0.75rem 1.1rem 0.35rem; font-family: inherit; font-size: 0.75rem; color: var(--color-slate-500); }
@@ -192,10 +199,12 @@
 .cht-popup::backdrop { background: rgba(5, 5, 58, 0.55); }
 .cht-popup-in { padding: 1.1rem 1.4rem 1.4rem; }
 .cht-popup header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
-.cht-popup h2 { font-size: 1.15rem; outline: none; }
+.cht-popup h2 { font-size: 1.15rem; }
+.cht-app .cht-popup h2:focus-visible { outline: none; } /* gets the focus only so that it is read out */
 .cht-popup h3 { margin: 0.9rem 0 0.1rem; padding-top: 0.9rem; border-top: 1px solid var(--color-slate-200); font-size: 0.9375rem; font-weight: 700; }
 .cht-popup form > .cht-btn { margin-top: 0.75rem; }
 .cht-popup form > p { font-size: 0.875rem; color: var(--color-slate-600); }
+.cht-popup .cht-install { margin-top: 0.75rem; }
 .cht-reasons { display: grid; gap: 0.1rem; margin: 0.9rem 0; }
 .cht-reasons legend { margin-bottom: 0.3rem; font-size: 0.8125rem; font-weight: 600; }
 .cht-reasons label { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; cursor: pointer; }
@@ -208,6 +217,18 @@
 .cht-closed { display: flex; align-items: center; justify-content: center; min-height: 2.25rem; border-radius: 0.75rem; background: var(--color-slate-100); color: var(--color-slate-600); font-size: 0.75rem; font-weight: 600; }
 .chat-tab b { min-width: 1.35rem; padding: 0.25rem 0; border-radius: 1rem; background: #fff; color: var(--color-iete-600); font-size: 0.75rem; line-height: 1.35rem; text-align: center; }
 
+/* A message that comes in while another page is open */
+.chat-news { position: fixed; top: 1rem; right: 1rem; z-index: 60; display: flex; align-items: center; width: min(22rem, calc(100vw - 2rem)); padding: 0.7rem 0.4rem 0.7rem 0.9rem; border: 1px solid var(--color-slate-200); border-radius: 1rem; background: #fff; box-shadow: 0 0.75rem 2rem rgba(5, 5, 58, 0.25); color: var(--color-iete-950); animation: chat-news 0.3s ease-out; }
+.chat-news a { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; border-radius: 0.5rem; }
+.chat-news a > span:last-child { display: grid; min-width: 0; font-size: 0.875rem; line-height: 1.4; }
+.chat-news :is(strong, a > span:last-child > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-news a > span:last-child > span { color: var(--color-slate-600); }
+.chat-news button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--color-slate-500); cursor: pointer; }
+.chat-news button:hover { background: var(--color-slate-100); }
+.chat-news button svg { width: 1.1rem; height: 1.1rem; }
+.chat-news :is(a, button):focus-visible { outline: 2px solid var(--color-iete-500); outline-offset: 2px; }
+@keyframes chat-news { from { opacity: 0; transform: translateY(-1rem); } }
+
 /* ---------------- Phones ---------------- */
 
 @media (max-width: 47.99rem) {
@@ -217,6 +238,7 @@
   .cht-side { border: 0; }
   .cht-back { display: inline-flex; margin-left: -0.6rem; }
   .cht-top { padding-left: 0.85rem; }
+  .cht-offer.is-in-chat { display: flex; }
   /* One line that is swiped sideways */
   .cht-ready { flex-wrap: nowrap; overflow-x: auto; margin-inline: -0.75rem; padding-inline: 0.75rem; scrollbar-width: none; }
   .cht-ready button { flex: none; }
@@ -232,4 +254,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cht-switch i, .cht-switch i::after, .cht-btn { transition: none; }
+  .chat-news { animation: none; }
 }
