@@ -9,7 +9,7 @@ import { leaveOk, useUnsaved } from './unsaved';
 
 const cx = (...names) => names.filter(Boolean).join(' ');
 
-/** variant: primary | secondary | success | danger | danger-solid | glass | white */
+/** variant: primary | secondary | success | wait | danger | danger-solid | glass | white */
 export function Button({ variant = 'secondary', size, icon: Icon, spin, className, children, ...props }) {
   return (
     <button
@@ -84,7 +84,51 @@ export function SearchBar({ value, onChange, placeholder, children }) {
   );
 }
 
-/** Equal-width buttons for a list row. stack: one button per line on wider screens. */
+/** The tick box of one row. `picked` is a Set of ids. */
+export function Tick({ id, picked, setPicked }) {
+  return (
+    <label className="adm-check mb-1.5">
+      <input
+        type="checkbox"
+        checked={picked.has(id)}
+        onChange={(e) => {
+          const next = new Set(picked);
+          if (e.target.checked) next.add(id);
+          else next.delete(id);
+          setPicked(next);
+        }}
+      />
+      Select
+    </label>
+  );
+}
+
+/**
+ * The bar above a list, for doing one thing with many rows: tick all of them on the left, buttons on
+ * the right, and room below for a question. rows: everything that can be ticked, [{ id }]
+ */
+export function BulkBar({ rows, picked, setPicked, hint, children, panel }) {
+  const count = rows.filter((r) => picked.has(r.id)).length;
+  return (
+    <div className="adm-card adm-hub-bulk">
+      <div className="adm-iv-bulk">
+        <label className="adm-check">
+          <input
+            type="checkbox"
+            checked={rows.length > 0 && count === rows.length}
+            onChange={(e) => setPicked(new Set(e.target.checked ? rows.map((r) => r.id) : []))}
+          />
+          Select all {rows.length}
+        </label>
+        <span className="adm-muted">{count ? `${count} selected` : hint}</span>
+        <div className="adm-hub-bulk-btns">{children}</div>
+      </div>
+      {panel}
+    </div>
+  );
+}
+
+/** Equal-width buttons for a list row. stack: one button per line on wider screens, two for those with adm-half. */
 export function Actions({ stack, children }) {
   return <div className={cx('adm-actions', stack && 'adm-actions--stack')}>{children}</div>;
 }

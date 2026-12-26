@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
-  Database, ExternalLink, Eye, EyeOff, FileText, History, IdCard, ImagePlus, Images, Inbox, KeyRound,
+  AlertTriangle, Award, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
+  Database, ExternalLink, Eye, EyeOff, FileText, History, Hourglass, IdCard, ImagePlus, Images, Inbox, KeyRound,
   Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, QrCode, Settings, ShoppingBag,
-  Sparkles, Undo2, Users, Wallet,
+  Sparkles, Undo2, UserRoundCheck, Users, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
@@ -15,7 +15,8 @@ import PagesAdmin from '../components/admin/PagesAdmin';
 import { QrCodesAdmin } from '../components/admin/QrCodes';
 import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
-import { MembersHubAdmin } from '../components/admin/AdminMembersHub';
+import { ActiveMembersAdmin, ApplicationsAdmin } from '../components/admin/AdminMembersHub';
+import { RecruitmentAdmin } from '../components/admin/AdminRecruitment';
 import {
   WingsAdmin,
   DirectoryAdmin,
@@ -398,8 +399,9 @@ function useOverviewStats() {
   const load = useCallback(async () => {
     try {
       const kinds = ['merch', 'membership', 'fest', 'message', 'profile'];
-      const [chats, ...lists] = await Promise.all([
+      const [chats, board, ...lists] = await Promise.all([
         api('/api/chat?action=admin'),
+        api('/api/admin?action=interviews'),
         ...kinds.map((k) => api(`/api/admin?action=records&kind=${k}`).then((d) => d.records)),
       ]);
       const [merch, members, fest, messages, profiles] = lists;
@@ -408,7 +410,10 @@ function useOverviewStats() {
         revenue: [...merch, ...members, ...fest].filter(real).reduce((s, r) => s + (r.amount || 0), 0),
         toHandOver: merch.filter((r) => isPaid(r) && r.fulfilment !== 'collected').length,
         orders: merch.filter(isPaid).length,
-        members: members.filter(isPaid).length,
+        applied: members.filter((r) => isPaid(r) && (r.hqStatus || 'applied') === 'applied').length,
+        inProcess: members.filter((r) => isPaid(r) && r.hqStatus === 'in_process').length,
+        active: members.filter((r) => isPaid(r) && r.hqStatus === 'accepted').length,
+        toSchedule: board.candidates.filter((r) => r.recruitment && !r.slotAt && !r.status).length,
         registrations: fest.filter((r) => isPaid(r) && r.source !== 'seat').length,
         pending: [...merch, ...members, ...fest].filter((r) => r.status === 'pending').length,
         inbox: messages.filter((m) => m.status === 'new').length + profiles.filter((p) => p.status === 'pending').length,
@@ -439,7 +444,10 @@ function Overview({ setPlace }) {
     { label: 'Merch to hand over', val: stats?.toHandOver, tab: 'orders', icon: Package, highlight: stats?.toHandOver > 0 },
     { label: 'New in the inbox', val: stats?.inbox, tab: 'inbox', icon: Inbox, highlight: stats?.inbox > 0 },
     { label: 'Reported chats', val: stats?.reports, tab: 'chats', view: 'reports', icon: Flag, highlight: stats?.reports > 0 },
-    { label: 'ISF members & EB', val: stats?.members, tab: 'members', icon: Users },
+    { label: 'New membership applications', val: stats?.applied, tab: 'members', view: 'applied', icon: UserRoundCheck, highlight: stats?.applied > 0 },
+    { label: 'EB candidates to schedule', val: stats?.toSchedule, tab: 'recruitment', icon: Award, highlight: stats?.toSchedule > 0 },
+    { label: 'Memberships in process', val: stats?.inProcess, tab: 'members', view: 'in_process', icon: Hourglass },
+    { label: 'Active members', val: stats?.active, tab: 'active-members', icon: Users },
     { label: 'Fest registrations', val: stats?.registrations, tab: 'registrations', icon: ClipboardList },
     { label: 'Merch orders', val: stats?.orders, tab: 'orders', icon: ShoppingBag },
   ];
@@ -610,7 +618,9 @@ const NAV = [
   {
     group: 'Students',
     items: [
-      { id: 'members', label: 'ISF members & EB', icon: Users },
+      { id: 'members', label: 'Membership applications', icon: UserRoundCheck },
+      { id: 'active-members', label: 'Active members', icon: Users },
+      { id: 'recruitment', label: 'EB recruitment', icon: Award },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
       { id: 'orders', label: 'Vault orders', icon: Package },
       { id: 'chats', label: 'Chats', icon: MessageCircle },
@@ -650,7 +660,9 @@ const SCREENS = {
   membership: MembershipAdmin,
   merch: (props) => <MerchAdmin {...props} section="merchProducts" />,
   'vault-ids': (props) => <MerchAdmin {...props} section="vaultIds" />,
-  members: MembersHubAdmin,
+  members: ApplicationsAdmin,
+  'active-members': ActiveMembersAdmin,
+  recruitment: RecruitmentAdmin,
   registrations: RegistrationsAdmin,
   orders: OrdersAdmin,
   chats: ChatsAdmin,

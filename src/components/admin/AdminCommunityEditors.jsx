@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   buildNormalizedPlanDiscounts,
@@ -7,7 +7,6 @@ import {
 } from '../../utils/pricing';
 import {
   DEFAULT_FEST_NAME,
-  CUSTOM_FIELD_TYPES,
   normalizeFormConfig,
   normalizeCustomFields,
 } from '../../utils/dhyuthi';
@@ -18,8 +17,10 @@ import MultiImagePickerField from './MultiImagePickerField';
 import GroupLinksEditor from './GroupLinksEditor';
 import NextStepsForm from './NextStepsForm';
 import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
+import { areasIn, missingDetails } from '../../utils/people';
 import { uniqueSlug } from '../../utils/siteLayout';
 import ContentForm from './ContentForm';
+import CustomFieldsEditor from './CustomFieldsEditor';
 import { LinkField } from './SchemaForm';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
 import { EventQrButton } from './QrCodes';
@@ -310,7 +311,7 @@ export function WingsAdmin({ place, setPlace }) {
   );
 }
 
-export function DirectoryAdmin({ place, setPlace }) {
+export function DirectoryAdmin({ place, setPlace, showToast }) {
   const { siteData, updateSection } = useSiteData();
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
@@ -406,12 +407,23 @@ export function DirectoryAdmin({ place, setPlace }) {
     updateSection('directory', (prev) => prev.filter((p) => p.id !== person.id), `Removed ${person.name}`);
   };
 
+  const copyLink = async () => {
+    const link = `${window.location.origin}/my-details`;
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast('Link copied. Send it to the people on this list: they sign in and fill in their own details.');
+    } catch {
+      window.prompt('Send this link to the people on this list:', link);
+    }
+  };
+
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   return (
     <>
       {!editing && (
-        <PageHeader title="People" text="Committee members and alumni listed on the Chat with a Student page.">
+        <PageHeader title="People" text="Committee members and alumni listed on the Chat with a Student page. You only need to add their name, role and email. When they sign in with that email, their dashboard asks them for the rest.">
+          <Button icon={Copy} onClick={copyLink}>Copy details link</Button>
           <Button icon={MessageCircle} onClick={() => setPlace({ tab: 'chats' })}>Chat invitations</Button>
           <Button variant="primary" icon={Plus} onClick={startNew}>Add person</Button>
         </PageHeader>
@@ -447,15 +459,7 @@ export function DirectoryAdmin({ place, setPlace }) {
           <Field label="Organization or lab" {...set('org')} />
           <Field
             label="Area"
-            options={[
-              ...new Set([
-                'VLSI & Silicon',
-                'Embedded & IoT',
-                'RF & Telecom',
-                'Higher Studies / MS / GATE',
-                ...siteData.directory.map((p) => p.wing),
-              ].filter(Boolean)),
-            ]}
+            options={areasIn(siteData.directory)}
             allowCustom
             customLabel="Choose another…"
             customPlaceholder="e.g. AI & ML, Robotics, Cyber Security"
@@ -463,7 +467,7 @@ export function DirectoryAdmin({ place, setPlace }) {
           />
           <Field label="LinkedIn" type="url" {...set('linkedin')} />
           <Field label="Instagram" type="url" {...set('instagram')} />
-          <Field label="Email (private)" type="email" note="For chat messages, and for team heads and other Core Committee members to sign in to the interviews. Visitors never see it." {...set('email')} />
+          <Field label="Email (private)" type="email" note="For chat messages, and for this person to sign in and fill in their own details. Team heads and other Core Committee members also open the interviews with it. Visitors never see it." {...set('email')} />
           <Field label="Ask me about (separate with commas)" wide {...set('topicsText')} />
           <Field label="Short bio" wide rows={3} {...set('bio')} />
         </EditorForm>
@@ -487,6 +491,7 @@ export function DirectoryAdmin({ place, setPlace }) {
                 <div>{[person.batch, person.email].filter(Boolean).join(' · ')}</div>
               </div>
               <Badge tone={person.roleType === 'Alumni' ? undefined : 'info'}>{person.roleType}</Badge>
+              {!person.email ? <Badge tone="wait">No email</Badge> : missingDetails(person).length > 0 && <Badge tone="wait">Details missing</Badge>}
             </div>
             <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person)} />
           </div>
@@ -1097,48 +1102,6 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
     );
   };
 
-  const addCustomField = () => {
-    setForm((prev) => ({
-      ...prev,
-      customFields: [
-        ...(prev.customFields || []),
-        {
-          id: `cf_${Date.now()}`,
-          label: '',
-          type: 'text',
-          required: false,
-          placeholder: '',
-          optionsText: '',
-        },
-      ],
-    }));
-  };
-
-  const updateCustomField = (idx, patch) => {
-    setForm((prev) => ({
-      ...prev,
-      customFields: (prev.customFields || []).map((f, i) => (i === idx ? { ...f, ...patch } : f)),
-    }));
-  };
-
-  const moveCustomField = (idx, delta) => {
-    setForm((prev) => {
-      const next = [...(prev.customFields || [])];
-      const target = idx + delta;
-      if (target < 0 || target >= next.length) return prev;
-      const [moved] = next.splice(idx, 1);
-      next.splice(target, 0, moved);
-      return { ...prev, customFields: next };
-    });
-  };
-
-  const removeCustomField = (idx) => {
-    setForm((prev) => ({
-      ...prev,
-      customFields: (prev.customFields || []).filter((_, i) => i !== idx),
-    }));
-  };
-
   const setFc = (key, val) => {
     setForm((prev) => ({
       ...prev,
@@ -1405,95 +1368,11 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
             })}
           </div>
 
-          <div className="adm-wide adm-cf-list">
-            <div className="adm-cf-head">
-              <span className="adm-label">Custom fields ({(form.customFields || []).length})</span>
-              <Button size="sm" icon={Plus} disabled={(form.customFields || []).length >= 25} data-changes onClick={addCustomField}>
-                Add field
-              </Button>
-            </div>
-            {(form.customFields || []).length === 0 && (
-              <p className="adm-muted">No custom fields yet. Add fields like &ldquo;Pitch Deck URL&rdquo;, &ldquo;Bot Weight (kg)&rdquo;, or &ldquo;Branch&rdquo;.</p>
-            )}
-            {(form.customFields || []).map((cf, idx) => (
-              <div key={cf.id || idx} className="adm-cf-card">
-                <div className="adm-fields adm-fields--3">
-                  <Field
-                    label="Field label"
-                    placeholder="e.g. Startup Pitch Deck URL"
-                    value={cf.label}
-                    onChange={(v) => updateCustomField(idx, { label: v })}
-                  />
-                  <Field
-                    label="Input type"
-                    options={CUSTOM_FIELD_TYPES}
-                    value={cf.type}
-                    onChange={(v) => updateCustomField(idx, { type: v })}
-                  />
-                  {cf.type === 'select' ? (
-                    <Field
-                      label="Options (comma-separated)"
-                      placeholder="e.g. Beginner, Intermediate, Pro"
-                      value={cf.optionsText ?? (cf.options || []).join(', ')}
-                      onChange={(v) => updateCustomField(idx, { optionsText: v })}
-                    />
-                  ) : cf.type === 'checkbox' ? (
-                    <div className="adm-cf-placeholder-note">Tick-box confirmation field</div>
-                  ) : (
-                    <Field
-                      label="Placeholder (optional)"
-                      placeholder="e.g. Paste Google Drive link"
-                      value={cf.placeholder || ''}
-                      onChange={(v) => updateCustomField(idx, { placeholder: v })}
-                    />
-                  )}
-                </div>
-                <div className="adm-cf-actions">
-                  <label className="adm-check">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(cf.required)}
-                      onChange={(e) => updateCustomField(idx, { required: e.target.checked })}
-                    />
-                    Required
-                  </label>
-                  <div className="adm-cf-btns">
-                    <button
-                      type="button"
-                      className="adm-ann-move"
-                      disabled={idx === 0}
-                      data-changes
-                      onClick={() => moveCustomField(idx, -1)}
-                      title="Move up"
-                      aria-label="Move field up"
-                    >
-                      <ArrowUp aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="adm-ann-move"
-                      disabled={idx === (form.customFields || []).length - 1}
-                      data-changes
-                      onClick={() => moveCustomField(idx, 1)}
-                      title="Move down"
-                      aria-label="Move field down"
-                    >
-                      <ArrowDown aria-hidden="true" />
-                    </button>
-                    <Button
-                      size="icon"
-                      variant="danger"
-                      icon={Trash2}
-                      title="Remove field"
-                      aria-label="Remove field"
-                      data-changes
-                      onClick={() => removeCustomField(idx)}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <CustomFieldsEditor
+            fields={form.customFields}
+            onChange={(customFields) => setForm((prev) => ({ ...prev, customFields }))}
+            empty="No custom fields yet. Add fields like “Pitch Deck URL”, “Bot Weight (kg)”, or “Branch”."
+          />
 
           <h4 className="adm-section-title adm-wide">After registration (only shown on the Next Steps page)</h4>
           <Field label="Default slot or batch (optional)" wide placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />

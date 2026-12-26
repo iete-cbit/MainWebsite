@@ -33,6 +33,8 @@ const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
 const ChatsPage = lazy(() => import('./pages/ChatsPage'));
 const InterviewPage = lazy(() => import('./pages/InterviewPage'));
+const RecruitmentPage = lazy(() => import('./pages/RecruitmentPage'));
+const MyDetailsPage = lazy(() => import('./pages/MyDetailsPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -202,6 +204,22 @@ export default function App() {
               <Route path="/gallery" element={<GalleryPage />} />
               <Route path="/gallery/:albumSlug" element={<AlbumPage />} />
               <Route path="/next-steps" element={<NextStepsPage />} />
+              <Route
+                path="/eb-recruitment"
+                element={
+                  <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the form...</div>}>
+                    <RecruitmentPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/my-details"
+                element={
+                  <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading your details...</div>}>
+                    <MyDetailsPage />
+                  </Suspense>
+                }
+              />
               {['/login', '/portal', '/student-login', '/member-login', '/my-membership'].map((routePath) => (
                 <Route
                   key={routePath}

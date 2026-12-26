@@ -4,7 +4,8 @@
  * A complete EB interview on this computer, with made-up people: 5 team heads with their dashboards,
  * 5 other panel members and a candidate, all in one video call. Browsers in the background play all
  * eleven, and you can take the place of any of them from the page this prints, or sign in as them on
- * the demo's own login page (the login codes are printed here instead of being emailed).
+ * the demo's own login page (the login codes are printed here instead of being emailed). One more
+ * student has not sent the recruitment form yet, so you can try that too.
  *
  * It never touches the real website: its data is a new folder (.data/interview-demo) that is
  * emptied at every start, it uses no keys from .env, and it sends no emails. The call itself runs on
@@ -19,7 +20,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shownName } from '../src/components/interview/useCallWindow.js';
-import { TEAMS, TEAM_NAMES, interviewPanel, officialForm } from '../src/utils/interviewPanel.js';
+import { DEFAULT_POSITIONS, TEAMS, TEAM_NAMES, interviewPanel, officialForm } from '../src/utils/interviewPanel.js';
+import { DEFAULT_QUESTIONS } from '../src/utils/recruitment.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name, usual) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] || usual;
@@ -45,7 +47,17 @@ const PANEL = [
 const HEADS = interviewPanel({ directory: PANEL }).filter((p) => p.isHead);
 const CANDIDATES = ['Riya Sharma', 'Aditya Kulkarni', 'Lakshmi Prasad', 'Imran Khan', 'Tanvi Joshi', 'Varun Goud', 'Nisha Patel', 'Sai Teja', 'Harini Raju', 'Dev Mehta', 'Kavya Sri', 'Manoj Kumar'];
 
+/** An accepted second-year member who has not sent the recruitment form yet, to try it out. */
+const NEW_STUDENT = { name: 'Ishaan Verma', email: 'student@demo.invalid' };
+
+const ANSWERS = {
+  why: 'I helped at two club events in my first year and want to plan one from start to end.',
+  skills: 'Posters in Canva, basic video editing, and hosting.',
+  idea: 'A short project showcase every month, open to all branches.',
+};
+
 /**
+ * Every candidate is an accepted second-year member who sent the recruitment form.
  * The first candidate is being interviewed now, two come later, two have no time yet, and the others
  * are already scored, to fill the ranking (only the Technical Head still owes one evaluation).
  */
@@ -55,32 +67,43 @@ function demoData() {
   const year = new Date().getFullYear();
   const round = `${year}–${String(year + 1).slice(2)}`;
   const key = `${year}-${String(year + 1).slice(2)}`;
-  const hash = { 'records:membership': {}, 'records:interview': {}, 'records:evaluation': {} };
+  const hash = { 'records:membership': {}, 'records:recruitment': {}, 'records:interview': {}, 'records:evaluation': {} };
+  const member = (id, customer, now) => {
+    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60000).toISOString();
+    hash['records:membership'][id] = { id, kind: 'membership', status: 'paid', hqStatus: 'accepted', amount: 0, planName: 'Demo membership', customer, createdAt: now, paidAt: now, appliedAt: now, acceptedAt: now, expiresAt };
+  };
   CANDIDATES.forEach((name, i) => {
     const id = `DEMO-${String(i + 1).padStart(2, '0')}`;
     const interviewId = `${key}__${id}`;
     const now = new Date().toISOString();
-    const minutesFromNow = i ? LATER[i] || -((CANDIDATES.length - i) * 20 + 60) : -1;
+    const minutesFromNow = i ? LATER[i] || -(CANDIDATES.length - i) * 50 : -1;
     const slotAt = new Date(Date.now() + minutesFromNow * 60000).toISOString();
     const customer = { name, rollNo: `1601247350${String(i + 1).padStart(2, '0')}`, email: `candidate${i + 1}@demo.invalid`, phone: '', year: '2nd Year', branch: 'ECE', section: '', wing: '' };
-    hash['records:membership'][id] = { id, kind: 'membership', status: 'paid', hqStatus: 'applied', amount: 0, planName: 'Demo membership', customer, createdAt: now, paidAt: now, appliedAt: now };
+    member(id, customer, now);
+    const chosen = { 'team-1': TEAM_NAMES[i % 5], 'team-2': TEAM_NAMES[(i + 2) % 5], ...ANSWERS };
+    const answers = DEFAULT_QUESTIONS.filter((q) => chosen[q.id]).map((q) => ({ id: q.id, label: q.label, type: q.type, value: chosen[q.id] }));
+    hash['records:recruitment'][interviewId] = {
+      id: interviewId, kind: 'recruitment', round: key, candidateId: id, status: 'submitted', customer, planName: 'Demo membership', answers, submittedAt: now, createdAt: now,
+    };
     if (NO_TIME.includes(i)) return;
     hash['records:interview'][interviewId] = {
       id: interviewId, kind: 'interview', round: key, candidateId: id, source: 'application', customer, planName: 'Demo membership', appliedAt: now,
-      status: 'scheduled', slotAt, minutes: i ? 15 : 60, room: `demo-${crypto.randomBytes(9).toString('base64url')}`, scores: {}, ebStatus: '', createdAt: now, updatedAt: now,
+      status: 'scheduled', slotAt, minutes: i ? 45 : 60, room: `demo-${crypto.randomBytes(9).toString('base64url')}`, scores: {}, ebStatus: '', createdAt: now, updatedAt: now,
     };
-    if (minutesFromNow > -60) return;
+    if (minutesFromNow > -10) return;
     HEADS.forEach((p, h) => {
       if (i === CANDIDATES.length - 1 && p.teamId === 'technical') return;
       const form = officialForm(TEAMS.find((t) => t.id === p.teamId));
       const marks = Object.fromEntries(form.map((q, k) => [q.id, 2 + ((i * 3 + h * 2 + k * 5) % 7) / 2]));
       const evaluationId = `${interviewId}__${p.teamId}__${p.id}`;
+      const best = (i + (h % 3 ? 0 : h)) % 5;
       hash['records:evaluation'][evaluationId] = {
         id: evaluationId, kind: 'evaluation', interviewId, round: key, candidateId: id, personId: p.id, by: p.name, title: p.title,
-        forTeam: p.teamId, form, marks, comment: '', team: TEAM_NAMES[(i + (h % 3 ? 0 : h)) % 5], createdAt: now, updatedAt: now,
+        forTeam: p.teamId, form, marks, comment: '', team: TEAM_NAMES[best], position: i % 3 ? DEFAULT_POSITIONS[best] : DEFAULT_POSITIONS[5], createdAt: now, updatedAt: now,
       };
     });
   });
+  member('DEMO-NEW', { name: NEW_STUDENT.name, rollNo: '160124735099', email: NEW_STUDENT.email, phone: '', year: '2nd Year', branch: 'ECE', section: '', wing: '' }, new Date().toISOString());
   return { kv: { 'interviews:settings': { round }, 'site:content': { content: { directory: PANEL }, updatedAt: new Date().toISOString() } }, hash };
 }
 
@@ -138,7 +161,7 @@ async function personalLinks() {
   return [{ id: 'candidate', name: CANDIDATES[0], title: 'Candidate', role: 'candidate', email: 'candidate1@demo.invalid', home: `http://candidate.localhost:${PAGE_PORT}/enter` }, ...people];
 }
 
-/** The student-portal sign-in of the made-up candidate; it is valid only with the demo's own password. */
+/** The student-portal sign-in of a made-up student; it is valid only with the demo's own password. */
 function cookieLineFor(password, email) {
   const secret = crypto.createHash('sha256').update(`iete-member-session:${password}`).digest('hex');
   const body = Buffer.from(JSON.stringify({ email, rollNo: '', exp: Date.now() + 86400000 })).toString('base64url');
@@ -154,8 +177,10 @@ function startPage(people, takePlace) {
 body{font:16px/1.5 system-ui;margin:0 auto;padding:1.5rem 1rem 3rem;max-width:46rem;color:#05053a}h1{font-size:1.5rem}h2{font-size:1.05rem;margin:1.5rem 0 .4rem}ul{list-style:none;margin:0;padding:0;border:1px solid #dde}li{display:flex;gap:.6rem;align-items:center;padding:.6rem .9rem}li+li{border-top:1px solid #dde}li span{flex:1}a{background:#0304d2;color:#fff;text-decoration:none;font-weight:600;padding:.55rem .9rem;border-radius:.5rem}a.plain{background:none;color:#0304d2;padding:0}small{color:#555}</style>
 <h1>EB interview demo</h1><p>${process.argv.includes('--alone') ? 'Press a button to join as that person.' : "All eleven people are already in the call, played by the computer. Press a button to take someone's place, then press Join Interview."} Open several to be several people.</p>
 <p>To try the real login: open <a class="plain" href="http://localhost:${PORT}/login" target="_blank">the login page</a> and type one of the emails below. The code appears in the terminal.</p>
-${group('Candidate', 'candidate')}${group('Team heads: they evaluate', 'head')}${group('Other panel members: they only ask questions', 'panel')}
-<h2>Recruitment team</h2><p><a href="http://localhost:${PORT}/admin?tab=members" target="_blank">Open the admin panel</a> &nbsp; Password: <b>${PASSWORD}</b></p><p>Scores, ranking and teams are under Ranking &amp; EB.</p></html>`;
+${group('Candidate', 'candidate')}
+<h2>Student who can fill in the recruitment form</h2><ul><li><span><b>${NEW_STUDENT.name}</b><br>Accepted member, second year<br><small>${NEW_STUDENT.email}</small></span><a href="http://student.localhost:${PAGE_PORT}/enter-student" target="_blank">Open as ${NEW_STUDENT.name.split(' ')[0]}</a></li></ul><p>After you send the form, this student appears under To schedule in the admin panel and on the heads' dashboards.</p>
+${group('Team heads: they evaluate', 'head')}${group('Other panel members: they only ask questions', 'panel')}
+<h2>Recruitment team</h2><p><a href="http://localhost:${PORT}/admin?tab=recruitment" target="_blank">Open the admin panel</a> &nbsp; Password: <b>${PASSWORD}</b></p><p>Interview times, scores, ranking and teams are in EB recruitment. Memberships are accepted in Membership applications.</p></html>`;
   http
     .createServer(async (req, res) => {
       const person = people.find((p) => req.url === `/as/${p.id}`);
@@ -167,6 +192,11 @@ ${group('Candidate', 'candidate')}${group('Team heads: they evaluate', 'head')}$
       }
       if (req.url === '/enter') {
         res.writeHead(302, { 'Set-Cookie': cookieLineFor(PASSWORD, 'candidate1@demo.invalid'), Location: `http://candidate.localhost:${PORT}/interview/DEMO-01` });
+        res.end();
+        return;
+      }
+      if (req.url === '/enter-student') {
+        res.writeHead(302, { 'Set-Cookie': cookieLineFor(PASSWORD, NEW_STUDENT.email), Location: `http://student.localhost:${PORT}/login` });
         res.end();
         return;
       }

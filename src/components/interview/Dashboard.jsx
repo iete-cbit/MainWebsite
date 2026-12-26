@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ClipboardList, LogOut, RefreshCw, Video } from 'lucide-react';
+import { CheckCircle2, ClipboardList, FileText, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
 import SiteLogo from '../SiteLogo';
 import Evaluation from './Evaluation';
 import { useNow } from '../../utils/useEvents';
@@ -16,9 +16,19 @@ const STAGES = [
 const when = (iso, options) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...options });
 const endOf = (i) => new Date(i.slotAt).getTime() + i.minutes * 60000;
 
+/** What the candidate wrote in the recruitment form. */
+function Answers({ answers }) {
+  return (
+    <dl className="ivr-answers">
+      {answers.map((a) => <div key={a.id}><dt>{a.label}</dt><dd>{a.type === 'url' ? <a href={a.value} target="_blank" rel="noopener noreferrer">{a.value}</a> : a.value}</dd></div>)}
+    </dl>
+  );
+}
+
 function Row({ interview: i, stage, main, home, now, onSaved }) {
-  const { person, form, teams } = home;
-  const [open, setOpen] = useState(false);
+  const { person, form, teams, positions } = home;
+  const [open, setOpen] = useState(''); // '' | 'form' | 'marks'
+  const toggle = (part) => setOpen(open === part ? '' : part);
   const met = stage === 'ongoing' || stage === 'finished' || stage === 'missed';
   const canJoin = i.slotAt && now < endOf(i) + 30 * 60000;
   return (
@@ -35,13 +45,18 @@ function Row({ interview: i, stage, main, home, now, onSaved }) {
           <strong>{i.name}</strong>
           <p>{i.about}</p>
           {stage === 'missed' && <p>Did not join</p>}
-          {i.mine && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> You gave {i.mine.got} / {i.mine.max}, best for {i.mine.team}</p>}
+          {i.mine && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> You gave {i.mine.got} / {i.mine.max}, best for {i.mine.team}{i.mine.position && ` as ${i.mine.position}`}{i.mine.byAdmin && ' (changed by the recruitment team)'}</p>}
           {person.isHead && met && !i.mine && stage !== 'missed' && <p className="ivr-todo">Your evaluation is not saved yet</p>}
         </div>
         <div className="ivr-row-buttons">
+          {i.answers.length > 0 && (
+            <button type="button" className="ivr-btn" aria-expanded={open === 'form'} onClick={() => toggle('form')}>
+              <FileText aria-hidden="true" /> {open === 'form' ? 'Close form' : 'Form'}
+            </button>
+          )}
           {person.isHead && (met || i.mine) && (
-            <button type="button" className="ivr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-              <ClipboardList aria-hidden="true" /> {open ? 'Close' : i.mine ? 'Change' : 'Evaluate'}
+            <button type="button" className="ivr-btn" aria-expanded={open === 'marks'} onClick={() => toggle('marks')}>
+              <ClipboardList aria-hidden="true" /> {open === 'marks' ? 'Close' : i.mine ? 'Change' : 'Evaluate'}
             </button>
           )}
           {canJoin && (
@@ -51,7 +66,8 @@ function Row({ interview: i, stage, main, home, now, onSaved }) {
           )}
         </div>
       </div>
-      {open && <Evaluation interview={i} person={person} questions={form} teams={teams} onSaved={onSaved} />}
+      {open === 'form' && <Answers answers={i.answers} />}
+      {open === 'marks' && <Evaluation interview={i} person={person} questions={form} teams={teams} positions={positions} onSaved={onSaved} />}
     </li>
   );
 }
@@ -82,10 +98,17 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
           <p>{person.name}, {person.title}. Interviews {round}.</p>
         </div>
         <div className="ivr-page-buttons">
+          {home.details && !home.details.ask && <Link to="/my-details" className="ivr-btn"><UserRound aria-hidden="true" /> My details</Link>}
           <button type="button" className="ivr-btn" onClick={onReload}><RefreshCw aria-hidden="true" /> Refresh</button>
           <button type="button" className="ivr-btn" onClick={onSignOut}><LogOut aria-hidden="true" /> Sign out</button>
         </div>
       </header>
+      {home.details?.ask && (
+        <div className="ivr-ask">
+          <p><strong>Please fill in your details for the website.</strong> Still missing: {home.details.missing.join(', ')}.</p>
+          <Link to="/my-details" className="ivr-btn is-main"><UserRound aria-hidden="true" /> Fill in my details</Link>
+        </div>
+      )}
       {!person.isHead && <p>You can join every interview and ask questions. The five team heads give the scores.</p>}
       {missing > 0 && <p className="ivr-missing">{missing === 1 ? '1 finished interview still needs your evaluation.' : `${missing} finished interviews still need your evaluation.`}</p>}
 
@@ -98,7 +121,7 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
       </div>
 
       {(!shown.length || (show !== 'all' && !groups[show].length)) ? (
-        <p className="ivr-none">{show === 'all' ? 'No interviews yet. They appear here once the recruitment team adds them.' : `No ${show} interviews right now.`}</p>
+        <p className="ivr-none">{show === 'all' ? person.isHead ? 'No candidates yet. They appear here once they send the recruitment form.' : 'No interviews yet. They appear here once the recruitment team sets a time.' : `No ${show} interviews right now.`}</p>
       ) : shown.map((s) => (
         <section key={s.id}>
           <h2 className={`ivr-stage is-${s.id}`}>{s.label}</h2>

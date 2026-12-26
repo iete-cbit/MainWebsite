@@ -14,6 +14,7 @@ export const KINDS = {
   message: 'records:message',
   profile: 'records:profile',
   interview: 'records:interview',
+  recruitment: 'records:recruitment',
 };
 
 export function collectionFor(kind) {

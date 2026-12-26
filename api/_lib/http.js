@@ -88,6 +88,15 @@ export function httpError(status, message) {
   return err;
 }
 
+/** Runs `work` on every item, `size` at a time. Returns the results in the same order. */
+export async function inGroups(items, size, work) {
+  const results = [];
+  for (let i = 0; i < items.length; i += size) {
+    results.push(...(await Promise.all(items.slice(i, i + size).map((item) => work(item)))));
+  }
+  return results;
+}
+
 /** Trim strings and cap their length so stored records stay small and clean. */
 export function clean(value, max = 200) {
   return String(value ?? '')

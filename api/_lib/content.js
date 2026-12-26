@@ -62,8 +62,10 @@ async function store(current, content, keys, entry) {
       history.unshift({ id: current.updatedAt, what: 'Website before the next change' });
     }
     await setJSON(versionKey(updatedAt), content);
+    // Many people saving the same kind of change share one entry, so they do not push the admin's changes out
+    const dropped = entry.group && history[0]?.group === entry.group ? [history.shift()] : [];
     history.unshift({ id: updatedAt, ...entry });
-    const dropped = history.splice(KEEP_VERSIONS);
+    dropped.push(...history.splice(KEEP_VERSIONS));
     await setJSON(HISTORY_KEY, history);
     await Promise.all(dropped.map((v) => del(versionKey(v.id))));
   } catch (err) {
@@ -79,7 +81,7 @@ async function store(current, content, keys, entry) {
  * With `base` (when the admin's copy was loaded), a section someone else changed since then is
  * refused with a 409 so their work is not lost.
  */
-export function saveSections(changes, { base, what } = {}) {
+export function saveSections(changes, { base, what, group } = {}) {
   return oneAtATime(async () => {
     const keys = Object.keys(changes);
     const current = await getJSON(CONTENT_KEY);
@@ -96,7 +98,7 @@ export function saveSections(changes, { base, what } = {}) {
       current,
       keepPrivateFestDetails(mergeWithDefaults(next), live),
       keys,
-      { what: what || keys.map((k) => SECTION_LABELS[k]).join(', ') }
+      { what: what || keys.map((k) => SECTION_LABELS[k]).join(', '), ...(group && { group }) }
     );
   });
 }

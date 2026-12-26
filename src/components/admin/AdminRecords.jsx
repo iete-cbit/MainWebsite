@@ -27,7 +27,8 @@ import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import QrCheckInScanner from './QrCheckInScanner';
-import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
+import { Actions, Badge, BulkBar, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
+import { DeleteTicked, useDelete } from './DeleteRecords';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -202,54 +203,61 @@ function ChangeEmailButton({ id, current, busyId, act, onSave }) {
   );
 }
 
-function PendingActions({ rec, run, remove, busyId, act }) {
-  if (rec.status === 'pending') {
-    return (
-      <>
-        {rec.razorpayOrderId && (
-          <Button
-            size="sm"
-            icon={CreditCard}
-            disabled={busyId === rec.id}
-            title="Ask Razorpay if this was paid"
-            onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
-          >
-            Re-check
-          </Button>
-        )}
+function PendingActions({ rec, run, busyId, act }) {
+  if (rec.status !== 'pending') return null;
+  return (
+    <>
+      {rec.razorpayOrderId && (
         <Button
           size="sm"
-          variant="danger"
-          icon={X}
+          icon={CreditCard}
           disabled={busyId === rec.id}
-          title="Cancel this unpaid checkout"
-          onClick={() => act(rec.id, () => run('update', { id: rec.id, patch: { status: 'cancelled' } }), 'Marked as cancelled.')}
+          title="Ask Razorpay if this was paid"
+          onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
         >
-          Cancel
+          Re-check
         </Button>
-      </>
-    );
-  }
-  if (rec.status === 'cancelled') {
-    return (
+      )}
       <Button
         size="sm"
         variant="danger"
-        icon={Trash2}
+        icon={X}
         disabled={busyId === rec.id}
-        onClick={() =>
-          window.confirm(`Delete ${rec.id}?`) &&
-          act(rec.id, async () => {
-            await run('delete', { id: rec.id });
-            remove(rec.id);
-          }, 'Deleted.')
-        }
+        title="Cancel this unpaid checkout"
+        onClick={() => act(rec.id, () => run('update', { id: rec.id, patch: { status: 'cancelled' } }), 'Marked as cancelled.')}
       >
-        Delete
+        Cancel
       </Button>
-    );
-  }
-  return null;
+    </>
+  );
+}
+
+/** Ticking and deleting orders or registrations. `what` is deleted, for the question. */
+function useDeleteRecords({ run, reload, showToast, what }) {
+  const [picked, setPicked] = useState(() => new Set());
+  const del = useDelete({
+    remove: (ids) => run('delete', { ids }),
+    note: (rows) =>
+      `${what}${rows.some((r) => r.pending) ? ' If a payment is still pending and gets paid later, it will not show up here.' : ''} Payments stay in Razorpay and are not refunded.`,
+    showToast,
+    onDone: () => {
+      setPicked(new Set());
+      reload();
+    },
+  });
+  return { picked, setPicked, ...del };
+}
+
+/** The bar above orders or registrations. rows: what is shown now, [{ id, name, pending }] */
+function DeleteBar({ rows, del }) {
+  return (
+    <>
+      <BulkBar rows={rows} picked={del.picked} setPicked={del.setPicked} hint="Tick rows to delete them">
+        <DeleteTicked rows={rows.filter((r) => del.picked.has(r.id))} onAsk={del.ask} />
+      </BulkBar>
+      {del.dialog}
+    </>
+  );
 }
 
 const STATUS_FILTERS = [
@@ -266,10 +274,13 @@ function statusFilter(filter) {
 /* ---------------------------------------------------------------- Merch orders */
 
 export function OrdersAdmin({ showToast }) {
-  const { records, loading, error, reload, run, remove } = useRecords('merch');
+  const { records, loading, error, reload, run } = useRecords('merch');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('to_collect');
   const [busyId, act] = useAction(showToast);
+  const del = useDeleteRecords({ run, reload, showToast, what: 'The order disappears here and from the student portal.' });
+  const nameOf = (r) => r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo;
+  const toDelete = (r) => ({ id: r.id, name: `${r.id} (${nameOf(r) || 'no name'})`, pending: r.status === 'pending' });
 
   const inFilter = (id) => (r) =>
     id === 'to_collect'
@@ -330,6 +341,7 @@ export function OrdersAdmin({ showToast }) {
         onRefresh={reload}
         onExport={exportCsv}
       />
+      {visible.length > 0 && <DeleteBar rows={visible.map(toDelete)} del={del} />}
       {visible.length === 0 ? (
         <Empty loading={loading} error={error}>No orders in this view.</Empty>
       ) : (
@@ -340,13 +352,12 @@ export function OrdersAdmin({ showToast }) {
             return (
               <tr key={r.id} className="adm-row">
                 <td>
+                  <Tick id={r.id} picked={del.picked} setPicked={del.setPicked} />
                   <div className="adm-id">{r.id}</div>
                   <div className="adm-muted">{fmtDate(r.createdAt)}</div>
                 </td>
                 <td>
-                  <strong>
-                    {r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo}
-                  </strong>
+                  <strong>{nameOf(r)}</strong>
                   <div>
                     Print Roll No: <strong>{r.printDetails?.rollNo || r.customer?.rollNo}</strong>
                     {r.ebMember?.role ? ` · ${r.ebMember.role}` : ''}
@@ -394,11 +405,12 @@ export function OrdersAdmin({ showToast }) {
                           Mark collected
                         </Button>
                       ))}
-                    <PendingActions {...{ rec: r, run, remove, busyId, act }} />
+                    <PendingActions {...{ rec: r, run, busyId, act }} />
                     <ChangeEmailButton
                       {...{ id: r.id, current: r.customer?.email, busyId, act }}
                       onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
                     />
+                    <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => del.ask([toDelete(r)])} aria-label={`Delete ${r.id}`}>Delete</Button>
                   </Actions>
                 </td>
               </tr>
@@ -1092,7 +1104,7 @@ export function MembersAdmin({ showToast }) {
                           </Button>
                         </>
                       )}
-                      {!isActiveView && <PendingActions {...{ rec: r, run, remove, busyId, act }} />}
+                      {!isActiveView && <PendingActions {...{ rec: r, run, busyId, act }} />}
                       <ChangeEmailButton
                         {...{ id: rowId, current: c.email, busyId, act }}
                         onSave={(contactEmail) =>
@@ -1267,12 +1279,14 @@ export function MembersAdmin({ showToast }) {
 
 export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
   const { siteData } = useSiteData();
-  const { records, loading, error, reload, run, remove, replace } = useRecords('fest');
+  const { records, loading, error, reload, run, replace } = useRecords('fest');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState(lockedEvent && !lockedEvent.hasPayments ? 'all' : 'paid');
   const [eventId, setEventId] = useState('all');
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [busyId, act] = useAction(showToast || (() => {}));
+  const [busyId, act] = useAction(showToast);
+  const del = useDeleteRecords({ run, reload, showToast, what: 'The registration and its entry pass stop working.' });
+  const toDelete = (r) => ({ id: r.id, name: `${r.teamName || r.leader?.name || r.id} (${r.eventName || r.id})`, pending: r.status === 'pending' });
   const [editingPassId, setEditingPassId] = useState('');
   const [passDraft, setPassDraft] = useState({
     slot: '',
@@ -1443,6 +1457,7 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
         />
       )}
 
+      {visible.length > 0 && <DeleteBar rows={visible.map(toDelete)} del={del} />}
       {visible.length === 0 ? (
         <Empty loading={loading} error={error}>
           {lockedEvent ? 'No registrations in this view.' : 'No registrations in this view.'}
@@ -1456,6 +1471,7 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
               <React.Fragment key={r.id}>
                 <tr className="adm-row">
                   <td>
+                    <Tick id={r.id} picked={del.picked} setPicked={del.setPicked} />
                     <div className="adm-id">{r.id}</div>
                     <div className="adm-muted">{fmtDate(r.createdAt)}</div>
                     <strong>{r.eventName}</strong>
@@ -1516,11 +1532,12 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
                           </Button>
                         </>
                       )}
-                      <PendingActions {...{ rec: r, run, remove, busyId, act }} />
+                      <PendingActions {...{ rec: r, run, busyId, act }} />
                       <ChangeEmailButton
                         {...{ id: r.id, current: r.leader?.email, busyId, act }}
                         onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
                       />
+                      <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => del.ask([toDelete(r)])} aria-label={`Delete ${r.id}`}>Delete</Button>
                     </Actions>
                   </td>
                 </tr>

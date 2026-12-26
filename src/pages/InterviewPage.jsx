@@ -34,7 +34,7 @@ function Live({ id, home, onSaved, onLeave }) {
   const { person } = home;
   const interview = home.interviews?.find((i) => i.id === id);
   const side = person?.isHead && interview && (
-    <Evaluation interview={interview} person={person} questions={home.form} teams={home.teams} onSaved={onSaved} />
+    <Evaluation interview={interview} person={person} questions={home.form} teams={home.teams} positions={home.positions} onSaved={onSaved} />
   );
 
   const join = async (picked) => {

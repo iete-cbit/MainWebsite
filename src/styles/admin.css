@@ -45,7 +45,8 @@
 .adm-btn:has(.adm-file:focus-visible),
 .adm-tab:focus-visible,
 .adm-nav-item:focus-visible,
-.adm-link:focus-visible {
+.adm-link:focus-visible,
+.adm-dialog-names:focus-visible {
   outline: 2px solid var(--color-iete-500);
   outline-offset: 2px;
 }
@@ -95,6 +96,16 @@
 
 .adm-btn--success:hover:not(:disabled) {
   background-color: var(--color-emerald-700);
+}
+
+.adm-btn--wait {
+  background-color: #ffffff;
+  border-color: var(--color-amber-200);
+  color: var(--color-amber-800);
+}
+
+.adm-btn--wait:hover:not(:disabled) {
+  background-color: var(--color-amber-50);
 }
 
 .adm-btn--danger {
@@ -961,8 +972,8 @@ textarea.adm-input {
 }
 
 @media (min-width: 48rem) {
-  .adm-actions--stack {
-    grid-template-columns: minmax(0, 1fr);
+  .adm-actions--stack > :not(.adm-half) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -976,7 +987,7 @@ textarea.adm-input {
   }
 
   .adm-shell {
-    grid-template-columns: 14.5rem minmax(0, 1fr);
+    grid-template-columns: 15.5rem minmax(0, 1fr);
     gap: 1.5rem;
   }
 
@@ -1200,16 +1211,78 @@ textarea.adm-input {
 
 /* ---------------- Interviews & Executive Board ---------------- */
 
-@media (min-width: 40rem) {
-  .adm-fields--4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* The five boxes of the automatic schedule */
+.adm-fields--5 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.adm-fields--5 > :first-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .adm-fields--5 {
+    grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .adm-fields--5 > :first-child {
+    grid-column: auto;
   }
 }
 
-@media (min-width: 80rem) {
-  .adm-fields--4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.adm-sched-more,
+.adm-sched-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.adm-sched-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.adm-sched-plan {
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-slate-100);
+  font-size: 0.8125rem;
+}
+
+.adm-sched-plan > p {
+  flex: 1 1 22rem;
+}
+
+.adm-sched-plan > .adm-btn {
+  margin-left: auto;
+}
+
+.adm-sched-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem 1.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+}
+
+.adm-sched-list h4 {
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+  color: var(--color-iete-950);
+}
+
+.adm-sched-list li {
+  overflow-wrap: anywhere;
 }
 
 .adm-iv-criteria {
@@ -1243,10 +1316,6 @@ textarea.adm-input {
   gap: 0.75rem 1rem;
 }
 
-.adm-iv-bulk > .adm-btn {
-  margin-left: auto;
-}
-
 .adm-iv-seats {
   display: flex;
   align-items: center;
@@ -1257,69 +1326,9 @@ textarea.adm-input {
   width: 5.5rem;
 }
 
-.adm-iv-publish {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--color-amber-200);
-  border-radius: 0.75rem;
-  background-color: var(--color-amber-50);
-  font-size: 0.8125rem;
-}
-
-.adm-iv-publish.is-on {
-  border-color: var(--color-emerald-200);
-  background-color: var(--color-emerald-50);
-}
-
-.adm-iv-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.25rem;
-  font-size: 0.8125rem;
-}
-
-.adm-iv-note > div {
-  flex: 1 1 22rem;
-}
-
 .adm-iv-sheet {
   display: grid;
   gap: 1rem;
-}
-
-.adm-iv-total {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 0.125rem;
-  min-height: 100%;
-}
-
-.adm-iv-total strong {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 1.25rem;
-  color: var(--color-iete-700);
-}
-
-.adm-iv-others {
-  display: grid;
-  gap: 0.5rem;
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--color-iete-200);
-}
-
-.adm-iv-other {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: 0.8125rem;
 }
 
 .adm-iv-rank {
@@ -1334,7 +1343,7 @@ textarea.adm-input {
   border-bottom: 3px solid var(--color-emerald-600);
 }
 
-/* ---------------- Unified ISF Members & EB Hub ---------------- */
+/* ---------------- Membership applications, Active members and EB recruitment ---------------- */
 
 .adm-hub-controls {
   display: grid;
@@ -1392,6 +1401,26 @@ textarea.adm-input {
   align-items: center;
   gap: 0.45rem;
   margin-left: auto;
+}
+
+.adm-upload {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.adm-upload .adm-badges {
+  flex-flow: row wrap;
+}
+
+.adm-upload ul {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.65rem;
 }
 
 .adm-hub-tracks {
@@ -2250,6 +2279,35 @@ textarea.adm-input {
   flex-direction: column;
 }
 
+/* A short question, for example before deleting */
+.adm-dialog--ask {
+  width: min(30rem, calc(100vw - 2rem));
+}
+
+.adm-dialog--ask .adm-dialog-body {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.adm-dialog--ask .adm-dialog-foot {
+  justify-content: flex-end;
+}
+
+.adm-dialog--ask h3 {
+  overflow-wrap: anywhere;
+}
+
+.adm-dialog-names {
+  max-height: 9rem;
+  overflow-y: auto;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
 .adm-dialog::backdrop {
   background-color: rgba(5, 5, 58, 0.55);
 }
@@ -2391,6 +2449,13 @@ textarea.adm-input {
   .adm-lib-item figcaption {
     grid-column: 1 / -1;
   }
+
+  /* These buttons are too long to share a line */
+  .adm-iv-seats + .adm-hub-bulk-btns {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
 }
 
 @media (min-width: 40rem) {
@@ -2524,4 +2589,15 @@ textarea.adm-input {
 .adm-evs dl > div { display: flex; justify-content: space-between; gap: 0.75rem; }
 .adm-evs dd { flex: none; margin: 0; font-weight: 600; }
 
+.adm-evs-form { display: grid; gap: 0.6rem; }
+.adm-evs-mark { display: grid; grid-template-columns: minmax(0, 1fr) 4.25rem 1.75rem; align-items: center; gap: 0.5rem; }
+
 .adm-team { display: grid; gap: 0.35rem; margin-top: 0.35rem; }
+
+/* Answers of a recruitment form */
+.adm-answers { display: grid; gap: 0.75rem; font-size: 0.8125rem; }
+.adm-answers dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.9rem 1.5rem; }
+.adm-answers dl.is-short { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.6rem 1.5rem; }
+.adm-answers h4 { font-weight: 700; color: var(--color-iete-950); }
+.adm-answers dt { font-weight: 600; color: var(--color-slate-600); }
+.adm-answers dd { margin-top: 0.15rem; white-space: pre-line; overflow-wrap: anywhere; }

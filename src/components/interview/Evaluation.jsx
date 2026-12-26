@@ -23,10 +23,10 @@ function writeDraft(key, value) {
 }
 
 /** A head's evaluation of one candidate, on their own team's form. Unsaved marks survive a refresh or a dropped call. */
-export default function Evaluation({ interview, person, questions, teams, onSaved }) {
+export default function Evaluation({ interview, person, questions, teams, positions, onSaved }) {
   const key = draftKey(interview.id, person);
   const { mine } = interview;
-  const [form, setForm] = useState(() => readDraft(key) || { marks: mine?.marks || {}, comment: mine?.comment || '', team: mine?.team || '' });
+  const [form, setForm] = useState(() => readDraft(key) || { marks: mine?.marks || {}, comment: mine?.comment || '', team: mine?.team || '', position: mine?.position || '' });
   const [changed, setChanged] = useState(() => Boolean(readDraft(key)));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -91,15 +91,22 @@ export default function Evaluation({ interview, person, questions, teams, onSave
         ))}
       </fieldset>
       <label className="ivr-comment">
+        <span>Position that suits them best</span>
+        <select required value={form.position || ''} onChange={(e) => set({ position: e.target.value })}>
+          <option value="">Choose</option>
+          {(!mine?.position || positions.includes(mine.position) ? positions : [mine.position, ...positions]).map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </label>
+      <label className="ivr-comment">
         <span>Comments (optional)</span>
         <textarea rows={3} maxLength={600} value={form.comment} onChange={(e) => set({ comment: e.target.value })} />
       </label>
       {problem && <p className="ivr-problem" role="alert">{problem}</p>}
-      {mine && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> Saved. You can still change it.</p>}
+      {mine && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {mine.byAdmin ? 'Changed by the recruitment team in the admin panel.' : 'Saved.'} You can still change it.</p>}
       <button type="submit" className="ivr-btn is-main is-wide" disabled={busy || (Boolean(mine) && !changed)}>
         {busy ? 'Saving...' : mine ? 'Update my evaluation' : 'Save my evaluation'}
       </button>
-      <p className="ivr-small">Only you and the recruitment team in the admin panel can see this.</p>
+      <p className="ivr-small">Only you and the recruitment team in the admin panel can see this. They choose the final team and position.</p>
     </form>
   );
 }

@@ -18,9 +18,10 @@ import { makeToken, provenEmails, readToken, signOut, siteOrigin } from './chat.
 import { getRecentContent } from './content.js';
 import { brevoConfigured, sendPanelLinkEmail } from './brevo.js';
 import {
-  JOIN_EARLY_MS, JOIN_LATE_MS, backupCallUrl, getBoardRow, getSettings, loadBoard, loadPanel, ownsRow, saveEvaluation,
+  JOIN_EARLY_MS, JOIN_LATE_MS, backupCallUrl, getCandidate, getSettings, loadBoard, loadPanel, ownsRow, saveEvaluation,
 } from './interviews.js';
 import { TEAM_NAMES, marksOf, maxOf } from '../../src/utils/interviewPanel.js';
+import { detailsStatus } from '../../src/utils/people.js';
 
 const COOKIE = 'iete_panel';
 const DAY = 24 * 60 * 60;
@@ -49,6 +50,15 @@ async function whoIs(req) {
   return { panel, person, emails };
 }
 
+/** The person in Admin → People who is signed in: with their email, or with their own interview link. */
+export async function signedInPerson(req) {
+  const [{ person, emails }, content] = await Promise.all([whoIs(req), getRecentContent()]);
+  return {
+    signedIn: Boolean(person || emails.length),
+    person: content.directory.find((p) => (person ? p.id === person.id : emails.some((e) => samePerson(p, e)))) || null,
+  };
+}
+
 export async function panelUseLink(req, body) {
   const found = await personOfToken(clean(body.token, 2000), 'panel-link', await loadPanel());
   if (!found) throw httpError(400, 'This link no longer works. Ask the IETE team for a new one, or sign in with your email.');
@@ -75,12 +85,13 @@ export async function interviewHome(req) {
   const settings = await getSettings();
   const base = { round: settings.round };
   if (!person) return { ...base, signedIn: emails.length > 0, person: null };
-  const rows = (await loadBoard(settings)).filter((r) => r.status !== 'skipped' && (r.slotAt || person.isHead));
+  const rows = (await loadBoard(settings)).filter((r) => r.recruitment && r.status !== 'skipped' && (r.slotAt || person.isHead));
   return {
     ...base,
     signedIn: true,
     person: publicPerson(person),
-    ...(person.isHead && { form: settings.forms[person.teamId], teams: TEAM_NAMES }),
+    details: detailsStatus((await getRecentContent()).directory.find((p) => p.id === person.id)),
+    ...(person.isHead && { form: settings.forms[person.teamId], teams: TEAM_NAMES, positions: settings.positions }),
     interviews: rows
       .sort((a, b) => String(a.slotAt || a.appliedAt).localeCompare(String(b.slotAt || b.appliedAt)))
       .map((r) => ({
@@ -91,11 +102,15 @@ export async function interviewHome(req) {
         minutes: r.minutes || settings.minutes,
         status: r.status,
         mine: person.isHead ? ownEvaluation(r.evaluations, person) : null,
+        answers: r.recruitment.answers,
       })),
   };
 }
 
-const evaluationView = (e) => ({ marks: e.marks, comment: e.comment, team: e.team, at: e.updatedAt, got: marksOf(e.form, e.marks), max: maxOf(e.form) });
+const evaluationView = (e) => ({
+  marks: e.marks, comment: e.comment, team: e.team, position: e.position || '', at: e.updatedAt, byAdmin: Boolean(e.byAdmin),
+  got: marksOf(e.form, e.marks), max: maxOf(e.form),
+});
 
 function ownEvaluation(evaluations, person) {
   const e = evaluations.find((x) => x.personId === person.id && x.forTeam === person.teamId);
@@ -125,7 +140,7 @@ async function panelIsIn(room, enter) {
 /** Lets a panel member, or the candidate at their time, into the room of one interview. */
 export async function joinRoom(req, body) {
   const settings = await getSettings();
-  const [{ person, emails }, row] = await Promise.all([whoIs(req), getBoardRow(settings, clean(body.id, 80)).catch(() => null)]);
+  const [{ person, emails }, row] = await Promise.all([whoIs(req), getCandidate(settings, clean(body.id, 80)).catch(() => null)]);
   if (!person && !emails.length) throw httpError(401, 'Please sign in to join the interview.');
   const candidate = !person && row && emails.some((e) => ownsRow(row, e));
   if (!row || (!person && !candidate)) throw httpError(404, 'This interview was not found for the email you are signed in with.');

@@ -93,7 +93,7 @@ export const PRIVATE_ABOUT_FIELDS = [
   'vaultInstructions',
 ];
 /** A listed student's email is only for sending them chat messages. */
-export const PRIVATE_PERSON_FIELDS = ['email'];
+export const PRIVATE_PERSON_FIELDS = ['email', 'filledAt'];
 
 /** What visitors may load: no student-only details and nothing an admin has hidden or not finished. */
 export function withoutPrivateFestDetails(content) {

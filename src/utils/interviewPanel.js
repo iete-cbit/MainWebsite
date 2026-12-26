@@ -74,6 +74,16 @@ export const TEAMS = [
 export const TEAM_NAMES = TEAMS.map((t) => t.name);
 export const teamName = (id) => TEAMS.find((t) => t.id === id)?.name || '';
 
+/** Posts on the Executive Board that the heads choose from, unless the admin changes the list. */
+export const DEFAULT_POSITIONS = [
+  'Technical Deputy Head',
+  'Events & Finance Deputy Head',
+  'Design Deputy Head',
+  'PR Deputy Head',
+  'Media Deputy Head',
+  'Executive Member',
+];
+
 /** Five questions of 5 marks each: 25 in all. */
 export const officialForm = (team) => team.form.map((label, i) => ({ id: `${team.id}-${i + 1}`, label, max: 5 }));
 
@@ -119,15 +129,15 @@ export function stageOf({ slotAt, minutes, status }, now = Date.now()) {
   return now < start + minutes * 60000 ? 'ongoing' : 'finished';
 }
 
-/** Teams by how many heads recommended them: [{ team, votes }], most first. */
-export function teamVotes(evaluations) {
+/** What the heads chose, a 'team' or a 'position', by how many chose it: [{ choice, votes }], most first. */
+export function votesFor(field, evaluations) {
   const votes = new Map();
-  for (const e of evaluations || []) if (e.team) votes.set(e.team, (votes.get(e.team) || 0) + 1);
-  return [...votes].map(([team, count]) => ({ team, votes: count })).sort((a, b) => b.votes - a.votes || a.team.localeCompare(b.team));
+  for (const e of evaluations || []) if (e[field]) votes.set(e[field], (votes.get(e[field]) || 0) + 1);
+  return [...votes].map(([choice, count]) => ({ choice, votes: count })).sort((a, b) => b.votes - a.votes || a.choice.localeCompare(b.choice));
 }
 
-/** The team most heads chose, or '' when two teams have the same number. */
-export function topTeam(evaluations) {
-  const [first, second] = teamVotes(evaluations);
-  return first && first.votes !== second?.votes ? first.team : '';
+/** The team or position most heads chose, or '' when two have the same number. */
+export function topChoice(field, evaluations) {
+  const [first, second] = votesFor(field, evaluations);
+  return first && first.votes !== second?.votes ? first.choice : '';
 }

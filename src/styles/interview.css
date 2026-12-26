@@ -105,6 +105,8 @@
 .ivr-page-head > div:not(.ivr-page-buttons) { flex: 1 1 14rem; }
 .ivr-page-buttons, .ivr-row-buttons { display: flex; gap: 0.6rem; }
 .ivr-missing { padding: 0.75rem 1rem; border-radius: 0.6rem; background: var(--color-amber-50); border: 1px solid var(--color-amber-200); color: var(--color-amber-900); }
+.ivr-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; padding: 1rem; border-radius: 0.9rem; background: var(--color-iete-50); border: 1px solid var(--color-iete-100); }
+.ivr-ask p { flex: 1 1 18rem; margin: 0; }
 .ivr-none { padding: 2.5rem 1rem; border: 1px dashed var(--color-slate-300); border-radius: 0.9rem; text-align: center; color: var(--color-slate-600); }
 .ivr-tabs { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; }
 .ivr-tabs button { flex: none; min-height: 2.5rem; padding: 0 0.9rem; border: 1px solid var(--color-slate-300); border-radius: 2rem; background: #fff; color: inherit; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
@@ -132,9 +134,9 @@
   .ivr-side-close { position: sticky; top: 0; z-index: 1; float: right; display: grid; place-items: center; width: 3rem; height: 3rem; border: 0; background: #fff; cursor: pointer; }
   .ivr-side .ivr-eval { clear: both; }
   .ivr-row { grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.75rem; }
-  .ivr-row-buttons { grid-column: 1 / -1; }
+  .ivr-row-buttons { grid-column: 1 / -1; flex-wrap: wrap; }
   .ivr-row-buttons:empty { display: none; }
-  .ivr-row-buttons .ivr-btn { flex: 1; }
+  .ivr-row-buttons .ivr-btn { flex: 1 1 auto; }
 }
 
 @media (max-width: 30rem) {
@@ -142,3 +144,9 @@
   .ivr-top strong { display: none; }
   .ivr-top-buttons { gap: 0.35rem; }
 }
+
+/* What the candidate wrote in the recruitment form */
+.ivr-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.9rem 1.5rem; padding: 0.25rem 1rem 1.1rem; font-size: 0.875rem; }
+.ivr-answers dt { font-weight: 600; }
+.ivr-answers dd { margin-top: 0.15rem; white-space: pre-line; overflow-wrap: anywhere; }
+.ivr-answers a { color: var(--color-iete-600); text-decoration: underline; }

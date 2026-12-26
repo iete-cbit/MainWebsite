@@ -284,11 +284,11 @@ export async function sendRecordConfirmationEmails(record) {
       sendSafe({
         to: clubTo,
         replyTo: studentEmail || undefined,
-        subject: `${testTag}New ISF Member: ${record.customer?.name || record.id} (${record.customer?.rollNo || ''})`,
-        textContent: `New ISF member enrolled!\n\nID: ${record.id}\nName: ${record.customer?.name}\nRoll No: ${record.customer?.rollNo}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nView in /admin → ISF members.`,
+        subject: `${testTag}New membership application: ${record.customer?.name || record.id} (${record.customer?.rollNo || ''})`,
+        textContent: `New membership application, waiting for IETE headquarters.\n\nID: ${record.id}\nName: ${record.customer?.name}\nRoll No: ${record.customer?.rollNo}\nPlan: ${record.planName}\nAmount: ${formatInr(record.amount)}\nPayment ID: ${record.paymentId}\n\nView in /admin → Membership applications.`,
         htmlContent: emailShell(
-          'New ISF Membership',
-          `<p style="font-size:14px;color:#475569;margin:0 0 10px;">A new student joined CBIT IETE-ISF. Open <strong>/admin → ISF members</strong> to review.</p>${detailRows(rows)}`
+          'New Membership Application',
+          `<p style="font-size:14px;color:#475569;margin:0 0 10px;">A student paid and applied for IETE-ISF membership. When IETE headquarters decides, record it in <strong>/admin → Membership applications</strong>.</p>${detailRows(rows)}`
         ),
       })
     );
@@ -461,20 +461,21 @@ export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, e
   });
 }
 
-/** Tells an applicant when their Executive Board interview is and where to join it. */
-export async function sendInterviewInviteEmail(rec, { when, minutes, round, portalUrl }) {
+/** Tells an applicant when their Executive Board interview is and where to join it. `was` is the time they were told before. */
+export async function sendInterviewInviteEmail(rec, { when, was = '', minutes, round, portalUrl }) {
   const to = String(rec?.customer?.email || '').trim();
   if (!brevoConfigured() || !to) return false;
   const name = rec.customer?.name || 'Student';
   return sendSafe({
     to,
-    subject: `Your CBIT IETE-ISF Executive Board interview: ${when}`,
-    textContent: `Hi ${name},\n\nThank you for applying to IETE-ISF, CBIT. Your Executive Board interview (${round}) is a live video call.\n\nWhen: ${when} (India time)\nLength: about ${minutes} minutes\n\nHow to join: sign in to the Student Portal (${portalUrl}) with this email. A "Join interview" button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.\n\nIf you cannot make this time, reply to this email.`,
+    subject: `${was ? 'New time for your' : 'Your'} CBIT IETE-ISF Executive Board interview: ${when}`,
+    textContent: `Hi ${name},\n\n${was ? `The time of your Executive Board interview (${round}) has changed. Please ignore the earlier time.` : `Thank you for sending the Executive Board recruitment form. Your interview (${round}) is a live video call.`}\n\n${was ? `Earlier time: ${was}\nNew time` : 'When'}: ${when} (India time)\nLength: about ${minutes} minutes\n\nHow to join: sign in to the Student Portal (${portalUrl}) with this email. A "Join interview" button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.\n\nIf you cannot make this time, reply to this email.`,
     htmlContent: emailShell(
-      'Your Executive Board Interview',
-      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, thank you for applying to IETE-ISF, CBIT. Your Executive Board interview is a <strong>live video call</strong>.</p>${detailRows([
+      was ? 'Your Interview Has a New Time' : 'Your Executive Board Interview',
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, ${was ? 'the time of your Executive Board interview has changed. Please ignore the earlier time.' : 'thank you for sending the Executive Board recruitment form. Your interview is a <strong>live video call</strong>.'}</p>${detailRows([
         ['Round', round],
-        ['When (India time)', when],
+        ...(was ? [['Earlier time', was]] : []),
+        [was ? 'New time (India time)' : 'When (India time)', when],
         ['Length', `About ${minutes} minutes`],
       ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <a href="${escapeHtml(portalUrl)}" style="color:#0304d2;font-weight:600;">Student Portal</a> with this email. A <strong>Join interview</strong> button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.</p><p style="font-size:13px;color:#475569;margin:10px 0 0;">If you cannot make this time, reply to this email.</p>`
     ),
@@ -490,7 +491,7 @@ const small = (text) => `<p style="font-size:12px;color:#64748b;line-height:1.6;
 export async function sendPanelLinkEmail({ to, name, title, canEvaluate, round, link }) {
   if (!brevoConfigured() || !to) return false;
   const does = canEvaluate
-    ? 'You can join every interview, ask questions, score each candidate and recommend a team.'
+    ? 'You can join every interview, ask questions, score each candidate and recommend a team and a position.'
     : 'You can join every interview and ask questions. The five team heads give the scores.';
   const privacy = 'This link signs you in as yourself, so please do not forward this email.';
   return sendSafe({

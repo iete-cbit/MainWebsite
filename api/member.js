@@ -3,7 +3,8 @@
  *   POST request-otp – { identifier } (Email, Roll No., or ISF ID) -> emails 6-digit OTP
  *   POST verify-otp  – { identifier, code } -> sets signed `iete_member` HttpOnly cookie
  *   GET  me          – returns logged-in member's profile, memberships, validity, fest passes & orders,
- *                      and `panel` for team heads and other interview panel members
+ *                      `panel` for team heads and other interview panel members, and `recruitment`:
+ *                      whether they may fill in the Executive Board recruitment form
  *   POST logout      – clears `iete_member` cookie
  */
 import { route, sendJson, readBody, httpError, getQuery, clean } from './_lib/http.js';
@@ -24,16 +25,19 @@ import {
   updateStudentCollege,
   updateStudentProfile,
   getStudentByEmail,
-  normalizeEmail,
-  panelMemberByEmail,
+  emailsOn,
+  uidOf,
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
 import { studentInterview } from './_lib/interviews.js';
+import { recruitmentStatus } from './_lib/recruitment.js';
 import { clearChatCookie } from './_lib/chat.js';
 import { clearPanelCookie } from './_lib/panel.js';
 import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
+import { interviewPanel } from '../src/utils/interviewPanel.js';
+import { detailsStatus } from '../src/utils/people.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
 
 function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
@@ -50,6 +54,7 @@ function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
     status: rec.status,
     hqStatus,
     appliedAt: rec.appliedAt || rec.paidAt || rec.createdAt || '',
+    processingAt: rec.processingAt || '',
     acceptedAt: rec.acceptedAt || rec.activatedAt || '',
     rejectedAt: rec.rejectedAt || '',
     rejectionReason: String(rec.rejectionReason || '').trim(),
@@ -192,10 +197,7 @@ export default route(async (req, res) => {
       getPublished(),
       hgetall(KINDS[kind]),
     ]);
-    const isMine = (rec) =>
-      [rec.customer?.email, rec.customer?.officialEmail, rec.leader?.email].some(
-        (e) => normalizeEmail(e) === session.email
-      );
+    const isMine = (rec) => emailsOn(rec).includes(session.email);
     const isPaidStatus = (s) => s === 'paid' || s === 'confirmed';
     const match = records.find(
       (r) =>
@@ -213,7 +215,7 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview, panelMember] = await Promise.all([
+    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview, recruitment] = await Promise.all([
       getPublished(),
       getStudentByEmail(session.email),
       hgetall(KINDS.activeMember),
@@ -221,8 +223,11 @@ export default route(async (req, res) => {
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
       studentInterview(session.email),
-      panelMemberByEmail(session.email),
+      recruitmentStatus(session.email),
     ]);
+    const isMe = (p) => p.email && uidOf(p.email) === uidOf(session.email);
+    const panelMember = interviewPanel(content).find(isMe) || null;
+    const details = detailsStatus(content.directory.find((p) => (panelMember ? p.id === panelMember.id : isMe(p))));
     const panel = panelMember && {
       title: panelMember.title, team: panelMember.team, isHead: panelMember.isHead, page: panelMember.isHead ? '/team-head' : '/interview',
     };
@@ -232,10 +237,7 @@ export default route(async (req, res) => {
     // Only the email proved by the one-time code decides what this person may see. Anyone can type
     // any roll number at sign-up, and the other emails on a record were typed by whoever filled in
     // the form, so neither may be used to pull in further records.
-    const isMine = (rec) =>
-      [rec.customer?.email, rec.customer?.officialEmail, rec.leader?.email].some(
-        (e) => normalizeEmail(e) === session.email
-      );
+    const isMine = (rec) => emailsOn(rec).includes(session.email);
 
     const myAllMembers = allMembers
       .filter(isMine)
@@ -263,7 +265,7 @@ export default route(async (req, res) => {
       ? 'active'
       : acceptedMemberships.length > 0
       ? 'expired'
-      : memberships.some((m) => !m.hqStatus || m.hqStatus === 'applied')
+      : memberships.some((m) => m.hqStatus !== 'rejected')
       ? 'pending_hq'
       : memberships.some((m) => m.hqStatus === 'rejected')
       ? 'rejected'
@@ -338,7 +340,7 @@ export default route(async (req, res) => {
     }));
 
     if (!studentAccount && !memberships.length && !festRegistrations.length && !merchOrders.length) {
-      return sendJson(res, 200, { authed: false, panel });
+      return sendJson(res, 200, { authed: false, panel, details });
     }
 
     const latestFest = festRegistrations[0];
@@ -503,6 +505,7 @@ export default route(async (req, res) => {
     return sendJson(res, 200, {
       authed: true,
       panel,
+      details,
       isMember: memberships.length > 0,
       hasActiveMembership,
       membershipState,
@@ -532,6 +535,7 @@ export default route(async (req, res) => {
       },
       profile,
       interview,
+      recruitment,
       isExecutiveBoard: interview?.result === 'selected',
       activeMembership: primary,
       memberships,

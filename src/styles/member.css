@@ -299,7 +299,8 @@
 }
 
 .mp-main {
-  padding: 2.5rem 0 4rem;
+  padding-top: 2.5rem;
+  padding-bottom: 4rem;
   display: flex;
   flex-direction: column;
   gap: 2rem;
@@ -1875,4 +1876,148 @@
 
 .mp-iv-wait:hover {
   background-color: #f1f5f9;
+}
+
+/* ---------------- Executive Board recruitment form ---------------- */
+
+@media (min-width: 40rem) {
+  .mp-eb-open {
+    width: auto;
+    min-width: 16rem;
+  }
+}
+
+.mp-auth-card--form {
+  max-width: 38rem;
+}
+
+.mp-eb-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-iete-100);
+}
+
+.mp-eb-details dt,
+.mp-eb-answers dt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #4a505c;
+}
+
+.mp-eb-details dd,
+.mp-eb-answers dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.9rem;
+  color: var(--color-iete-950);
+  overflow-wrap: anywhere;
+}
+
+.mp-eb-answers {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+}
+
+.mp-eb-answers dd {
+  white-space: pre-line;
+}
+
+.mp-eb-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.86rem;
+  color: #334155;
+}
+
+.mp-eb-check input {
+  margin-top: 0.2rem;
+}
+
+.mp-eb-tick {
+  display: inline;
+  vertical-align: -0.2rem;
+}
+
+/* ---------------- People fill in their own details ---------------- */
+
+.mp-me-ask {
+  border-color: var(--color-iete-600);
+}
+
+.mp-me-photo {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.mp-me-photo img,
+.mp-me-nophoto {
+  flex: none;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 0.9rem;
+  object-fit: cover;
+}
+
+.mp-me-nophoto {
+  display: grid;
+  place-items: center;
+  border: 1px dashed #94a3b8;
+  color: #64748b;
+}
+
+.mp-me-photo > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.mp-me-photo .mp-text-btn,
+.mp-me-out .mp-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mp-me-photo label {
+  position: relative;
+  width: auto;
+}
+
+.mp-me-photo input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.mp-me-photo label:focus-within {
+  box-shadow: 0 0 0 3px rgba(3, 4, 210, 0.25);
+}
+
+.mp-me-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.mp-me-grid .is-wide {
+  grid-column: 1 / -1;
+}
+
+.mp-me-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.76rem;
+  color: #4a505c;
+}
+
+.mp-me-out {
+  margin: 0;
+  padding: 0 1.75rem 1.5rem;
 }

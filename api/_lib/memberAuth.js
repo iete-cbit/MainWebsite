@@ -11,7 +11,6 @@ import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } f
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
-import { interviewPanel } from '../../src/utils/interviewPanel.js';
 import { getPublished } from './content.js';
 import {
   getCollegeByCode,
@@ -131,11 +130,18 @@ export function uidOf(email) {
   return crypto.createHash('sha256').update(`${user}@${domain}`).digest('hex').slice(0, 24);
 }
 
-/** The team head or other interview panel member who has this email under Admin → People. */
-export async function panelMemberByEmail(email) {
+/**
+ * Every email on a record. Someone who proved they own one of them may see the record.
+ * `formEmail` is the Google account of an uploaded Google Form answer, when they typed another email.
+ */
+export const emailsOn = (rec) =>
+  [rec?.customer?.email, rec?.customer?.officialEmail, rec?.customer?.formEmail, rec?.leader?.email].filter(Boolean).map(normalizeEmail);
+
+/** Whoever has this email under Admin → People. */
+async function personByEmail(email) {
   if (!String(email || '').includes('@')) return null;
   const id = uidOf(email);
-  return interviewPanel((await getPublished()).content).find((p) => p.email && uidOf(p.email) === id) || null;
+  return (await getPublished()).content.directory.find((p) => p.email && uidOf(p.email) === id) || null;
 }
 
 export function formatRollNo(value) {
@@ -347,6 +353,7 @@ export async function findAccountsByIdentifier(identifier) {
       (m) =>
         isActiveRecord(m) &&
         (String(m.customer?.email || '').trim().toLowerCase() === lower ||
+          m.customer?.formEmail === lower ||
           (rollNorm && normalizeRollNo(m.customer?.rollNo) === rollNorm) ||
           String(m.id || '').trim().toUpperCase() === upper ||
           (m.ieteMemberId && String(m.ieteMemberId).trim().toUpperCase() === upper))
@@ -918,11 +925,11 @@ export async function updateStudentProfile(session, fields = {}) {
   return nextRec;
 }
 
-/** Who is signing in: a student, or someone on the interview panel, who needs no student account. */
+/** Who is signing in: a student, or someone from Admin → People, who needs no student account. */
 async function resolveSignIn(identifier) {
   const account = await resolveStudentOrLegacyAccount(identifier);
   if (account.primary) return account;
-  const person = await panelMemberByEmail(identifier);
+  const person = await personByEmail(identifier);
   return person ? { ...account, primary: person, email: normalizeEmail(person.email), name: person.name } : account;
 }
 
@@ -1026,7 +1033,7 @@ export async function verifyMemberOtp(req, identifier, code) {
 /**
  * Single source of truth for whether a verified student email currently holds an
  * HQ-accepted, non-expired IETE-ISF membership.
- * Pending (`applied`), `rejected`, and expired records never return `active: true`.
+ * Pending (`applied` or `in_process`), `rejected`, and expired records never return `active: true`.
  */
 export async function getActiveMembershipStatus(email, planMap = null) {
   const cleanEmail = normalizeEmail(email);
@@ -1038,10 +1045,7 @@ export async function getActiveMembershipStatus(email, planMap = null) {
   ]);
 
   const isPaid = (s) => s === 'paid' || s === 'confirmed';
-  const isMine = (rec) =>
-    [rec?.customer?.email, rec?.customer?.officialEmail, rec?.leader?.email].some(
-      (e) => normalizeEmail(e) === cleanEmail
-    );
+  const isMine = (rec) => emailsOn(rec).includes(cleanEmail);
 
   const acceptedRecords = [
     ...allActive.filter((m) => isPaid(m?.status) && isMine(m)),
@@ -1075,7 +1079,7 @@ export async function getActiveMembershipStatus(email, planMap = null) {
     .filter((m) => isPaid(m?.status) && isMine(m))
     .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
-  if (paidApps.some((m) => !m.hqStatus || m.hqStatus === 'applied')) {
+  if (paidApps.some((m) => m.hqStatus !== 'rejected')) {
     return { active: false, state: 'pending_hq', membership: paidApps[0], validity: null };
   }
   if (paidApps.some((m) => m.hqStatus === 'rejected')) {

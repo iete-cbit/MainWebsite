@@ -26,6 +26,7 @@ import {
   Video,
   Lock,
   ClipboardList,
+  UserRound,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
@@ -308,6 +309,7 @@ function paymentModeLabel(mode, amount) {
   if (mode === 'free' || Number(amount || 0) === 0) return 'Free / ISF Waiver';
   if (mode === 'offline') return 'Offline (ECE Desk)';
   if (mode === 'simulator') return 'Test Mode';
+  if (mode === 'imported') return 'Paid outside the website';
   return 'Razorpay Online';
 }
 
@@ -1396,6 +1398,25 @@ function callLinkFor(link, name) {
   }
 }
 
+/** For committee members and alumni on the People list: they fill in what the website shows about them. */
+function DetailsCard({ details }) {
+  return (
+    <section className={`mp-card mp-iv-card mp-no-print${details.ask ? ' mp-me-ask' : ''}`}>
+      <h2 className="mp-card-title">
+        <UserRound size={19} color="var(--color-iete-600)" /> {details.ask ? 'Please fill in your details' : 'My details on the website'}
+      </h2>
+      <p className="mp-iv-text">
+        {details.ask
+          ? `You are listed on the website${details.title ? ` as ${details.title}` : ''}. Still missing: ${details.missing.join(', ')}.`
+          : 'Your photo, links and bio on the Chat with a Student page. Keep them up to date here.'}
+      </p>
+      <Link to="/my-details" className={`mp-btn ${details.ask ? 'mp-btn-primary mp-eb-open' : 'mp-btn-outline'}`}>
+        {details.ask ? 'Fill in my details' : 'Change my details'} <ArrowRight size={15} />
+      </Link>
+    </section>
+  );
+}
+
 /** For team heads and other interview panel members who are also students here. */
 function PanelCard({ panel }) {
   return (
@@ -1415,6 +1436,27 @@ function PanelCard({ panel }) {
   );
 }
 
+/** For accepted members in their second year: the Executive Board form, and later that it was sent. */
+function RecruitmentCard({ recruitment }) {
+  const sent = recruitment.state === 'submitted';
+  return (
+    <section className="mp-card mp-iv-card mp-no-print">
+      <h2 className="mp-card-title">
+        {sent ? <CheckCircle2 size={19} color="#047857" /> : <ClipboardList size={19} color="var(--color-iete-600)" />}{' '}
+        {sent ? 'Recruitment form received' : 'Executive Board recruitment'}
+      </h2>
+      <p className="mp-iv-text">
+        {sent
+          ? `You sent it on ${fmtInterviewTime(recruitment.submittedAt)}. Your interview time will appear here once the IETE team sets it.`
+          : 'Your membership is accepted and you are in your second year, so you can apply for the Executive Board.'}
+      </p>
+      <Link to="/eb-recruitment" className={`mp-btn ${sent ? 'mp-btn-outline' : 'mp-btn-primary mp-eb-open'}`}>
+        {sent ? 'See my answers' : 'Fill Recruitment Form'} <ArrowRight size={15} />
+      </Link>
+    </section>
+  );
+}
+
 /** The Executive Board interview: when it is, the Join button, and later the result. */
 function InterviewCard({ interview, name }) {
   const { desk } = useSiteData().siteData.siteDetails;
@@ -1429,7 +1471,7 @@ function InterviewCard({ interview, name }) {
     return (
       <section className="mp-card mp-iv-card is-eb mp-no-print">
         <h2 className="mp-card-title">
-          <Award size={19} color="#047857" /> You're on the Executive Board{ebRole ? `: ${ebRole}` : ''}{interview.team ? ` (${interview.team} team)` : ''}
+          <Award size={19} color="#047857" /> You're on the Executive Board{ebRole ? `: ${ebRole}` : ''}{interview.team && !ebRole.includes(interview.team) ? ` (${interview.team} team)` : ''}
         </h2>
         <p className="mp-iv-text">
           Congratulations! You were selected for the IETE-ISF Executive Board ({round}). The IETE Vault is now
@@ -1457,7 +1499,7 @@ function InterviewCard({ interview, name }) {
 
   const start = new Date(slotAt).getTime();
   const opens = start - 10 * 60 * 1000;
-  const closes = start + ((minutes || 15) + 30) * 60 * 1000;
+  const closes = start + (minutes + 30) * 60 * 1000;
   const canJoin = Boolean(joinUrl) && now >= opens && now <= closes;
 
   return (
@@ -1469,7 +1511,7 @@ function InterviewCard({ interview, name }) {
         <>
           <div className="mp-iv-time">{fmtInterviewTime(slotAt)}</div>
           <p className="mp-iv-text">
-            A live video call with the interview panel of team heads and senior members, about {minutes || 15} minutes (India time).
+            A live video call with the interview panel of team heads and senior members, about {minutes} minutes (India time).
           </p>
           {canJoin ? (
             <a href={callLinkFor(joinUrl, name)} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-primary">
@@ -1537,7 +1579,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
     try {
       const res = await api('/api/member?action=me');
       setData(res);
-      if (safeNext && ((res?.authed && !res?.needsCollege) || (res?.panel && /^\/(team-head|interview)/.test(safeNext)))) {
+      if (safeNext && ((res?.authed && !res?.needsCollege) || (res?.panel && /^\/(team-head|interview)/.test(safeNext)) || (res?.details && safeNext === '/my-details'))) {
         navigate(safeNext, { replace: true });
       } else if (res?.panel?.isHead && !safeNext) navigate('/team-head', { replace: true });
     } catch (err) {
@@ -1565,6 +1607,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
 
   // On the interview panel, but not a student here: there is nothing else to show
   if (!data.authed && data.panel && !safeNext) return <Navigate to={data.panel.page} replace />;
+  // Listed on the website, but neither on the panel nor a student here
+  if (!data.authed && data.details && !safeNext) return <Navigate to="/my-details" replace />;
 
   if (!data.authed) {
     return (
@@ -1583,6 +1627,10 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ? 'Please sign in to join a wing or pitch a project.'
               : /^\/(team-head|interview)/.test(safeNext)
               ? 'Please sign in to open your interviews.'
+              : safeNext === '/my-details'
+              ? 'Please sign in to open your details.'
+              : safeNext === '/eb-recruitment'
+              ? 'Please sign in to open the recruitment form.'
               : /^\/(events\/|fest-registrations)/.test(safeNext)
               ? 'Please sign in to register for this event.'
               : ''
@@ -1712,8 +1760,11 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           </button>
         </div>
 
+        {activeTab === 'all' && data.details?.ask && <DetailsCard details={data.details} />}
         {activeTab === 'all' && data.panel && <PanelCard panel={data.panel} />}
+        {activeTab === 'all' && !data.interview && /^(eligible|submitted)$/.test(data.recruitment?.state) && <RecruitmentCard recruitment={data.recruitment} />}
         {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} name={p.name} />}
+        {activeTab === 'all' && data.details && !data.details.ask && <DetailsCard details={data.details} />}
 
         {/* Non-members see Event Passes FIRST so their slots, WhatsApp & QR are front and center */}
         {!isMember && showEvents && (
@@ -1758,7 +1809,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ) : m.hqStatus === 'rejected' ? (
                 <span className="mp-status-pill mp-status-expired">HQ Rejected</span>
               ) : (
-                <span className="mp-status-pill mp-status-expiring">Awaiting IETE HQ</span>
+                <span className="mp-status-pill mp-status-expiring">{m.hqStatus === 'in_process' ? 'In process' : 'Awaiting IETE HQ'}</span>
               )}
             </div>
 
@@ -1793,6 +1844,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
                     ? formatDate(m.expiresAt)
                     : m.hqStatus === 'rejected'
                     ? 'Rejected'
+                    : m.hqStatus === 'in_process'
+                    ? 'In process'
                     : 'Pending (~1 mo)'}
                 </div>
               </div>
@@ -1864,14 +1917,16 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             ) : (
               <div>
                 <h2 className="mp-card-title">
-                  <Clock size={18} color="#d97706" /> Awaiting IETE Head Office
+                  <Clock size={18} color="#d97706" /> {m.hqStatus === 'in_process' ? 'In Process at IETE Head Office' : 'Awaiting IETE Head Office'}
                 </h2>
                 <div className="mp-validity-number" style={{ fontSize: '1.55rem', color: '#b45309' }}>
-                  Applied · Pending Approval
+                  {m.hqStatus === 'in_process' ? 'In Process' : 'Applied · Pending Approval'}
                 </div>
                 <div className="mp-validity-label" style={{ marginTop: '0.5rem', lineHeight: 1.55 }}>
                   Your payment is verified and your application was recorded on{' '}
-                  <strong>{formatDate(m.appliedAt || m.takenAt)}</strong>. IETE Head Office usually
+                  <strong>{formatDate(m.appliedAt || m.takenAt)}</strong>.{' '}
+                  {m.hqStatus === 'in_process' && <>It is in process since <strong>{formatDate(m.processingAt)}</strong>. </>}
+                  IETE Head Office usually
                   takes about <strong>1 month</strong> to send back the official hard-copy approval.
                   Once accepted by the coordinators, your Active Member pass, validity countdown, and
                   Membership Certificate will unlock here automatically.
@@ -1968,6 +2023,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
                   ? 'Offline (ECE Desk)'
                   : m.paymentMode === 'simulator'
                   ? 'Test Mode'
+                  : m.paymentMode === 'imported'
+                  ? 'Paid outside the website'
                   : 'Razorpay Online'}
               </div>
             </div>
