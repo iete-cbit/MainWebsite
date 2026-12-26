@@ -16,7 +16,7 @@ import { clean, clientIp, getCookie, httpError } from './http.js';
 import { del, getCounter, getJSON, hclear, hdel, hfind, hget, hgetall, hset, incrWithTtl, setJSON } from './store.js';
 import {
   clearMemberCookie, cookieAttrs, getMemberSession, getStudentByEmail, maskEmail, normalizeEmail, safeEqual, secretFor,
-  validateEmailOrThrow,
+  uidOf, validateEmailOrThrow,
 } from './memberAuth.js';
 import { brevoConfigured, sendChatEmail, sendChatReportEmail, sendMemberOtpEmail } from './brevo.js';
 import { getRecentContent } from './content.js';
@@ -75,24 +75,14 @@ export function siteOrigin(req, content) {
 
 /* ------------------------------------------------------------------ People */
 
-/** One id per mailbox. Gmail ignores dots and +words, so those do not make a new person. */
-export function uidOf(email) {
-  let [user = '', domain = ''] = normalizeEmail(email).split('@');
-  if (domain === 'gmail.com' || domain === 'googlemail.com') {
-    user = user.split('+')[0].replace(/\./g, '');
-    domain = 'gmail.com';
-  }
-  return crypto.createHash('sha256').update(`${user}@${domain}`).digest('hex').slice(0, 24);
-}
-
 const personOf = (content, uid) => content.directory.find((p) => p.email && uidOf(p.email) === uid) || null;
 
-function makeToken(purpose, data, seconds) {
+export function makeToken(purpose, data, seconds) {
   const body = Buffer.from(JSON.stringify({ ...data, for: purpose, exp: Date.now() + seconds * 1000 })).toString('base64url');
   return `${body}.${crypto.createHmac('sha256', secretFor('iete-chat')).update(body).digest('base64url')}`;
 }
 
-function readToken(token, purpose) {
+export function readToken(token, purpose) {
   const [body, signature] = String(token || '').split('.');
   if (!body || !signature) return null;
   if (!safeEqual(signature, crypto.createHmac('sha256', secretFor('iete-chat')).update(body).digest('base64url'))) return null;
@@ -139,6 +129,11 @@ async function userOf(req) {
 async function portalUser(email) {
   const student = await getStudentByEmail(email);
   return newUser(email, { name: clean(student?.name, 60), who: student?.isCbitStudent ? 'CBIT student' : '' });
+}
+
+/** Every email this browser has proved it owns, for parts of the website outside the chats. */
+export async function provenEmails(req) {
+  return [getMemberSession(req)?.email, (await userOf(req))?.email].filter(Boolean).map(normalizeEmail);
 }
 
 async function requireUser(req) {

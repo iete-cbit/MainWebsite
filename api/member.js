@@ -2,7 +2,8 @@
  * /api/member?action=...
  *   POST request-otp – { identifier } (Email, Roll No., or ISF ID) -> emails 6-digit OTP
  *   POST verify-otp  – { identifier, code } -> sets signed `iete_member` HttpOnly cookie
- *   GET  me          – returns logged-in member's profile, memberships, validity, fest passes & orders
+ *   GET  me          – returns logged-in member's profile, memberships, validity, fest passes & orders,
+ *                      and `panel` for team heads and other interview panel members
  *   POST logout      – clears `iete_member` cookie
  */
 import { route, sendJson, readBody, httpError, getQuery, clean } from './_lib/http.js';
@@ -24,11 +25,13 @@ import {
   updateStudentProfile,
   getStudentByEmail,
   normalizeEmail,
+  panelMemberByEmail,
   computeMembershipValidity,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
 import { studentInterview } from './_lib/interviews.js';
 import { clearChatCookie } from './_lib/chat.js';
+import { clearPanelCookie } from './_lib/panel.js';
 import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
@@ -105,7 +108,7 @@ export default route(async (req, res) => {
       res,
       200,
       { ok: true, authed: true, ...account },
-      { 'Set-Cookie': createMemberCookie(req, account) }
+      { 'Set-Cookie': [createMemberCookie(req, account), clearPanelCookie(req)] }
     );
   }
 
@@ -171,12 +174,12 @@ export default route(async (req, res) => {
       res,
       200,
       { ok: true, authed: true },
-      { 'Set-Cookie': createMemberCookie(req, { email, rollNo }) }
+      { 'Set-Cookie': [createMemberCookie(req, { email, rollNo }), clearPanelCookie(req)] }
     );
   }
 
   if (action === 'logout' && req.method === 'POST') {
-    return sendJson(res, 200, { authed: false }, { 'Set-Cookie': [clearMemberCookie(req), clearChatCookie(req)] });
+    return sendJson(res, 200, { authed: false }, { 'Set-Cookie': [clearMemberCookie(req), clearChatCookie(req), clearPanelCookie(req)] });
   }
 
   if (action === 'next-steps' && req.method === 'GET') {
@@ -210,7 +213,7 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview] = await Promise.all([
+    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview, panelMember] = await Promise.all([
       getPublished(),
       getStudentByEmail(session.email),
       hgetall(KINDS.activeMember),
@@ -218,7 +221,11 @@ export default route(async (req, res) => {
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
       studentInterview(session.email),
+      panelMemberByEmail(session.email),
     ]);
+    const panel = panelMember && {
+      title: panelMember.title, team: panelMember.team, isHead: panelMember.isHead, page: panelMember.isHead ? '/team-head' : '/interview',
+    };
 
     const currentRollNo = studentAccount?.rollNo || session.rollNo || '';
     const isPaidStatus = (s) => s === 'paid' || s === 'confirmed';
@@ -331,7 +338,7 @@ export default route(async (req, res) => {
     }));
 
     if (!studentAccount && !memberships.length && !festRegistrations.length && !merchOrders.length) {
-      return sendJson(res, 200, { authed: false });
+      return sendJson(res, 200, { authed: false, panel });
     }
 
     const latestFest = festRegistrations[0];
@@ -495,6 +502,7 @@ export default route(async (req, res) => {
 
     return sendJson(res, 200, {
       authed: true,
+      panel,
       isMember: memberships.length > 0,
       hasActiveMembership,
       membershipState,

@@ -486,6 +486,24 @@ const button = (label, link) =>
 
 const small = (text) => `<p style="font-size:12px;color:#64748b;line-height:1.6;margin:0;">${escapeHtml(text)}</p>`;
 
+/** Gives a panel member their own link to the interviews. */
+export async function sendPanelLinkEmail({ to, name, title, canEvaluate, round, link }) {
+  if (!brevoConfigured() || !to) return false;
+  const does = canEvaluate
+    ? 'You can join every interview, ask questions, score each candidate and recommend a team.'
+    : 'You can join every interview and ask questions. The five team heads give the scores.';
+  const privacy = 'This link signs you in as yourself, so please do not forward this email.';
+  return sendSafe({
+    to,
+    subject: `Your interview panel link (${round})`,
+    textContent: `Hi ${name},\n\nYou are on the IETE-ISF interview panel as ${title}. ${does}\n\nOpen the interviews: ${link}\n\n${privacy}`,
+    htmlContent: emailShell(
+      'You are on the interview panel',
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, you are on the IETE-ISF interview panel as <strong>${escapeHtml(title)}</strong>. ${escapeHtml(does)}</p>${button('Open the interviews', link)}${small(privacy)}`
+    ),
+  });
+}
+
 /**
  * "Chat with a Student" emails: kind 'chatInvite' (to a listed student), 'chatNew' (a new question),
  * 'chatReply' (any later message) or 'chatDeclined' (the student chose "Not now"). The link signs the receiver in to their chats.

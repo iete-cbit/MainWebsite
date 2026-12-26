@@ -119,6 +119,7 @@ export default function Navbar() {
   const studentLabel = student?.authed
     ? student.studentAccount?.rollNo || student.profile?.rollNo || student.profile?.email || 'My Portal'
     : '';
+  const panel = student?.panel && { page: student.panel.page, label: student.panel.isHead ? 'Team Head Dashboard' : 'Interviews' };
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -149,7 +150,10 @@ export default function Navbar() {
           <AnnouncementBar announcements={announcements} />
 
           <div className="hidden sm:flex items-center gap-5 shrink-0">
-            <Link
+            {panel && (
+              <Link to={panel.page} className="text-white hover:text-iete-300 transition-colors font-semibold">{panel.label}</Link>
+            )}
+            {(!panel || student.authed) && <Link
               to="/login"
               title={student?.authed ? 'Open your Student & Member Dashboard' : 'Student & Member Login'}
               className={`text-white hover:text-iete-300 transition-colors inline-flex items-center gap-1.5 font-semibold${
@@ -158,7 +162,7 @@ export default function Navbar() {
             >
               <User className="w-3.5 h-3.5" />
               {student?.authed ? studentLabel : 'Student Login'}
-            </Link>
+            </Link>}
             {topLinks.map((l, i) => (
               <SmartLink key={i} to={l.to} className="hover:text-white transition-colors inline-flex items-center gap-1">
                 {l.label} {isWebLink(safeLink(l.to)) && <ArrowUpRight className="w-3 h-3" />}
@@ -244,12 +248,13 @@ export default function Navbar() {
                     ))}
               </React.Fragment>
             ))}
-            <Link
+            {panel && <Link to={panel.page} className="block py-2 text-sm font-semibold text-iete-600">{panel.label}</Link>}
+            {(!panel || student.authed) && <Link
               to="/login"
               className={`block py-2 text-sm font-semibold text-iete-600${student?.authed ? ' font-mono-tech' : ''}`}
             >
               {student?.authed ? studentLabel : 'Student & Member Login'}
-            </Link>
+            </Link>}
           </div>
         )}
       </nav>

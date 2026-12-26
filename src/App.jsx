@@ -32,6 +32,7 @@ import CustomPage from './pages/CustomPage';
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
 const ChatsPage = lazy(() => import('./pages/ChatsPage'));
+const InterviewPage = lazy(() => import('./pages/InterviewPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -62,6 +63,7 @@ export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
   const isChats = /^\/chats(\/|$)/.test(pathname); // fills the screen like an app
+  const isInterview = /^\/(interview|team-head)(\/|$)/.test(pathname); // only the interviews, without menu and footer
   // Logo screen: only when the website is opened (or refreshed) on the home page
   const [openedOnHome] = useState(pathname === '/');
   const [cartOpen, setCartOpen] = useState(false);
@@ -128,12 +130,12 @@ export default function App() {
 
   return (
     <SiteDataProvider>
-      <div className={`${isChats ? 'cht-app' : 'min-h-screen'} flex flex-col bg-white text-iete-950`}>
+      <div className={`${isChats ? 'cht-app' : isInterview ? 'ivr-app' : 'min-h-screen'} flex flex-col bg-white text-iete-950`}>
         <ScrollToTop />
         <SiteHead />
         {!isAdminRoute && <ScrollRevealFilters />}
         {openedOnHome && <IntroScreen />}
-        {!isAdminRoute && <Navbar />}
+        {!isAdminRoute && !isInterview && <Navbar />}
 
         <main className="flex-1">
           <PageGate>
@@ -186,6 +188,17 @@ export default function App() {
                   }
                 />
               ))}
+              {['/team-head', '/interview', '/interview/:id'].map((routePath) => (
+                <Route
+                  key={routePath}
+                  path={routePath}
+                  element={
+                    <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the interviews...</div>}>
+                      <InterviewPage />
+                    </Suspense>
+                  }
+                />
+              ))}
               <Route path="/gallery" element={<GalleryPage />} />
               <Route path="/gallery/:albumSlug" element={<AlbumPage />} />
               <Route path="/next-steps" element={<NextStepsPage />} />
@@ -232,10 +245,10 @@ export default function App() {
           </PageGate>
         </main>
 
-        {!isAdminRoute && !isChats && <Footer />}
-        {!isAdminRoute && !isChats && <SiteNotice />}
+        {!isAdminRoute && !isChats && !isInterview && <Footer />}
+        {!isAdminRoute && !isChats && !isInterview && <SiteNotice />}
 
-        {!isAdminRoute && !isChats && <ChatTab />}
+        {!isAdminRoute && !isChats && !isInterview && <ChatTab />}
 
         {!isAdminRoute && (
           <CartDrawer

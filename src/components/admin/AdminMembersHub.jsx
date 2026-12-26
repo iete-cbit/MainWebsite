@@ -33,6 +33,8 @@ import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
 import { Actions, Badge, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs } from './AdminUI';
 import { isPaid, useRecords } from './AdminRecords';
+import { EvaluatedBadge, EvaluationSummary, PanelCard, TeamChoice } from './InterviewPanel';
+import { TEAMS, headsToEvaluate, marksOf, officialForm } from '../../utils/interviewPanel';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -78,19 +80,6 @@ function fromIstInput(value) {
 
 function todayIst() {
   return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-function withName(link, name) {
-  if (!link) return '';
-  try {
-    const u = new URL(link);
-    if (u.hostname === 'meet.jit.si' && !u.hash) {
-      u.hash = `userInfo.displayName=${encodeURIComponent(JSON.stringify(name))}&config.prejoinConfig.enabled=true`;
-    }
-    return u.toString();
-  } catch {
-    return link;
-  }
 }
 
 function toCsv(rows) {
@@ -239,12 +228,15 @@ function PaymentBadge({ rec }) {
 function RoundSettings({ settings, runIv, busy, onClose }) {
   const [form, setForm] = useState(() => ({
     ...settings,
-    criteria: settings.criteria.map((c) => ({ ...c })),
   }));
+  const [team, setTeam] = useState(TEAMS[0]);
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
-  const setCrit = (i, patch) =>
-    setForm({ ...form, criteria: form.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
-  const total = form.criteria.reduce((s, c) => s + (Number(c.max) || 0), 0);
+  const questions = form.forms[team.id];
+  const setQuestions = (list) => setForm({ ...form, forms: { ...form.forms, [team.id]: list } });
+  const setQuestion = (i, patch) => setQuestions(questions.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  const total = questions.reduce((s, q) => s + (Number(q.max) || 0), 0);
+  const official = officialForm(team);
+  const isOfficial = questions.length === official.length && official.every((q, i) => q.label === questions[i].label && q.max === Number(questions[i].max));
   const newRound = form.round.trim() !== settings.round;
 
   const save = async (e) => {
@@ -258,7 +250,8 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
           appliedFrom: form.appliedFrom,
           minutes: form.minutes,
           ebSeats: form.ebSeats,
-          criteria: form.criteria.map((c) => ({ ...c, max: Number(c.max) })),
+          callServer: form.callServer,
+          forms: form.forms,
         },
       },
       newRound ? 'New round started. Earlier rounds stay saved.' : 'Round settings saved.'
@@ -277,22 +270,32 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
         <Field label="Include applications made on or after" type="date" {...set('appliedFrom')} />
         <Field label="Minutes per interview" type="number" min="5" max="120" {...set('minutes')} />
         <Field label="Executive Board seats" type="number" min="1" max="200" {...set('ebSeats')} />
+        <Field
+          label="Video call server"
+          {...set('callServer')}
+          note="Free, with no account. Change it only if calls stop opening: any Jitsi server that allows being shown inside other websites works."
+        />
         {newRound && (
           <p className="adm-warn adm-wide">
             A new round name starts a fresh interview &amp; EB board: nobody is scheduled or scored,
             and last round&apos;s Executive Board can no longer buy from the Vault. HQ members stay safe.
           </p>
         )}
-        <div className="adm-section-title adm-wide">Scoring sheet (total {total} marks)</div>
-        <div className="adm-wide adm-iv-criteria">
-          {form.criteria.map((c, i) => (
+        <div className="adm-section-title adm-wide">Evaluation forms</div>
+        <p className="adm-wide adm-muted">Each team head sees only the form of their own team. Evaluations already saved keep the questions they were given on.</p>
+        <div className="adm-wide">
+          <Tabs label="Team" value={team.id} onChange={(id) => setTeam(TEAMS.find((t) => t.id === id))} items={TEAMS.map((t) => ({ id: t.id, label: t.name }))} />
+        </div>
+        <div className="adm-wide adm-iv-criteria" key={team.id}>
+          {questions.map((c, i) => (
             <div key={c.id || i} className="adm-iv-crit">
               <input
                 className="adm-input"
                 value={c.label}
-                onChange={(e) => setCrit(i, { label: e.target.value })}
-                aria-label={`Criterion ${i + 1}`}
-                placeholder="e.g. Technical knowledge"
+                onChange={(e) => setQuestion(i, { label: e.target.value })}
+                aria-label={`${team.name} question ${i + 1}`}
+                maxLength={80}
+                placeholder="What the head scores"
               />
               <input
                 className="adm-input"
@@ -300,128 +303,33 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
                 min="1"
                 max="100"
                 value={c.max}
-                onChange={(e) => setCrit(i, { max: e.target.value })}
-                aria-label={`Out of (criterion ${i + 1})`}
+                onChange={(e) => setQuestion(i, { max: e.target.value })}
+                aria-label={`Out of (${team.name} question ${i + 1})`}
                 title="Out of"
               />
               <Button
                 size="icon"
                 variant="danger"
                 icon={Trash2}
-                aria-label={`Remove ${c.label || 'criterion'}`}
+                aria-label={`Remove ${c.label || 'question'}`}
                 title="Remove"
-                disabled={form.criteria.length <= 1}
-                onClick={() => setForm({ ...form, criteria: form.criteria.filter((_, j) => j !== i) })}
+                disabled={questions.length <= 1}
+                onClick={() => setQuestions(questions.filter((_, j) => j !== i))}
               />
             </div>
           ))}
-          <div>
-            <Button
-              size="sm"
-              icon={Plus}
-              disabled={form.criteria.length >= 12}
-              onClick={() => setForm({ ...form, criteria: [...form.criteria, { id: '', label: '', max: 10 }] })}
-            >
-              Add criterion
+          <div className="adm-iv-form-end">
+            <Button size="sm" icon={Plus} disabled={questions.length >= 12} onClick={() => setQuestions([...questions, { id: '', label: '', max: 5 }])}>
+              Add question
             </Button>
+            {!isOfficial && <Button size="sm" onClick={() => setQuestions(official)}>Back to the official form</Button>}
+            <strong>{team.name} form: {total} marks in all</strong>
           </div>
         </div>
       </div>
       <FormActions onCancel={onClose}>
         <Button type="submit" variant="primary" disabled={busy === 'settings'}>Save settings</Button>
       </FormActions>
-    </form>
-  );
-}
-
-function ScoreSheet({ ivRow, settings, interviewer, setInterviewer, runIv, busy }) {
-  const mineKey = interviewer.trim().toLowerCase();
-  const mine = ivRow.scores?.[mineKey];
-  const [marks, setMarks] = useState(() => ({ ...(mine?.marks || {}) }));
-  const [comment, setComment] = useState(mine?.comment || '');
-  useEffect(() => {
-    setMarks({ ...(mine?.marks || {}) });
-    setComment(mine?.comment || '');
-  }, [mineKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const max = settings.criteria.reduce((s, c) => s + c.max, 0);
-  const got = settings.criteria.reduce((s, c) => s + (Number(marks[c.id]) || 0), 0);
-  const others = Object.entries(ivRow.scores || {}).filter(([k]) => k !== mineKey);
-
-  const save = (e) => {
-    e.preventDefault();
-    runIv(
-      ivRow.candidateId,
-      'score',
-      { id: ivRow.candidateId, interviewer, marks, comment },
-      `Score saved for ${ivRow.customer?.name}.`
-    );
-  };
-
-  return (
-    <form onSubmit={save} className="adm-iv-sheet">
-      <div className="adm-fields">
-        <Field
-          label="Your name (interviewer)"
-          required
-          value={interviewer}
-          onChange={setInterviewer}
-          placeholder="e.g. Priya (Chairperson)"
-        />
-        <div className="adm-iv-total" aria-live="polite">
-          <span className="adm-label">Your total</span>
-          <strong>{got} / {max}</strong>
-          <span className="adm-muted">{max ? Math.round((got / max) * 100) : 0} out of 100</span>
-        </div>
-        {settings.criteria.map((c) => (
-          <Field
-            key={c.id}
-            label={`${c.label} (out of ${c.max})`}
-            type="number"
-            min="0"
-            max={c.max}
-            step="0.5"
-            required
-            inputMode="decimal"
-            value={marks[c.id] ?? ''}
-            onChange={(v) => setMarks({ ...marks, [c.id]: v })}
-          />
-        ))}
-        <Field label="Comments (panel only)" wide rows={2} value={comment} onChange={setComment} />
-      </div>
-      <FormActions>
-        <Button type="submit" variant="primary" icon={Star} disabled={busy === ivRow.candidateId}>
-          {mine ? 'Update my score' : 'Save my score'}
-        </Button>
-      </FormActions>
-      {others.length > 0 && (
-        <div className="adm-iv-others">
-          <div className="adm-label">Other panel members</div>
-          {others.map(([key, sheet]) => {
-            const total = settings.criteria.reduce((s, c) => s + (Number(sheet.marks?.[c.id]) || 0), 0);
-            return (
-              <div key={key} className="adm-iv-other">
-                <div>
-                  <strong>{sheet.by}</strong>: {total} / {max}
-                  {sheet.comment && <div className="adm-muted">{sheet.comment}</div>}
-                </div>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={Trash2}
-                  disabled={busy === ivRow.candidateId}
-                  onClick={() =>
-                    window.confirm(`Remove ${sheet.by}'s score for ${ivRow.customer?.name}?`) &&
-                    runIv(ivRow.candidateId, 'remove-score', { id: ivRow.candidateId, interviewer: key }, 'Score removed.')
-                  }
-                >
-                  Remove
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </form>
   );
 }
@@ -454,7 +362,7 @@ function SlotEditor({ ivRow, settings, runIv, busy, onDone }) {
           label="Custom meeting link (optional)"
           wide
           type="url"
-          placeholder="Leave empty to use Jitsi Meet, or paste a Google Meet / Zoom link."
+          placeholder="Leave empty to use the call inside this website, or paste a Google Meet / Zoom link."
           value={link}
           onChange={setLink}
         />
@@ -678,7 +586,7 @@ const STAGE_TABS = [
   { id: 'active', label: 'Active members' },
 ];
 
-export function MembersHubAdmin({ showToast }) {
+export function MembersHubAdmin({ showToast, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const appStore = useRecords('membership');
   const activeStore = useRecords('active_member');
@@ -725,22 +633,6 @@ export function MembersHubAdmin({ showToast }) {
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
 
-  const [interviewer, setInterviewerState] = useState(() => {
-    try {
-      return localStorage.getItem('cbit_iete_interviewer') || '';
-    } catch {
-      return '';
-    }
-  });
-  const setInterviewer = (v) => {
-    setInterviewerState(v);
-    try {
-      localStorage.setItem('cbit_iete_interviewer', v);
-    } catch {
-      // ignore storage errors
-    }
-  };
-
   const loadBoard = useCallback(async () => {
     setBoardLoading(true);
     try {
@@ -769,7 +661,7 @@ export function MembersHubAdmin({ showToast }) {
     setBusyKey(key);
     try {
       const data = await api(`/api/admin?action=interview-${job}`, { method: 'POST', body });
-      setBoard({ settings: data.settings, candidates: data.candidates, email: data.email });
+      setBoard(data);
       if (data.settings?.ebSeats) setSeatsDraft(data.settings.ebSeats);
       if (okMsg) showToast(typeof okMsg === 'function' ? okMsg(data) : okMsg);
       return data;
@@ -917,6 +809,7 @@ export function MembersHubAdmin({ showToast }) {
   const ebSeats = settings?.ebSeats || 25;
   const published = Boolean(settings?.resultsPublished);
   const emailAvailable = Boolean(board?.email);
+  const headCount = new Set((board?.panel || []).filter((p) => p.isHead).map((p) => p.teamId)).size;
   const parsedImport = useMemo(() => parseMemberSheet(importText), [importText]);
 
   /* ---------------- Tab & sub-filter slicing */
@@ -1024,6 +917,8 @@ export function MembersHubAdmin({ showToast }) {
     [tab, visible]
   );
 
+  const unfinished = rankedRows.filter((r) => headsToEvaluate(board?.panel || [], r.iv?.evaluations).length > 0).length;
+  const withoutTeam = ebSelectedRows.filter((r) => !r.iv?.team && r.iv?.teamVotes?.length).length;
   const seatN = Math.max(1, Number(seatsDraft) || ebSeats);
   const hasTie = rankedRows.length > seatN && rankedRows[seatN - 1].score === rankedRows[seatN].score;
 
@@ -1056,14 +951,7 @@ export function MembersHubAdmin({ showToast }) {
     setPanel({ id, kind });
   };
 
-  const openCall = (row) => {
-    window.open(
-      withName(row.iv?.callLink, interviewer.trim() ? `${interviewer.trim()} · IETE Panel` : 'IETE Interview Panel'),
-      '_blank',
-      'noopener'
-    );
-    setPanel({ id: row.id, kind: 'score' });
-  };
+  const openCall = (row) => window.open(row.iv?.callLink, '_blank', 'noopener');
 
   const confirmAcceptOne = (row) =>
     runAction(
@@ -1361,11 +1249,19 @@ export function MembersHubAdmin({ showToast }) {
       return;
     }
 
+    // Every team's questions: the form as it is now, and any older question somebody was scored on
+    const sheets = TEAMS.map((t) => {
+      const used = (board?.candidates || []).flatMap((x) => (x.evaluations || []).filter((e) => e.forTeam === t.id).flatMap((e) => e.form));
+      return { ...t, questions: [...new Map([...used, ...(settings?.forms[t.id] || [])].map((q) => [q.id, q])).values()] };
+    });
     // Combined master export for All / Interviews / Ranking & EB
     const rows = [[
       'Name', 'Roll No', 'Email', 'Phone', 'Year', 'Branch', 'Plan',
       'Interview Time (IST)', 'Interview Status', 'Score /100', 'Rank',
       'Role (EB / Member)', 'EB Post', 'HQ Status', 'IETE HQ ID', 'HQ Card Issued',
+      'Final team', 'Teams recommended', 'Heads who evaluated', ...sheets.flatMap((t) => [
+        `${t.name} head`, ...t.questions.map((q) => `${t.name}: ${q.label} /${q.max}`), `${t.name}: total`, `${t.name}: best team`, `${t.name}: comments`,
+      ]),
     ]];
     allRoster.forEach((r) => {
       const c = r.customer || {};
@@ -1386,6 +1282,20 @@ export function MembersHubAdmin({ showToast }) {
         r.hqStatus || '',
         r.ieteMemberId || '',
         r.cardIssued ? 'yes' : 'no',
+        r.iv?.team || '',
+        (r.iv?.teamVotes || []).map((v) => `${v.team}: ${v.votes}`).join('; '),
+        r.iv?.evaluations?.length || '',
+        ...sheets.flatMap((t) => {
+          const all = (r.iv?.evaluations || []).filter((x) => x.forTeam === t.id);
+          const e = all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+          return [
+            e?.by || '',
+            ...t.questions.map((q) => e?.marks[q.id] ?? ''),
+            e ? marksOf(e.form, e.marks) : '',
+            e?.team || '',
+            e?.comment || '',
+          ];
+        }),
       ]);
     });
     downloadTextFile(`cbit-iete-members-eb-${settings?.round || 'all'}.csv`, toCsv(rows), 'text/csv;charset=utf-8');
@@ -1614,6 +1524,8 @@ export function MembersHubAdmin({ showToast }) {
         </div>
       )}
 
+      {tab === 'interviews' && board && <PanelCard board={board} showToast={showToast} setPlace={setPlace} />}
+
       {tab === 'eb' && (
         <>
           <div className="adm-card">
@@ -1635,7 +1547,7 @@ export function MembersHubAdmin({ showToast }) {
                 disabled={!rankedRows.length || busyKey === 'top'}
                 onClick={() =>
                   window.confirm(
-                    `Mark the top ${seatN} scored applicants as Executive Board and the rest as regular members?`
+                    `${unfinished ? `${unfinished} candidates are not yet evaluated by every head. ` : ''}Mark the top ${seatN} scored applicants as Executive Board and the rest as regular members?`
                   ) &&
                   runIv('top', 'select-top', { seats: seatN }, (d) => `${d.selected} selected for Executive Board.`)
                 }
@@ -1645,7 +1557,23 @@ export function MembersHubAdmin({ showToast }) {
               <Button icon={UserPlus} onClick={() => setTopCard(topCard === 'add-eb' ? '' : 'add-eb')}>
                 Add EB member
               </Button>
+              <Button
+                icon={UserPlus}
+                disabled={!withoutTeam || busyKey === 'teams'}
+                onClick={() =>
+                  runIv('teams', 'assign-teams', {}, (d) =>
+                    `${d.placed} placed in the team most heads chose.${d.undecided ? ` ${d.undecided} had a tie: choose by hand.` : ''}`
+                  )
+                }
+              >
+                Fill teams from heads ({withoutTeam})
+              </Button>
             </div>
+            {unfinished > 0 && (
+              <p className="adm-warn">
+                {unfinished} of {rankedRows.length} ranked candidates are not yet evaluated by all {headCount} heads, so the order can still change.
+              </p>
+            )}
             {hasTie && (
               <p className="adm-warn">
                 Rank {seatN} and rank {seatN + 1} are tied at {rankedRows[seatN].score} / 100. Decide between them by hand below.
@@ -1832,7 +1760,24 @@ export function MembersHubAdmin({ showToast }) {
                               ) : (
                                 <Badge>To schedule</Badge>
                               )}
+                              <EvaluatedBadge ivRow={row.iv} heads={headCount} />
                             </div>
+                          )}
+                          {row.inRound && tab === 'eb' && (
+                            <TeamChoice
+                              ivRow={row.iv}
+                              teams={board?.teams || []}
+                              name={c.name}
+                              busy={isBusy}
+                              onChange={(team) =>
+                                runIv(
+                                  row.iv.candidateId,
+                                  'update',
+                                  { id: row.iv.candidateId, patch: { team } },
+                                  team ? `${c.name}: ${team} team.` : `${c.name} has no team now.`
+                                )
+                              }
+                            />
                           )}
 
                           {/* Track B: HQ & Card */}
@@ -1888,8 +1833,8 @@ export function MembersHubAdmin({ showToast }) {
                             </Button>
                           )}
                           {row.inRound && !row.isManualEb && (tab === 'interviews' || tab === 'eb' || row.slotAt || row.score !== null) && (
-                            <Button size="sm" icon={Star} onClick={() => togglePanel(row.id, 'score', row)}>
-                              Score
+                            <Button size="sm" icon={Star} onClick={() => togglePanel(row.id, 'score', row)} aria-expanded={open === 'score'}>
+                              Evaluations
                             </Button>
                           )}
                           {row.inRound && !row.isManualEb && (tab === 'to_schedule' || tab === 'interviews') && (
@@ -2103,7 +2048,7 @@ export function MembersHubAdmin({ showToast }) {
                         <td colSpan={4}>
                           <div className={`adm-panel ${open === 'accept' ? 'adm-panel--ok' : open === 'reject' ? 'adm-panel--bad' : ''}`}>
                             <h3>
-                              {open === 'score' && `Score sheet: ${c.name}`}
+                              {open === 'score' && `Evaluations: ${c.name}`}
                               {open === 'time' && `Interview time: ${c.name}`}
                               {open === 'role' && `Executive Board post: ${c.name}`}
                               {open === 'accept' && `Accept ${c.name} by IETE HQ`}
@@ -2114,14 +2059,7 @@ export function MembersHubAdmin({ showToast }) {
                             </h3>
 
                             {open === 'score' && row.iv && settings && (
-                              <ScoreSheet
-                                ivRow={row.iv}
-                                settings={settings}
-                                interviewer={interviewer}
-                                setInterviewer={setInterviewer}
-                                runIv={runIv}
-                                busy={busyKey}
-                              />
+                              <EvaluationSummary ivRow={row.iv} board={board} />
                             )}
                             {open === 'time' && row.iv && settings && (
                               <SlotEditor

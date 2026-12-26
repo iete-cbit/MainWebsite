@@ -5,8 +5,8 @@ import { makeText } from './siteText.js';
 /** Addresses the website itself uses, so an admin's own page cannot take them. */
 export const RESERVED_ADDRESSES = new Set([
   'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'e', 'events', 'fest-registrations', 'gallery',
-  'healthz', 'images', 'login', 'member-login', 'membership', 'merch', 'my-membership', 'next-steps',
-  'portal', 'projects', 'student-login', 'vault',
+  'healthz', 'images', 'interview', 'login', 'member-login', 'membership', 'merch', 'my-membership', 'next-steps',
+  'portal', 'projects', 'student-login', 'team-head', 'vault',
 ]);
 
 export const toSlug = (value) =>
@@ -133,6 +133,8 @@ export function pageMeta(content, pathname) {
       return { title: withName(event.title), text: event.summary || event.description || meta.text, image: event.images?.[0] || meta.image };
     }
   }
+  if (parts[0] === 'interview') return { ...meta, title: withName('Interview') };
+  if (parts[0] === 'team-head') return { ...meta, title: withName('Team Head Dashboard') };
   if (parts[0] === 'chats') return { ...meta, title: withName(makeText(content)('chat.tab.mine')) };
   const page = pageForPath(path);
   if (page) return { ...meta, title: withName(page.id === 'about' ? page.label : makeText(content)(`${page.id}.${page.id === 'vault' ? 'shop' : 'top'}.title`)) };

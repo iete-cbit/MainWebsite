@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "demo:interview": "node scripts/interview-demo.mjs"
   },
   "dependencies": {
     "jsqr": "^1.4.0",

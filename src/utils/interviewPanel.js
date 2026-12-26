@@ -1,0 +1,133 @@
+/**
+ * Who sits on the interview panel, read from Admin → People. Nothing is set up twice: everyone in
+ * the Core Committee is on the panel, and those whose post is "... Head" of one of the five teams
+ * evaluate, each on their own team's form.
+ * Used by the server (which decides what each person may do) and by the screens.
+ */
+
+const PANEL_GROUP = 'core committee';
+
+/** The five IETE teams, how their head's post may be written, and the official evaluation form of each. */
+export const TEAMS = [
+  {
+    id: 'technical',
+    name: 'Technical',
+    post: /^tech/i,
+    form: [
+      'Documentation & Formal Letter Writing',
+      'Google Forms, Sheets & Excel Knowledge',
+      'Report Preparation & Organizational Skills',
+      'Attention to Detail & Accuracy',
+      'Communication & Responsibility',
+    ],
+  },
+  {
+    id: 'events',
+    name: 'Events',
+    post: /^events?\b/i, // also "Events & Finance"
+    form: [
+      'Event Planning & Management',
+      'Leadership & Team Coordination',
+      'Communication & Interpersonal Skills',
+      'Problem-Solving & Decision-Making',
+      'Initiative & Responsibility',
+    ],
+  },
+  {
+    id: 'design',
+    name: 'Design',
+    post: /^design/i,
+    form: [
+      'Creativity & Originality',
+      'Design Skills & Software Knowledge',
+      'Visual Communication & Aesthetic Sense',
+      'Branding & Design Consistency',
+      'Attention to Detail & Timely Delivery',
+    ],
+  },
+  {
+    id: 'pr',
+    name: 'PR',
+    post: /^(p\.?\s?r\b|public relations)/i,
+    form: [
+      'Communication & Interpersonal Skills',
+      'Publicity & Promotional Ideas',
+      'Content Writing & Caption Creation',
+      'Social Media Awareness',
+      'Creativity & Audience Engagement',
+    ],
+  },
+  {
+    id: 'media',
+    name: 'Media',
+    post: /^media\b/i,
+    form: [
+      'Photography & Camera Handling',
+      'Videography Skills',
+      'Photo & Video Editing Skills',
+      'Creativity & Visual Storytelling',
+      'Content Management & Timely Delivery',
+    ],
+  },
+];
+
+export const TEAM_NAMES = TEAMS.map((t) => t.name);
+export const teamName = (id) => TEAMS.find((t) => t.id === id)?.name || '';
+
+/** Five questions of 5 marks each: 25 in all. */
+export const officialForm = (team) => team.form.map((label, i) => ({ id: `${team.id}-${i + 1}`, label, max: 5 }));
+
+export const maxOf = (form) => form.reduce((sum, q) => sum + q.max, 0);
+export const marksOf = (form, marks) => form.reduce((sum, q) => sum + Math.min(q.max, Math.max(0, Number(marks?.[q.id]) || 0)), 0);
+
+/** 'Technical Head' → 'Technical', 'Head of Design' → 'Design', anything else → ''. */
+function groupLedBy(title) {
+  const post = String(title || '').trim().replace(/\s+/g, ' ');
+  if (/\b(co|vice|deputy|assistant|asst\.?|joint|former|ex)[\s-]*head\b/i.test(post)) return '';
+  const team = /^head(?:\s+of|\s*[,:-])\s+(.+)$/i.exec(post)?.[1] || /^(.+?)\s+head$/i.exec(post)?.[1] || '';
+  return team.replace(/\s+team$/i, '').trim();
+}
+
+/** Everyone on the panel: heads first. `teamId` is the team whose form they fill in, '' for the others. */
+export function interviewPanel(content) {
+  return (content?.directory || [])
+    .filter((p) => String(p.roleType || '').trim().toLowerCase() === PANEL_GROUP && p.name)
+    .map((p) => {
+      const group = groupLedBy(p.title);
+      const team = group && TEAMS.find((t) => t.post.test(group));
+      return {
+        id: p.id, name: p.name, title: p.title || 'Panel member', email: String(p.email || '').trim(),
+        teamId: team ? team.id : '', team: team ? team.name : '', isHead: Boolean(team),
+      };
+    })
+    .sort((a, b) => b.isHead - a.isHead);
+}
+
+/** The heads whose team has not evaluated this candidate yet. */
+export const headsToEvaluate = (panel, evaluations) =>
+  panel.filter((p) => p.isHead && !(evaluations || []).some((e) => e.forTeam === p.teamId));
+
+/**
+ * Where an interview stands right now: 'pending' (no time yet), 'scheduled', 'ongoing', 'missed' or 'finished'.
+ */
+export function stageOf({ slotAt, minutes, status }, now = Date.now()) {
+  if (status === 'no_show') return 'missed';
+  if (status === 'done') return 'finished';
+  if (!slotAt) return 'pending';
+  const start = new Date(slotAt).getTime();
+  if (now < start) return 'scheduled';
+  return now < start + minutes * 60000 ? 'ongoing' : 'finished';
+}
+
+/** Teams by how many heads recommended them: [{ team, votes }], most first. */
+export function teamVotes(evaluations) {
+  const votes = new Map();
+  for (const e of evaluations || []) if (e.team) votes.set(e.team, (votes.get(e.team) || 0) + 1);
+  return [...votes].map(([team, count]) => ({ team, votes: count })).sort((a, b) => b.votes - a.votes || a.team.localeCompare(b.team));
+}
+
+/** The team most heads chose, or '' when two teams have the same number. */
+export function topTeam(evaluations) {
+  const [first, second] = teamVotes(evaluations);
+  return first && first.votes !== second?.votes ? first.team : '';
+}

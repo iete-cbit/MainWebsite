@@ -11,6 +11,8 @@ import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } f
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
+import { interviewPanel } from '../../src/utils/interviewPanel.js';
+import { getPublished } from './content.js';
 import {
   getCollegeByCode,
   findExactCollegesByName,
@@ -45,7 +47,7 @@ export function safeEqual(a, b) {
 
 export function cookieAttrs(req) {
   const host = String(req.headers.host || '');
-  const local = host.startsWith('localhost') || host.startsWith('127.0.0.1');
+  const local = /^(localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost)(:|$)/.test(host);
   return `Path=/; HttpOnly; SameSite=Strict${local ? '' : '; Secure'}`;
 }
 
@@ -117,6 +119,23 @@ export function safeExternalUrl(value) {
 
 export function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
+}
+
+/** One id per mailbox. Gmail ignores dots and +words, so those do not make a new person. */
+export function uidOf(email) {
+  let [user = '', domain = ''] = normalizeEmail(email).split('@');
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    user = user.split('+')[0].replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+  return crypto.createHash('sha256').update(`${user}@${domain}`).digest('hex').slice(0, 24);
+}
+
+/** The team head or other interview panel member who has this email under Admin → People. */
+export async function panelMemberByEmail(email) {
+  if (!String(email || '').includes('@')) return null;
+  const id = uidOf(email);
+  return interviewPanel((await getPublished()).content).find((p) => p.email && uidOf(p.email) === id) || null;
 }
 
 export function formatRollNo(value) {
@@ -899,12 +918,20 @@ export async function updateStudentProfile(session, fields = {}) {
   return nextRec;
 }
 
+/** Who is signing in: a student, or someone on the interview panel, who needs no student account. */
+async function resolveSignIn(identifier) {
+  const account = await resolveStudentOrLegacyAccount(identifier);
+  if (account.primary) return account;
+  const person = await panelMemberByEmail(identifier);
+  return person ? { ...account, primary: person, email: normalizeEmail(person.email), name: person.name } : account;
+}
+
 export async function requestMemberOtp(req, identifier) {
   const ip = clientIp(req);
   const ipCount = await incrWithTtl(`member-otp-ip:${ip}`, 10 * 60);
   if (ipCount > 30) throw httpError(429, 'Too many login requests right now. Please wait a few minutes.');
 
-  const account = await resolveStudentOrLegacyAccount(identifier);
+  const account = await resolveSignIn(identifier);
   if (!account.primary) {
     throw httpError(
       404,
@@ -962,7 +989,7 @@ export async function requestMemberOtp(req, identifier) {
 }
 
 export async function verifyMemberOtp(req, identifier, code) {
-  const account = await resolveStudentOrLegacyAccount(identifier);
+  const account = await resolveSignIn(identifier);
   if (!account.primary || !account.email) {
     throw httpError(400, 'Login code has expired or is invalid. Please request a new code.');
   }

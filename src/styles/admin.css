@@ -1224,6 +1224,18 @@ textarea.adm-input {
   align-items: center;
 }
 
+.adm-iv-form-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.adm-iv-form-end strong {
+  margin-left: auto;
+}
+
 .adm-iv-bulk {
   display: flex;
   flex-wrap: wrap;
@@ -2487,3 +2499,29 @@ textarea.adm-input {
   .adm-qrm { grid-template-columns: minmax(0, 1fr); }
   .adm-qrm-picture { max-width: 16rem; margin: 0 auto; }
 }
+
+/* ---------------- Interview panel and evaluations ---------------- */
+
+.adm-pnl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 0.5rem 2rem; }
+.adm-pnl-list { margin: 0; padding: 0; list-style: none; }
+.adm-pnl-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--color-slate-100); }
+.adm-pnl-list li > div:first-child { display: grid; min-width: 0; }
+.adm-pnl-buttons { display: flex; flex: none; flex-wrap: wrap; gap: 0.4rem; }
+.adm-pnl-missing { font-size: 0.8125rem; font-weight: 600; color: var(--color-amber-900); }
+.adm-card > .adm-warn { font-size: 0.875rem; }
+.adm-pnl .adm-muted { overflow-wrap: anywhere; }
+
+.adm-evs { display: grid; gap: 0.6rem; font-size: 0.8125rem; }
+.adm-evs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; }
+.adm-evs article { display: grid; align-content: start; gap: 0.6rem; padding: 0.9rem 1rem; border: 1px solid var(--color-slate-200); border-radius: 0.75rem; background: #fff; }
+.adm-evs article.is-waiting { border-style: dashed; background: none; }
+.adm-evs header { display: flex; justify-content: space-between; gap: 0.75rem; }
+.adm-evs header > div { display: grid; }
+.adm-evs h4 { font-size: 0.9375rem; font-weight: 700; }
+.adm-evs header > strong { flex: none; font-size: 1.125rem; }
+.adm-evs small { font-weight: 400; color: var(--color-slate-600); }
+.adm-evs dl { display: grid; gap: 0.3rem; margin: 0; }
+.adm-evs dl > div { display: flex; justify-content: space-between; gap: 0.75rem; }
+.adm-evs dd { flex: none; margin: 0; font-weight: 600; }
+
+.adm-team { display: grid; gap: 0.35rem; margin-top: 0.35rem; }

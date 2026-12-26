@@ -463,7 +463,7 @@ export function DirectoryAdmin({ place, setPlace }) {
           />
           <Field label="LinkedIn" type="url" {...set('linkedin')} />
           <Field label="Instagram" type="url" {...set('instagram')} />
-          <Field label="Email (private)" type="email" note="Only for chat messages. Visitors never see it." {...set('email')} />
+          <Field label="Email (private)" type="email" note="For chat messages, and for team heads and other Core Committee members to sign in to the interviews. Visitors never see it." {...set('email')} />
           <Field label="Ask me about (separate with commas)" wide {...set('topicsText')} />
           <Field label="Short bio" wide rows={3} {...set('bio')} />
         </EditorForm>

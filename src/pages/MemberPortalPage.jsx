@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   User,
@@ -25,6 +25,7 @@ import {
   FileDown,
   Video,
   Lock,
+  ClipboardList,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
@@ -1395,6 +1396,25 @@ function callLinkFor(link, name) {
   }
 }
 
+/** For team heads and other interview panel members who are also students here. */
+function PanelCard({ panel }) {
+  return (
+    <section className="mp-card mp-iv-card mp-no-print">
+      <h2 className="mp-card-title">
+        <ClipboardList size={19} color="var(--color-iete-600)" /> {panel.isHead ? `${panel.team} Head Dashboard` : 'Interview panel'}
+      </h2>
+      <p className="mp-iv-text">
+        {panel.isHead
+          ? 'See every interview, join with one press, and evaluate each candidate on the form of your team.'
+          : `You are on the interview panel as ${panel.title}. See every interview and join with one press.`}
+      </p>
+      <Link to={panel.page} className="mp-btn mp-btn-primary">
+        {panel.isHead ? 'Open my dashboard' : 'Open the interviews'} <ArrowRight size={15} />
+      </Link>
+    </section>
+  );
+}
+
 /** The Executive Board interview: when it is, the Join button, and later the result. */
 function InterviewCard({ interview, name }) {
   const { desk } = useSiteData().siteData.siteDetails;
@@ -1409,7 +1429,7 @@ function InterviewCard({ interview, name }) {
     return (
       <section className="mp-card mp-iv-card is-eb mp-no-print">
         <h2 className="mp-card-title">
-          <Award size={19} color="#047857" /> You're on the Executive Board{ebRole ? `: ${ebRole}` : ''}
+          <Award size={19} color="#047857" /> You're on the Executive Board{ebRole ? `: ${ebRole}` : ''}{interview.team ? ` (${interview.team} team)` : ''}
         </h2>
         <p className="mp-iv-text">
           Congratulations! You were selected for the IETE-ISF Executive Board ({round}). The IETE Vault is now
@@ -1449,7 +1469,7 @@ function InterviewCard({ interview, name }) {
         <>
           <div className="mp-iv-time">{fmtInterviewTime(slotAt)}</div>
           <p className="mp-iv-text">
-            A live video call with the interview panel, about {minutes || 15} minutes (India time).
+            A live video call with the interview panel of team heads and senior members, about {minutes || 15} minutes (India time).
           </p>
           {canJoin ? (
             <a href={callLinkFor(joinUrl, name)} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-primary">
@@ -1467,8 +1487,8 @@ function InterviewCard({ interview, name }) {
           )}
           <ul className="mp-iv-tips">
             <li>Use a phone or laptop with a camera and microphone, from a quiet place.</li>
-            <li>The call opens in a new tab. On a phone it may offer the Jitsi Meet app; joining in the browser works too.</li>
-            <li>If it says you are waiting, stay on: the panel lets you in when they are ready.</li>
+            <li>The interview opens in a new tab. Allow the camera and microphone when your browser asks.</li>
+            <li>If your connection drops, stay on the page: it brings you back by itself.</li>
           </ul>
         </>
       ) : status === 'no_show' ? (
@@ -1517,9 +1537,9 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
     try {
       const res = await api('/api/member?action=me');
       setData(res);
-      if (safeNext && res?.authed && !res?.needsCollege) {
+      if (safeNext && ((res?.authed && !res?.needsCollege) || (res?.panel && /^\/(team-head|interview)/.test(safeNext)))) {
         navigate(safeNext, { replace: true });
-      }
+      } else if (res?.panel?.isHead && !safeNext) navigate('/team-head', { replace: true });
     } catch (err) {
       setLoadError(err.message);
       setData({ authed: false });
@@ -1543,6 +1563,9 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
     );
   }
 
+  // On the interview panel, but not a student here: there is nothing else to show
+  if (!data.authed && data.panel && !safeNext) return <Navigate to={data.panel.page} replace />;
+
   if (!data.authed) {
     return (
       <div className="mp-page">
@@ -1558,6 +1581,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ? 'Please sign in to apply for CBIT membership.'
               : /^\/projects\/(?:[^/]+\/)?pitch$/.test(safeNext)
               ? 'Please sign in to join a wing or pitch a project.'
+              : /^\/(team-head|interview)/.test(safeNext)
+              ? 'Please sign in to open your interviews.'
               : /^\/(events\/|fest-registrations)/.test(safeNext)
               ? 'Please sign in to register for this event.'
               : ''
@@ -1687,6 +1712,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           </button>
         </div>
 
+        {activeTab === 'all' && data.panel && <PanelCard panel={data.panel} />}
         {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} name={p.name} />}
 
         {/* Non-members see Event Passes FIRST so their slots, WhatsApp & QR are front and center */}

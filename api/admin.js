@@ -43,21 +43,23 @@ import {
   scheduleMany,
   scheduleOne,
   updateRow,
-  saveScore,
-  removeScore,
   selectTop,
   addManualMember,
+  assignTeams,
+  markNotified,
+  loadPanel,
   getBoardRow,
   formatSlotIST,
   syncInterviewWithMembership,
 } from './_lib/interviews.js';
+import { panelForAdmin, panelLink } from './_lib/panel.js';
 import { sendInterviewInviteEmail, brevoConfigured } from './_lib/brevo.js';
 
 /** The interview board as the admin screen shows it. */
 async function interviewBoard() {
   const settings = await getInterviewSettings();
-  const rows = await loadBoard(settings);
-  return { settings, candidates: boardView(rows, settings), email: brevoConfigured() };
+  const [rows, panel] = await Promise.all([loadBoard(settings), loadPanel()]);
+  return { settings, candidates: boardView(rows, settings), email: brevoConfigured(), ...panelForAdmin(panel) };
 }
 
 function portalUrl(req) {
@@ -332,10 +334,11 @@ export default route(async (req, res) => {
       else await scheduleOne(settings, body);
     } else if (job === 'update') {
       await updateRow(settings, body);
-    } else if (job === 'score') {
-      await saveScore(settings, body);
-    } else if (job === 'remove-score') {
-      await removeScore(settings, body);
+    } else if (job === 'panel-link') {
+      return sendJson(res, 200, await panelLink(req, settings, body));
+    } else if (job === 'assign-teams') {
+      const out = await assignTeams(settings);
+      return sendJson(res, 200, { ...(await interviewBoard()), ...out });
     } else if (job === 'select-top') {
       const out = await selectTop(settings, body.seats);
       return sendJson(res, 200, { ...(await interviewBoard()), ...out });
@@ -358,9 +361,7 @@ export default route(async (req, res) => {
           portalUrl: portalUrl(req),
         });
         if (ok) {
-          delete row.unsaved;
-          row.notifiedAt = new Date().toISOString();
-          await saveRecord(row);
+          await markNotified(row);
           sent++;
         }
       }
