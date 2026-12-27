@@ -78,14 +78,51 @@
 .ivr-side[hidden] { display: none; }
 .ivr-side-close { display: none; }
 
+/* Over the video while it asks for the password, which our page types in, and while a candidate leaves */
+.ivr-cover { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 0.6rem; background: #0b1030; font-weight: 600; }
+.ivr-cover svg { width: 1.2rem; height: 1.2rem; }
+.ivr-top > .ivr-offline { display: inline-flex; align-items: center; gap: 0.35rem; color: #fcd34d; font-weight: 600; }
+.ivr-offline svg { width: 1rem; height: 1rem; }
+
+/* ---------------- Beside the video in the interview room ---------------- */
+
+.ivr-who { display: grid; gap: 0.35rem; }
+.ivr-side > .ivr-who, .ivr-nobody, .ivr-desk { padding: 1rem; }
+.ivr-who p, .ivr-nobody p { font-size: 0.8125rem; color: var(--color-slate-600); }
+.ivr-who .ivr-text { justify-self: start; font-size: 0.875rem; }
+.ivr-who .ivr-text svg { width: 1rem; height: 1rem; }
+.ivr-who .ivr-answers { grid-template-columns: minmax(0, 1fr); padding: 0.75rem; border-radius: 0.6rem; background: var(--color-iete-50); font-size: 0.8125rem; }
+.ivr-nobody { display: grid; gap: 0.35rem; }
+.ivr-desk { display: grid; gap: 1.25rem; }
+.ivr-desk + :is(.ivr-eval, .ivr-who) { border-top: 1px solid var(--color-slate-200); }
+.ivr-desk > section { display: grid; gap: 0.6rem; }
+.ivr-desk > section + section { padding-top: 1.1rem; border-top: 1px solid var(--color-slate-200); }
+.ivr-desk h3 { font-size: 0.9375rem; font-weight: 700; }
+.ivr-desk h4 { margin-top: 0.35rem; font-size: 0.8125rem; font-weight: 600; color: var(--color-slate-600); }
+.ivr-desk .ivr-text { justify-self: start; font-size: 0.8125rem; }
+.ivr-desk-name { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.ivr-desk small { font-size: 0.8125rem; color: var(--color-slate-600); }
+.ivr-heads, .ivr-queue { margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-slate-200); border-radius: 0.65rem; overflow: hidden; }
+.ivr-heads li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 600; }
+.ivr-heads li + li, .ivr-queue li + li { border-top: 1px solid var(--color-slate-200); }
+.ivr-heads small { display: block; font-weight: 400; }
+.ivr-heads svg { width: 1.1rem; height: 1.1rem; color: var(--color-slate-600); }
+.ivr-heads b { font-size: 0.8125rem; font-weight: 600; color: var(--color-slate-600); }
+.ivr-heads .is-saved :is(svg, b) { color: #047857; }
+.ivr-queue li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.75rem; font-size: 0.875rem; }
+.ivr-queue li > div { min-width: 0; overflow-wrap: anywhere; }
+.ivr-queue small { display: block; }
+.ivr-queue .ivr-btn { flex: none; min-height: 2.5rem; padding: 0 0.85rem; font-size: 0.8125rem; }
+.ivr-queue.is-absent { background: var(--color-slate-50); }
+.ivr-stranger { display: grid; gap: 0.6rem; }
+.ivr-stranger .ivr-btn { justify-self: start; }
+.ivr-todo { color: var(--color-amber-900); font-size: 0.8125rem; font-weight: 600; }
+
 /* ---------------- Score sheet ---------------- */
 
 .ivr-eval { display: grid; gap: 0.8rem; padding: 1rem; }
-.ivr-eval-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.ivr-eval-head p { font-size: 0.8125rem; color: var(--color-slate-600); }
+.ivr-eval-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 .ivr-eval-head strong { flex: none; font-size: 1.25rem; }
-/* In the list the name is already in the row above */
-.ivr-list .ivr-eval-head :is(h2, p) { display: none; }
 .ivr-eval h3 { font-size: 0.8125rem; font-weight: 600; color: var(--color-iete-600); }
 .ivr-eval small { font-weight: 400; color: var(--color-slate-600); font-size: 0.8125rem; }
 .ivr-mark { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; align-items: center; gap: 0.75rem; font-size: 0.875rem; font-weight: 600; }
@@ -99,12 +136,11 @@
 /* ---------------- List of interviews ---------------- */
 
 .ivr-page { display: grid; gap: 1.25rem; width: min(56rem, 100%); margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-.ivr-page.is-narrow { width: min(34rem, 100%); }
-.ivr-page.is-narrow > .ivr-eval { border: 1px solid var(--color-slate-200); border-radius: 0.9rem; background: #fff; }
 .ivr-page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .ivr-page-head > div:not(.ivr-page-buttons) { flex: 1 1 14rem; }
 .ivr-page-buttons, .ivr-row-buttons { display: flex; gap: 0.6rem; }
-.ivr-missing { padding: 0.75rem 1rem; border-radius: 0.6rem; background: var(--color-amber-50); border: 1px solid var(--color-amber-200); color: var(--color-amber-900); }
+.ivr-room { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; padding: 1.1rem 1.25rem; border: 1px solid var(--color-iete-600); border-radius: 0.9rem; background: #fff; }
+.ivr-room > div { flex: 1 1 18rem; display: grid; gap: 0.2rem; }
 .ivr-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; padding: 1rem; border-radius: 0.9rem; background: var(--color-iete-50); border: 1px solid var(--color-iete-100); }
 .ivr-ask p { flex: 1 1 18rem; margin: 0; }
 .ivr-none { padding: 2.5rem 1rem; border: 1px dashed var(--color-slate-300); border-radius: 0.9rem; text-align: center; color: var(--color-slate-600); }
@@ -114,13 +150,12 @@
 .ivr-tabs b { margin-left: 0.25rem; font-weight: 400; }
 .ivr-stage::before { content: ''; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.5rem; border-radius: 50%; background: var(--color-slate-300); }
 .ivr-stage.is-ongoing::before { background: #047857; }
+.ivr-stage.is-waiting::before { background: #d97706; }
 .ivr-stage.is-scheduled::before { background: var(--color-iete-600); }
-.ivr-stage.is-pending::before { background: #d97706; }
-.ivr-row p.ivr-todo { color: var(--color-amber-900); font-weight: 600; }
+.ivr-row p.ivr-todo { color: var(--color-amber-900); }
 .ivr-no-time { font-size: 0.8125rem; color: var(--color-slate-600); }
 .ivr-list { margin: 0.6rem 0 0; padding: 0; list-style: none; border: 1px solid var(--color-slate-200); border-radius: 0.9rem; background: #fff; overflow: hidden; }
 .ivr-list li + li { border-top: 1px solid var(--color-slate-200); }
-.ivr-list li > .ivr-eval { max-width: 34rem; padding-top: 0; }
 .ivr-list li.is-next { background: var(--color-iete-50); }
 .ivr-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 0.9rem 1rem; }
 .ivr-row time { font-weight: 700; }
@@ -132,7 +167,10 @@
   .ivr.has-side { grid-template-columns: minmax(0, 1fr); }
   .ivr-side { position: fixed; inset: 0; z-index: 10; }
   .ivr-side-close { position: sticky; top: 0; z-index: 1; float: right; display: grid; place-items: center; width: 3rem; height: 3rem; border: 0; background: #fff; cursor: pointer; }
-  .ivr-side .ivr-eval { clear: both; }
+  /* In the interview room the video stays in view, with everything else below it */
+  .ivr.is-stacked.has-side { grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); }
+  .is-stacked .ivr-side { position: relative; inset: auto; grid-area: 3 / 1; }
+  .is-stacked .ivr-side-close { display: none; }
   .ivr-row { grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.75rem; }
   .ivr-row-buttons { grid-column: 1 / -1; flex-wrap: wrap; }
   .ivr-row-buttons:empty { display: none; }

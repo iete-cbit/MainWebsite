@@ -11,7 +11,7 @@
 import { route, sendJson, readRawBody, httpError } from './_lib/http.js';
 import { verifyWebhookSignature, webhookConfigured } from './_lib/razorpay.js';
 import { findRecordByOrderId } from './_lib/store.js';
-import { markPaid } from './_lib/records.js';
+import { cancelledAfter, markPaid } from './_lib/records.js';
 
 export const config = {
   api: {
@@ -61,6 +61,9 @@ export default route(async (req, res) => {
   // Idempotent: already processed via /api/verify-payment or earlier webhook delivery.
   if (rec.status === 'paid' || rec.status === 'confirmed') {
     return sendJson(res, 200, { ok: true, alreadyPaid: true, id: rec.id });
+  }
+  if (cancelledAfter(rec, paymentId || rec.paymentId)) {
+    return sendJson(res, 200, { ok: true, ignored: 'cancelled', id: rec.id });
   }
 
   // Defense-in-depth: confirm paid amount matches the expected order amount in paise.

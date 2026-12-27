@@ -1,37 +1,21 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, ClipboardList, FileText, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
+import { CalendarDays, CheckCircle2, FileText, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
 import SiteLogo from '../SiteLogo';
-import Evaluation from './Evaluation';
+import { Answers, when } from './candidateParts';
 import { NextMeetings, useMeetings } from '../meetings/meetingParts';
-import { useNow } from '../../utils/useEvents';
 import { stageOf } from '../../utils/interviewPanel';
 
 const STAGES = [
-  { id: 'ongoing', label: 'Ongoing' },
+  { id: 'ongoing', label: 'In Progress' },
+  { id: 'waiting', label: 'Waiting' },
   { id: 'scheduled', label: 'Scheduled' },
-  { id: 'pending', label: 'Pending', hint: 'These candidates have no interview time yet. The recruitment team sets it.' },
-  { id: 'finished', label: 'Finished' },
+  { id: 'pending', label: 'No time yet', hint: 'The recruitment team sets the time of these candidates.' },
+  { id: 'finished', label: 'Completed' },
 ];
 
-const when = (iso, options) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...options });
-const endOf = (i) => new Date(i.slotAt).getTime() + i.minutes * 60000;
-
-/** What the candidate wrote in the recruitment form. */
-function Answers({ answers }) {
-  return (
-    <dl className="ivr-answers">
-      {answers.map((a) => <div key={a.id}><dt>{a.label}</dt><dd>{a.type === 'url' ? <a href={a.value} target="_blank" rel="noopener noreferrer">{a.value}</a> : a.value}</dd></div>)}
-    </dl>
-  );
-}
-
-function Row({ interview: i, stage, main, home, now, onSaved }) {
-  const { person, form, teams, positions } = home;
-  const [open, setOpen] = useState(''); // '' | 'form' | 'marks'
-  const toggle = (part) => setOpen(open === part ? '' : part);
-  const met = stage === 'ongoing' || stage === 'finished' || stage === 'missed';
-  const canJoin = i.slotAt && now < endOf(i) + 30 * 60000;
+function Row({ interview: i, stage, main, person }) {
+  const [open, setOpen] = useState(false);
   return (
     <li className={main ? 'is-next' : ''}>
       <div className="ivr-row">
@@ -47,48 +31,55 @@ function Row({ interview: i, stage, main, home, now, onSaved }) {
           <p>{i.about}</p>
           {stage === 'missed' && <p>Did not join</p>}
           {i.mine && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> You gave {i.mine.got} / {i.mine.max}, best for {i.mine.team}{i.mine.position && ` as ${i.mine.position}`}{i.mine.byAdmin && ' (changed by the recruitment team)'}</p>}
-          {person.isHead && met && !i.mine && stage !== 'missed' && <p className="ivr-todo">Your evaluation is not saved yet</p>}
+          {person.isHead && stage === 'ongoing' && !i.mine && <p className="ivr-todo">Your evaluation is not saved yet</p>}
         </div>
         <div className="ivr-row-buttons">
           {i.answers.length > 0 && (
-            <button type="button" className="ivr-btn" aria-expanded={open === 'form'} onClick={() => toggle('form')}>
-              <FileText aria-hidden="true" /> {open === 'form' ? 'Close form' : 'Form'}
+            <button type="button" className="ivr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <FileText aria-hidden="true" /> {open ? 'Close form' : 'Form'}
             </button>
-          )}
-          {person.isHead && (met || i.mine) && (
-            <button type="button" className="ivr-btn" aria-expanded={open === 'marks'} onClick={() => toggle('marks')}>
-              <ClipboardList aria-hidden="true" /> {open === 'marks' ? 'Close' : i.mine ? 'Change' : 'Evaluate'}
-            </button>
-          )}
-          {canJoin && (
-            <Link to={`/interview/${encodeURIComponent(i.id)}`} state={{ join: true }} className={`ivr-btn${main ? ' is-main' : ''}`}>
-              <Video aria-hidden="true" /> Join Interview
-            </Link>
           )}
         </div>
       </div>
-      {open === 'form' && <Answers answers={i.answers} />}
-      {open === 'marks' && <Evaluation interview={i} person={person} questions={form} teams={teams} positions={positions} onSaved={onSaved} />}
+      {open && <Answers answers={i.answers} />}
     </li>
   );
 }
 
+/** The one door to all interviews, and who is inside now. */
+function RoomCard({ room, person }) {
+  const { active, queue = [], moderator } = room || {};
+  const waiting = queue.filter((q) => q.here).length;
+  const does = moderator
+    ? 'You are a moderator: you let candidates in from the waiting room and finish each interview.'
+    : person.isHead
+      ? 'The evaluation form of your team opens by itself for the candidate who is in the room.'
+      : 'You can ask questions in every interview. The five team heads give the scores.';
+  return (
+    <section className="ivr-room">
+      <div>
+        <h2>Interview room</h2>
+        <p>{active ? <><strong>{active.name}</strong> is in the room now.</> : 'No candidate is in the room now.'}{moderator && waiting > 0 && ` ${waiting === 1 ? '1 candidate is' : `${waiting} candidates are`} waiting.`}</p>
+        <p className="ivr-small">Join once and stay for all interviews. {does}</p>
+      </div>
+      <Link to="/interview/room" state={{ join: true }} className="ivr-btn is-main"><Video aria-hidden="true" /> Join Interview Room</Link>
+    </section>
+  );
+}
+
 /** Every interview of the round, for a team head (/team-head) or another panel member (/interview). */
-export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
+export default function Dashboard({ home, room, onReload, onSignOut }) {
   const { person, interviews, round } = home;
   const [show, setShow] = useState('all');
-  const now = useNow();
   const meetings = useMeetings().home;
 
-  const groups = { ongoing: [], scheduled: [], pending: [], finished: [] };
-  const rows = interviews.map((i) => ({ ...i, stage: stageOf(i, now) }));
+  const groups = { ongoing: [], waiting: [], scheduled: [], pending: [], finished: [] };
+  const rows = interviews.map((i) => ({ ...i, stage: stageOf(i, room), ...(room?.active?.id === i.id && { mine: room.mine }) }));
   rows.forEach((i) => groups[i.stage === 'missed' ? 'finished' : i.stage].push(i));
-  const unsaved = (i) => person.isHead && i.stage === 'finished' && !i.mine;
-  groups.finished.sort((a, b) => unsaved(b) - unsaved(a) || String(b.slotAt).localeCompare(String(a.slotAt)));
-  const missing = groups.finished.filter(unsaved).length;
-  const next = groups.ongoing[0] ? null : groups.scheduled[0];
+  groups.finished.sort((a, b) => String(b.slotAt).localeCompare(String(a.slotAt)));
 
-  const stages = STAGES.filter((s) => s.id !== 'pending' || person.isHead);
+  // Only a moderator is told who is in the waiting room
+  const stages = STAGES.filter((s) => (s.id !== 'pending' || person.isHead) && (s.id !== 'waiting' || room?.moderator));
   const shown = stages.filter((s) => (show === 'all' ? groups[s.id].length > 0 : s.id === show));
 
   return (
@@ -113,8 +104,7 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
         </div>
       )}
       <NextMeetings home={meetings} />
-      {!person.isHead && <p>You can join every interview and ask questions. The five team heads give the scores.</p>}
-      {missing > 0 && <p className="ivr-missing">{missing === 1 ? '1 finished interview still needs your evaluation.' : `${missing} finished interviews still need your evaluation.`}</p>}
+      <RoomCard room={room} person={person} />
 
       <div className="ivr-tabs" role="group" aria-label="Show interviews">
         {[{ id: 'all', label: 'All' }, ...stages].map((s) => (
@@ -125,14 +115,14 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
       </div>
 
       {(!shown.length || (show !== 'all' && !groups[show].length)) ? (
-        <p className="ivr-none">{show === 'all' ? person.isHead ? 'No candidates yet. They appear here once they send the recruitment form.' : 'No interviews yet. They appear here once the recruitment team sets a time.' : `No ${show} interviews right now.`}</p>
+        <p className="ivr-none">{show === 'all' ? person.isHead ? 'No candidates yet. They appear here once they send the recruitment form.' : 'No interviews yet. They appear here once the recruitment team sets a time.' : 'No interviews here right now.'}</p>
       ) : shown.map((s) => (
         <section key={s.id}>
           <h2 className={`ivr-stage is-${s.id}`}>{s.label}</h2>
           {s.hint && <p className="ivr-small">{s.hint}</p>}
           <ul className="ivr-list">
             {groups[s.id].map((i) => (
-              <Row key={i.id} interview={i} stage={i.stage} main={s.id === 'ongoing' || i === next} home={home} now={now} onSaved={onSaved} />
+              <Row key={i.id} interview={i} stage={i.stage} main={s.id === 'ongoing'} person={person} />
             ))}
           </ul>
         </section>

@@ -123,7 +123,6 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
 export function SlotEditor({ row, others, settings, canEmail, runIv, busy, emailTimes, onDone }) {
   const [when, setWhen] = useState(row.slotAt ? toIstInput(row.slotAt) : '');
   const [minutes, setMinutes] = useState(row.minutes || settings.minutes);
-  const [link, setLink] = useState(row.callUrl || '');
   const [email, setEmail] = useState(canEmail);
   const id = row.candidateId;
 
@@ -134,7 +133,6 @@ export function SlotEditor({ row, others, settings, canEmail, runIv, busy, email
     e.preventDefault();
     const out = await runIv(row.id, 'schedule', { id, slotAt: fromIstInput(when), minutes }, 'Interview time saved.');
     if (!out) return;
-    if (link !== (row.callUrl || '') && !(await runIv(row.id, 'update', { id, patch: { callUrl: link } }, 'Interview time and meeting link saved.'))) return;
     onDone();
     // Not when nothing changed and they were told already, or when the time is over
     const saved = out.candidates.find((r) => r.id === row.id);
@@ -146,14 +144,6 @@ export function SlotEditor({ row, others, settings, canEmail, runIv, busy, email
       <div className="adm-fields">
         <Field label="Date and time (India time)" type="datetime-local" required value={when} onChange={setWhen} />
         <Field label="Minutes" type="number" min="5" max="120" value={minutes} onChange={setMinutes} />
-        <Field
-          label="Custom meeting link (optional)"
-          wide
-          type="url"
-          placeholder="Leave empty to use the call inside this website, or paste a Google Meet / Zoom link."
-          value={link}
-          onChange={setLink}
-        />
       </div>
       {clash && <p className="adm-warn">This is at the same time as the interview of {clash.customer?.name || 'someone else'} ({fmtSlot(clash.slotAt)}).</p>}
       {canEmail && (

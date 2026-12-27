@@ -30,6 +30,7 @@ import {
   Star,
   UserRound,
 } from 'lucide-react';
+import { waitClosesAt, waitOpensAt } from '../utils/interviewPanel';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { turnOffDevice } from '../utils/chatAlerts';
@@ -1403,19 +1404,6 @@ function fmtInterviewTime(iso) {
   });
 }
 
-/** Puts the student's name into the video room, so the panel sees who joined. */
-function callLinkFor(link, name) {
-  try {
-    const u = new URL(link);
-    if (u.hostname === 'meet.jit.si' && !u.hash && name) {
-      u.hash = `userInfo.displayName=${encodeURIComponent(JSON.stringify(name))}`;
-    }
-    return u.toString();
-  } catch {
-    return link;
-  }
-}
-
 /** For committee members and alumni on the People list: they fill in what the website shows about them. */
 function DetailsCard({ details }) {
   return (
@@ -1444,8 +1432,8 @@ function PanelCard({ panel }) {
       </h2>
       <p className="mp-iv-text">
         {panel.isHead
-          ? 'See every interview, join with one press, and evaluate each candidate on the form of your team.'
-          : `You are on the interview panel as ${panel.title}. See every interview and join with one press.`}
+          ? 'Join the interview room once for all interviews, and evaluate each candidate on the form of your team.'
+          : `You are on the interview panel as ${panel.title}. Join the interview room once for all interviews.`}
       </p>
       <Link to={panel.page} className="mp-btn mp-btn-primary">
         {panel.isHead ? 'Open my dashboard' : 'Open the interviews'} <ArrowRight size={15} />
@@ -1535,7 +1523,7 @@ function FeedbackCard({ passes }) {
 }
 
 /** The Executive Board interview: when it is, the Join button, and later the result. */
-function InterviewCard({ interview, name }) {
+function InterviewCard({ interview }) {
   const { desk } = useSiteData().siteData.siteDetails;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1574,9 +1562,8 @@ function InterviewCard({ interview, name }) {
     );
   }
 
-  const start = new Date(slotAt).getTime();
-  const opens = start - 10 * 60 * 1000;
-  const closes = start + (minutes + 30) * 60 * 1000;
+  const opens = waitOpensAt(slotAt);
+  const closes = waitClosesAt(slotAt, minutes);
   const canJoin = Boolean(joinUrl) && now >= opens && now <= closes;
 
   return (
@@ -1591,12 +1578,12 @@ function InterviewCard({ interview, name }) {
             A live video call with the interview panel of team heads and senior members, about {minutes} minutes (India time).
           </p>
           {canJoin ? (
-            <a href={callLinkFor(joinUrl, name)} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-primary">
-              <Video size={16} /> Join interview
+            <a href={joinUrl} target="_blank" rel="noopener noreferrer" className="mp-btn mp-btn-primary">
+              <Video size={16} /> Enter waiting room
             </a>
           ) : now < opens ? (
             <button type="button" disabled className="mp-btn mp-btn-light mp-iv-wait">
-              <Lock size={15} /> Join opens at{' '}
+              <Lock size={15} /> Waiting room opens at{' '}
               {new Date(opens).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
             </button>
           ) : (
@@ -1606,7 +1593,8 @@ function InterviewCard({ interview, name }) {
           )}
           <ul className="mp-iv-tips">
             <li>Use a phone or laptop with a camera and microphone, from a quiet place.</li>
-            <li>The interview opens in a new tab. Allow the camera and microphone when your browser asks.</li>
+            <li>The waiting room opens in a new tab. Allow the camera and microphone when your browser asks.</li>
+            <li>The panel lets candidates in one after the other. Keep the page open: you go in by yourself.</li>
             <li>If your connection drops, stay on the page: it brings you back by itself.</li>
           </ul>
         </>
@@ -1848,7 +1836,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {activeTab === 'all' && data.panel && <PanelCard panel={data.panel} />}
         {activeTab === 'all' && <FeedbackCard passes={festList} />}
         {activeTab === 'all' && !data.interview && /^(eligible|submitted)$/.test(data.recruitment?.state) && <RecruitmentCard recruitment={data.recruitment} />}
-        {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} name={p.name} />}
+        {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} />}
         {activeTab === 'all' && data.details && !data.details.ask && <DetailsCard details={data.details} />}
 
         {/* Non-members see Event Passes FIRST so their slots, WhatsApp & QR are front and center */}

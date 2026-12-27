@@ -177,12 +177,15 @@ function Report({ item, busy, act }) {
       <div className="adm-form-actions">
         <Button onClick={() => setOpen(!open)}>{open ? 'Hide chat' : 'Read chat'}</Button>
         {report.done ? (
-          <Button
-            variant="danger" icon={Trash2} disabled={busy}
-            onClick={() => window.confirm('Delete this chat for both people? This cannot be undone.') && act(item.id, () => post('admin-delete', { id: item.id }), 'Chat deleted.')}
-          >
-            Delete chat
-          </Button>
+          <>
+            <Button icon={Undo2} disabled={busy} onClick={() => close('open', false, 'Report opened again.')}>Open again</Button>
+            <Button
+              variant="danger" icon={Trash2} disabled={busy}
+              onClick={() => window.confirm('Delete this chat for both people? This cannot be undone.') && act(item.id, () => post('admin-delete', { id: item.id }), 'Chat deleted.')}
+            >
+              Delete chat
+            </Button>
+          </>
         ) : (
           <>
             <Button disabled={busy} onClick={() => close('fine', false, 'Report closed.')}>Nothing wrong</Button>

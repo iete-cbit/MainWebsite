@@ -1,6 +1,6 @@
 /**
- * The interview panel's side of Executive Board interviews: who is signed in, what they may do,
- * and the video room.
+ * The interview panel's side of Executive Board interviews: who is signed in, what they may do, and
+ * their dashboard. The interview room itself is in interviewRoom.js.
  *
  * Someone is on the panel when the email they signed in to the website with (or their own link from
  * the admin panel) belongs to a Core Committee person in Admin → People. Their post decides the rest:
@@ -17,10 +17,8 @@ import { cookieAttrs, uidOf } from './memberAuth.js';
 import { makeToken, provenEmails, readToken, signOut, siteOrigin } from './chat.js';
 import { getRecentContent } from './content.js';
 import { brevoConfigured, sendPanelLinkEmail } from './brevo.js';
-import {
-  JOIN_EARLY_MS, JOIN_LATE_MS, backupCallUrl, getCandidate, getSettings, loadBoard, loadPanel, ownsRow, saveEvaluation,
-} from './interviews.js';
-import { TEAM_NAMES, marksOf, maxOf } from '../../src/utils/interviewPanel.js';
+import { getSettings, loadBoard, loadPanel } from './interviews.js';
+import { TEAM_NAMES, interviewPanel, marksOf, maxOf } from '../../src/utils/interviewPanel.js';
 import { detailsStatus } from '../../src/utils/people.js';
 
 const COOKIE = 'iete_panel';
@@ -42,8 +40,9 @@ async function personOfToken(token, purpose, panel) {
   return { person, data };
 }
 
-async function whoIs(req) {
-  const [panel, emails] = await Promise.all([loadPanel(), provenEmails(req)]);
+/** Pages that ask all the time use the `recent` content, which another copy of the server may have changed a minute ago. */
+export async function whoIs(req, { recent = false } = {}) {
+  const [panel, emails] = await Promise.all([recent ? getRecentContent().then(interviewPanel) : loadPanel(), provenEmails(req)]);
   const cookie = getCookie(req, COOKIE);
   const linked = cookie ? (await personOfToken(cookie, 'panel', panel))?.person : null;
   const person = linked || panel.find((p) => emails.some((e) => samePerson(p, e))) || null;
@@ -76,6 +75,9 @@ function publicPerson(person) {
   return person && { id: person.id, name: person.name, title: person.title, team: person.team, isHead: person.isHead };
 }
 
+export const aboutCandidate = (r) =>
+  [r.customer?.rollNo, r.customer?.year, r.customer?.branch, r.customer?.section, r.customer?.wing].filter(Boolean).join(' · ');
+
 /**
  * A panel member sees who comes when. A team head also sees who still waits for a time, their own
  * team's form and their own evaluations, never those of the other heads.
@@ -97,7 +99,7 @@ export async function interviewHome(req) {
       .map((r) => ({
         id: r.candidateId,
         name: r.customer?.name || 'Candidate',
-        about: [r.customer?.rollNo, r.customer?.year, r.customer?.branch, r.customer?.section, r.customer?.wing].filter(Boolean).join(' · '),
+        about: aboutCandidate(r),
         slotAt: r.slotAt || '',
         minutes: r.minutes || settings.minutes,
         status: r.status,
@@ -107,7 +109,7 @@ export async function interviewHome(req) {
   };
 }
 
-const evaluationView = (e) => ({
+export const evaluationView = (e) => ({
   marks: e.marks, comment: e.comment, team: e.team, position: e.position || '', at: e.updatedAt, byAdmin: Boolean(e.byAdmin),
   got: marksOf(e.form, e.marks), max: maxOf(e.form),
 });
@@ -117,57 +119,17 @@ function ownEvaluation(evaluations, person) {
   return e ? evaluationView(e) : null;
 }
 
-export async function evaluate(req, body) {
-  const { person } = await whoIs(req);
-  if (!person) throw httpError(401, 'Please sign in to the interview panel.');
-  const e = await saveEvaluation(await getSettings(), person, body);
-  return { mine: evaluationView(e) };
-}
-
-/* ------------------------------------------------------------------ The video room */
+/* ------------------------------------------------------------------ Online meetings */
 
 /**
- * Whoever enters a Jitsi call first becomes its moderator and could remove others. So a candidate
- * waits until a panel member has gone in, with a few seconds for that person's call to open.
- * Guests of an online meeting wait for a member in the same way.
+ * Whoever enters a Jitsi call first becomes its moderator and could remove others. So the guests of an
+ * online meeting wait until a member has gone in, with a few seconds for that person's call to open.
  */
 const HEAD_START_MS = 12 * 1000;
 export async function panelIsIn(room, enter) {
   const open = await getJSON(openKey(room));
   if (enter && !open) await setJSON(openKey(room), { at: Date.now() }, 6 * 60 * 60);
   return Boolean(open) && Date.now() - open.at > HEAD_START_MS;
-}
-
-/** Lets a panel member, or the candidate at their time, into the room of one interview. */
-export async function joinRoom(req, body) {
-  const settings = await getSettings();
-  const [{ person, emails }, row] = await Promise.all([whoIs(req), getCandidate(settings, clean(body.id, 80)).catch(() => null)]);
-  if (!person && !emails.length) throw httpError(401, 'Please sign in to join the interview.');
-  const candidate = !person && row && emails.some((e) => ownsRow(row, e));
-  if (!row || (!person && !candidate)) throw httpError(404, 'This interview was not found for the email you are signed in with.');
-  if (!row.slotAt || !row.room || row.status === 'skipped') throw httpError(400, 'This interview has no time yet.');
-
-  if (candidate) {
-    const start = new Date(row.slotAt).getTime();
-    if (Date.now() < start - JOIN_EARLY_MS) throw httpError(403, 'It is too early. You can join 10 minutes before your time.');
-    if (Date.now() > start + (row.minutes || settings.minutes) * 60000 + JOIN_LATE_MS) {
-      throw httpError(403, 'Your interview time has passed. Please contact the IETE team for another time.');
-    }
-  }
-
-  const name = person ? person.name : row.customer?.name || 'Candidate';
-  const about = { role: person ? (person.isHead ? 'head' : 'panel') : 'candidate', title: person ? person.title : 'Candidate' };
-  const inside = !row.callUrl;
-  if (inside && !(await panelIsIn(row.room, Boolean(person))) && candidate) return { waiting: true };
-  return {
-    name,
-    ...about,
-    candidate: { id: row.candidateId, name: row.customer?.name || 'Candidate' },
-    slotAt: row.slotAt,
-    minutes: row.minutes || settings.minutes,
-    backup: backupCallUrl(row),
-    call: inside ? { server: settings.callServer, room: row.room } : null,
-  };
 }
 
 /* ------------------------------------------------------------------ Admin panel */

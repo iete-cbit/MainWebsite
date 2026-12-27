@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CalendarClock,
-  CalendarX2,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -11,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Hourglass,
   Pencil,
   Plus,
   RefreshCw,
@@ -19,9 +19,7 @@ import {
   Star,
   Trash2,
   Trophy,
-  Undo2,
   Upload,
-  UserMinus,
   UserPlus,
   UserX,
   Video,
@@ -30,7 +28,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
-import { TEAMS, headsToEvaluate, marksOf, officialForm, votesFor } from '../../utils/interviewPanel';
+import { TEAMS, headsToEvaluate, marksOf, officialForm, votesFor, waitClosesAt } from '../../utils/interviewPanel';
 import { isAhead } from '../../utils/interviewPlan';
 import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
 import CustomFieldsEditor from './CustomFieldsEditor';
@@ -38,15 +36,28 @@ import { DeleteTicked, useDelete } from './DeleteRecords';
 import EditDetails from './EditDetails';
 import FormUpload from './FormUpload';
 import { EvaluatedBadge, EvaluationSummary, FinalChoice, HeadsSuggest, PanelCard } from './InterviewPanel';
+import InterviewRoomCard, { useInterviewRoom } from './InterviewRoomCard';
 import { AutoSchedule, SlotEditor } from './InterviewSchedule';
+import { StatusSelect, StatusTicked } from './Status';
 import { fmtSlot, fmtTime, fmtShortDate, toCsv, matchesQuery } from './memberHelpers';
 
 const IV_STATUS = {
   scheduled: { tone: 'info', icon: CalendarClock, label: 'Scheduled' },
-  done: { tone: 'ok', icon: Check, label: 'Interviewed' },
+  waiting: { tone: 'wait', icon: Hourglass, label: 'Waiting' },
+  in_progress: { tone: 'ok', icon: Video, label: 'In Progress' },
+  done: { tone: 'ok', icon: Check, label: 'Completed' },
   no_show: { tone: 'bad', icon: UserX, label: 'Did not join' },
   skipped: { icon: X, label: 'Skipped' },
 };
+const choice = (id) => [id, IV_STATUS[id].label, IV_STATUS[id].tone];
+// What the admin can choose. Waiting and In Progress only happen in the interview room.
+const TO_SCHEDULE = ['', 'To schedule'];
+const IV_CHOICES = [TO_SCHEDULE, ...['scheduled', 'done', 'no_show', 'skipped'].map(choice)];
+const EB_CHOICES = [['', 'Not decided'], ['selected', 'Selected', 'ok'], ['not_selected', 'Not selected', 'bad']];
+/** Those for someone whose interview stands at `status` now. */
+const ivChoices = (status) => (status === 'waiting'
+  ? IV_CHOICES.map((c) => (c[0] === 'scheduled' ? choice('waiting') : c))
+  : status === 'in_progress' ? [choice('in_progress'), ...IV_CHOICES] : IV_CHOICES);
 
 /* ---------------------------------------------------------------- settings and small editors */
 
@@ -288,7 +299,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [tab, setTab] = useState('all'); // all | to_schedule | interviews | eb
-  const [ivSub, setIvSub] = useState('all'); // all | scheduled | done | no_show | skipped
+  const [ivSub, setIvSub] = useState('all'); // all, or one of IV_STATUS
   const [ebSub, setEbSub] = useState('ranking'); // ranking | selected
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState(() => new Set());
@@ -315,6 +326,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   useEffect(() => {
     load();
   }, [load]);
+  const room = useInterviewRoom(Boolean(board) && tab === 'interviews', load, board);
 
   const runIv = async (key, job, body, okMsg) => {
     setBusyKey(key);
@@ -332,9 +344,6 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   };
   const update = (row, patch, okMsg) => runIv(row.id, 'update', { id: row.candidateId, patch }, okMsg);
   const closePanel = () => setPanel({ id: '', kind: '' });
-  const bulk = async (job, rows, okMsg) => {
-    if (await runIv('bulk', job, { ids: rows.map((r) => r.candidateId) }, okMsg)) setPicked(new Set());
-  };
   const del = useDelete({
     remove: (ids) => api('/api/admin?action=interview-delete', { method: 'POST', body: { ids } }),
     note: deleteNote,
@@ -385,6 +394,40 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const candidates = useMemo(() => everyone.filter((r) => r.recruitment), [everyone]);
   const toSchedule = candidates.filter((r) => !r.slotAt && !r.status);
   const interviews = candidates.filter((r) => r.slotAt || r.status);
+  // Waiting and in progress are what happens right now in the interview room, not something that is saved
+  const statusOf = (r) => {
+    if (room?.active?.interviewId === r.id) return 'in_progress';
+    return r.status === 'scheduled' && room?.queue.some((q) => q.interviewId === r.id && q.here) ? 'waiting' : r.status;
+  };
+  const saveStatus = async (rows, body, okMsg) => {
+    if (await runIv(rows.length === 1 ? rows[0].id : 'bulk', 'status', { ids: rows.map((r) => r.candidateId), ...body }, okMsg)) setPicked(new Set());
+  };
+  /** Any status of the interview by hand, for one or many. Whoever is in the interview room then leaves it. */
+  const setStatus = (rows, to) => {
+    const one = rows.length === 1 && rows[0];
+    const name = one ? one.customer?.name : `${rows.length} candidates`;
+    const inside = rows.find((r) => statusOf(r) === 'in_progress');
+    if (to === 'scheduled' && one && !inside && !(one.slotAt && Date.now() < waitClosesAt(one.slotAt, one.minutes || settings.minutes))) {
+      setPanel({ id: one.id, kind: 'time' });
+      showToast(`Set a new time below, and ${name} is Scheduled.`);
+      return;
+    }
+    const told = to === '' ? rows.filter((r) => r.notifiedAt).length : 0;
+    const open = to === 'done' ? rows.filter((r) => headsToEvaluate(board.panel || [], r.evaluations).length).length : 0;
+    const question = [
+      inside && `${inside.customer?.name} is in the interview room now and leaves the call.`,
+      to === '' && rows.some((r) => r.slotAt) && `${one ? 'The interview time is' : 'Their interview times are'} taken away.${told ? ` ${one ? 'They were' : `${told} of them were`} told the old time by email, and get a new email when you set another time.` : ''}`,
+      open > 0 && (one ? 'Not every head has saved an evaluation. Afterwards only you can add marks, under Evaluations.' : `${open} of them are not evaluated by every head yet. Afterwards only you can add marks, under Evaluations.`),
+    ].filter(Boolean).join(' ');
+    if (question && !window.confirm(`Change ${name} to "${IV_CHOICES.find(([id]) => id === to)[1]}"? ${question}`)) return;
+    saveStatus(rows, { status: to }, `${name}: ${IV_CHOICES.find(([id]) => id === to)[1]}.`);
+  };
+  const setBoardStatus = (rows, to) => {
+    const name = rows.length === 1 ? rows[0].customer?.name : `${rows.length} people`;
+    const leaving = to === 'selected' ? 0 : rows.filter((r) => r.ebStatus === 'selected').length;
+    if (leaving && !window.confirm(`Take ${rows.length === 1 ? name : `${leaving} of them`} off the Executive Board?`)) return;
+    saveStatus(rows, { ebStatus: to }, `${name}: ${EB_CHOICES.find(([id]) => id === to)[1]}.`);
+  };
   const ranked = candidates.filter((r) => r.rank).sort((a, b) => a.rank - b.rank);
   // Also members added by hand, who are not candidates and come first
   const onBoard = everyone.filter((r) => r.ebStatus === 'selected').sort((a, b) => (a.rank || 0) - (b.rank || 0));
@@ -396,14 +439,13 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const lists = {
     all: [...candidates].sort(byForm),
     to_schedule: [...toSchedule].sort(byForm).reverse(),
-    interviews: interviews.filter((r) => ivSub === 'all' || r.status === ivSub).sort(bySlot),
+    interviews: interviews.filter((r) => ivSub === 'all' || statusOf(r) === ivSub).sort(bySlot),
     eb: ebSub === 'ranking' ? ranked : onBoard,
   };
   const visible = lists[tab].filter((r) => matchesQuery(r, search));
   const ranking = tab === 'eb' && ebSub === 'ranking';
 
   const ticked = visible.filter((r) => picked.has(r.id));
-  const timed = ticked.filter((r) => r.slotAt && r.status === 'scheduled');
   const showsTimes = tab === 'interviews' && (ivSub === 'all' || ivSub === 'scheduled');
   const mailTo = ticked.length ? ticked.filter(ahead) : toEmail;
 
@@ -427,7 +469,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
     const rows = [[
       'Name', 'Roll No', 'Email', 'Phone', 'Year', 'Branch', 'Section', 'Membership ID', 'Plan',
       'Recruitment form sent', ...asked.map(([, label]) => label),
-      'Interview Time (IST)', 'Interview Status', 'Score /100', 'Rank', 'Executive Board', 'Final position',
+      'Interview ID', 'Interview Time (IST)', 'Interview Status', 'Score /100', 'Rank', 'Executive Board', 'Final position',
       'Final team', 'Teams recommended', 'Positions recommended', 'Heads who evaluated', ...sheets.flatMap((t) => [
         `${t.name} head`, ...t.questions.map((q) => `${t.name}: ${q.label} /${q.max}`), `${t.name}: total`, `${t.name}: best team`, `${t.name}: position`, `${t.name}: comments`,
       ]),
@@ -439,7 +481,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
       rows.push([
         c.name, c.rollNo, c.email, c.phone, c.year, c.branch, c.section, r.member?.id, r.planName,
         fmtSlot(r.recruitment?.submittedAt), ...asked.map(([id]) => answers.find((a) => a.id === id)?.value),
-        r.recruitment ? fmtSlot(r.slotAt) : '', r.recruitment ? IV_STATUS[r.status]?.label || 'To schedule' : r.source === 'manual' ? 'Added by hand' : 'Chosen without a form', r.score, r.rank,
+        r.recruitment ? r.id : '', r.recruitment ? fmtSlot(r.slotAt) : '', r.recruitment ? IV_STATUS[statusOf(r)]?.label || 'To schedule' : r.source === 'manual' ? 'Added by hand' : 'Chosen without a form', r.score, r.rank,
         r.ebStatus === 'selected' ? 'yes' : r.ebStatus === 'not_selected' ? 'no' : '', r.ebRole,
         r.team, suggested('team', r), suggested('position', r), r.evaluations?.length || '',
         ...sheets.flatMap((t) => {
@@ -559,12 +601,14 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
         />
       )}
 
+      {tab === 'interviews' && board && <InterviewRoomCard room={room} panel={board.panel || []} busy={busyKey} runIv={runIv} showToast={showToast} />}
+      {tab === 'interviews' && board && <PanelCard board={board} showToast={showToast} setPlace={setPlace} />}
       {tab === 'interviews' && (
         <div className="adm-hub-subfilters">
           <Tabs
             items={[
               { id: 'all', label: 'All', count: interviews.length },
-              ...Object.entries(IV_STATUS).map(([id, { label }]) => ({ id, label, count: interviews.filter((r) => r.status === id).length })),
+              ...Object.entries(IV_STATUS).map(([id, { label }]) => ({ id, label, count: interviews.filter((r) => statusOf(r) === id).length })),
             ]}
             value={ivSub}
             onChange={(v) => { setIvSub(v); setPicked(new Set()); closePanel(); }}
@@ -572,7 +616,6 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
           />
         </div>
       )}
-      {tab === 'interviews' && board && <PanelCard board={board} showToast={showToast} setPlace={setPlace} />}
 
       {tab === 'eb' && (
         <>
@@ -643,15 +686,9 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
 
       {visible.length > 0 && (
         <BulkBar rows={visible} picked={picked} setPicked={setPicked} hint={tab === 'to_schedule' ? 'Nobody ticked: everyone below gets a time' : 'Tick people to do something with many at once'}>
-          {tab === 'to_schedule' && (
-            <Button
-              size="sm" icon={X} disabled={!ticked.length || Boolean(busyKey)}
-              title="No interview for them. You can bring them back under Interviews."
-              onClick={() => bulk('skip', ticked, `${ticked.length} moved to Skipped (under Interviews).`)}
-            >
-              Skip ({ticked.length})
-            </Button>
-          )}
+          {tab === 'eb'
+            ? <StatusTicked count={ticked.length} choices={EB_CHOICES} disabled={Boolean(busyKey)} onPick={(to) => setBoardStatus(ticked, to)} />
+            : <StatusTicked count={ticked.length} choices={IV_CHOICES.filter(([id]) => !(tab === 'to_schedule' && (id === '' || id === 'scheduled')))} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />}
           {showsTimes && (
             <Button
               size="sm" icon={Send} disabled={!mailTo.length || Boolean(busyKey) || !canEmail}
@@ -659,19 +696,6 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
               onClick={() => window.confirm(`Email ${mailTo.length === 1 ? '1 student' : `${mailTo.length} students`} their interview time?`) && emailTimes(mailTo.map((r) => r.candidateId))}
             >
               Email times ({mailTo.length})
-            </Button>
-          )}
-          {showsTimes && (
-            <Button
-              size="sm" icon={CalendarX2} disabled={!timed.length || Boolean(busyKey)}
-              onClick={() => {
-                const told = timed.filter((r) => r.notifiedAt).length;
-                if (window.confirm(`Take the interview time away from ${timed.length === 1 ? '1 student' : `${timed.length} students`}? They go back to "To schedule".${told ? ` ${told} of them got an email with the old time. They get a new one when you set another time.` : ''}`)) {
-                  bulk('remove-times', timed, `${timed.length} moved back to To schedule.`);
-                }
-              }}
-            >
-              Remove times ({timed.length})
             </Button>
           )}
           <DeleteTicked rows={ticked.map(toDelete)} onAsk={del.ask} disabled={Boolean(busyKey)} />
@@ -705,7 +729,8 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
             <tbody>
               {visible.map((row) => {
                 const c = row.customer || {};
-                const st = IV_STATUS[row.status];
+                const status = statusOf(row);
+                const st = IV_STATUS[status];
                 const open = panel.id === row.id ? panel.kind : '';
                 const isBusy = busyKey === row.id;
                 const isCandidate = Boolean(row.recruitment);
@@ -746,11 +771,14 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
 
                       <td>
                         <div className="adm-hub-tracks">
+                          {tab === 'eb'
+                            ? <StatusSelect what="Executive Board" name={c.name} value={row.ebStatus || ''} choices={EB_CHOICES} disabled={isBusy} onPick={(to) => setBoardStatus([row], to)} />
+                            : <StatusSelect what="Interview" name={c.name} value={status || ''} choices={ivChoices(status)} disabled={isBusy} onPick={(to) => setStatus([row], to)} />}
                           <div className="adm-badges">
                             {row.score !== null && isCandidate && <Badge tone="info" icon={Star}>{row.score}/100</Badge>}
-                            {isCandidate && (st ? <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge> : <Badge>To schedule</Badge>)}
-                            {isEb && <Badge tone="ok" icon={Award}>EB</Badge>}
-                            {row.ebStatus === 'not_selected' && <Badge>Not selected</Badge>}
+                            {tab === 'eb' && isCandidate && (st ? <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge> : <Badge>To schedule</Badge>)}
+                            {tab !== 'eb' && isEb && <Badge tone="ok" icon={Award}>EB</Badge>}
+                            {tab !== 'eb' && row.ebStatus === 'not_selected' && <Badge>Not selected</Badge>}
                             {isCandidate && <EvaluatedBadge ivRow={row} heads={headCount} />}
                           </div>
                           {tab === 'all' && row.slotAt && <div className="adm-muted">{fmtSlot(row.slotAt)}</div>}
@@ -773,15 +801,9 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
 
                       <td>
                         <Actions>
-                          {isCandidate && row.status === 'scheduled' && (
-                            <Button size="sm" variant="primary" icon={Video} onClick={() => window.open(row.callLink, '_blank', 'noopener')}>Join call</Button>
-                          )}
                           {isCandidate && button('form', 'Full form', FileText)}
                           {isCandidate && tab !== 'eb' && button('time', row.slotAt ? 'Change time' : 'Set time', Clock)}
                           {isCandidate && tab !== 'to_schedule' && (row.slotAt || row.score !== null) && button('score', 'Evaluations', Star)}
-                          {tab === 'interviews' && row.status === 'scheduled' && (
-                            <Button size="sm" icon={UserX} disabled={isBusy} onClick={() => update(row, { status: 'no_show' }, `${c.name} marked Did not join.`)}>No show</Button>
-                          )}
                           {tab === 'interviews' && ahead(row) && canEmail && (
                             <Button
                               size="sm"
@@ -792,28 +814,6 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                               {row.notifiedAt ? 'Email again' : 'Email time'}
                             </Button>
                           )}
-                          {tab === 'to_schedule' && (
-                            <Button size="sm" icon={X} disabled={isBusy} onClick={() => update(row, { status: 'skipped' }, `${c.name} moved to Skipped (under Interviews).`)}>Skip</Button>
-                          )}
-                          {tab === 'interviews' && row.status === 'skipped' && (
-                            <Button size="sm" icon={Undo2} disabled={isBusy} onClick={() => update(row, { status: row.slotAt ? 'scheduled' : '' }, `${c.name} brought back.`)}>Bring back</Button>
-                          )}
-                          {tab === 'eb' && row.source !== 'manual' && (isEb ? (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              icon={UserMinus}
-                              disabled={isBusy}
-                              onClick={() =>
-                                window.confirm(`Remove ${c.name} from the Executive Board?`) &&
-                                update(row, { ebStatus: isCandidate ? 'not_selected' : '' }, `${c.name} removed from Executive Board.`)
-                              }
-                            >
-                              Remove EB
-                            </Button>
-                          ) : (
-                            <Button size="sm" variant="success" icon={UserPlus} disabled={isBusy} onClick={() => update(row, { ebStatus: 'selected' }, `${c.name} added to Executive Board.`)}>Make EB</Button>
-                          ))}
                           {button('edit', 'Edit details', Pencil)}
                           <Button size="sm" variant="danger" icon={Trash2} disabled={isBusy} onClick={() => del.ask([toDelete(row)])} aria-label={`Delete ${c.name}`}>Delete</Button>
                         </Actions>

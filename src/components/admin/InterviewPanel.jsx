@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, Copy, KeyRound, Mail, Pencil, Trash2, UsersRound, Video } from 'lucide-react';
+import { ClipboardCheck, Copy, KeyRound, Mail, Pencil, Trash2, UsersRound } from 'lucide-react';
 import { api } from '../../utils/api';
 import { TEAMS, headsToEvaluate, marksOf, maxOf, teamName, votesFor } from '../../utils/interviewPanel';
 import { Badge, Button, Field, FormActions } from './AdminUI';
@@ -58,7 +58,6 @@ export function PanelCard({ board, showToast, setPlace }) {
         <h3>Interview panel</h3>
         <div className="adm-pnl-buttons">
           <Button size="sm" icon={KeyRound} aria-expanded={links} onClick={() => setLinks(!links)}>{links ? 'Hide sign-in links' : 'Sign-in links'}</Button>
-          <a href="/interview" target="_blank" rel="noreferrer" className="adm-btn adm-btn--secondary adm-btn--sm"><Video aria-hidden="true" /> Open interviews</a>
         </div>
       </div>
       <p className="adm-head-text">
@@ -161,6 +160,7 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
 
   return (
     <div className="adm-evs">
+      <p className="adm-muted">Interview ID {ivRow.id}</p>
       {ivRow.score !== null && (
         <p>
           Average <strong>{ivRow.score} / 100</strong> from {sheets.length + older.length} {sheets.length + older.length === 1 ? 'evaluation' : 'evaluations'}.

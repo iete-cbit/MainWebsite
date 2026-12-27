@@ -52,6 +52,7 @@ async function store(current, content, keys, entry) {
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(current?.updatedAt || 0) + 1)).toISOString();
   const changed = { ...current?.changed, ...Object.fromEntries(keys.map((k) => [k, updatedAt])) };
   await setJSON(CONTENT_KEY, { content, updatedAt, changed });
+  recent = null;
   recent = { content, at: Date.now() };
 
   try {

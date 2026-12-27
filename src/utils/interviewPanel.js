@@ -114,20 +114,39 @@ export function interviewPanel(content) {
     .sort((a, b) => b.isHead - a.isHead);
 }
 
+/**
+ * The moderators of the interview room: they let candidates in and finish each interview. `chosen` are
+ * the ids the admin picked. Without any it is the Chairperson and the Vice Chairperson, or, when there
+ * are none, everyone on the panel who does not have to evaluate.
+ */
+export function moderatorsOf(panel, chosen) {
+  const picked = panel.filter((p) => chosen?.includes(p.id));
+  if (picked.length) return picked;
+  const chairs = panel.filter((p) => /^(vice[\s-]*)?chair/i.test(p.title));
+  const others = chairs.length ? chairs : panel.filter((p) => !p.isHead);
+  return others.length ? others : panel;
+}
+
+/** Candidates can enter the waiting room this many minutes before their time, and this long after it if the panel runs late. */
+export const WAIT_EARLY = 10;
+export const WAIT_LATE = 6 * 60;
+export const waitOpensAt = (slotAt) => new Date(slotAt).getTime() - WAIT_EARLY * 60000;
+export const waitClosesAt = (slotAt, minutes) => new Date(slotAt).getTime() + (minutes + WAIT_LATE) * 60000;
+
 /** The heads whose team has not evaluated this candidate yet. */
 export const headsToEvaluate = (panel, evaluations) =>
   panel.filter((p) => p.isHead && !(evaluations || []).some((e) => e.forTeam === p.teamId));
 
 /**
- * Where an interview stands right now: 'pending' (no time yet), 'scheduled', 'ongoing', 'missed' or 'finished'.
+ * Where an interview stands: 'pending' (no time yet), 'scheduled', 'waiting' (in the waiting room),
+ * 'ongoing', 'finished' or 'missed'. `room` is what the interview room says: who is in it and who waits.
  */
-export function stageOf({ slotAt, minutes, status }, now = Date.now()) {
+export function stageOf({ id, slotAt, status }, room) {
+  if (room?.active?.id === id) return 'ongoing';
   if (status === 'no_show') return 'missed';
   if (status === 'done') return 'finished';
   if (!slotAt) return 'pending';
-  const start = new Date(slotAt).getTime();
-  if (now < start) return 'scheduled';
-  return now < start + minutes * 60000 ? 'ongoing' : 'finished';
+  return room?.queue?.some((q) => q.id === id && q.here) ? 'waiting' : 'scheduled';
 }
 
 /** What the heads chose, a 'team' or a 'position', by how many chose it: [{ choice, votes }], most first. */

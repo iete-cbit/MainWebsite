@@ -291,7 +291,7 @@ function isRenewal(found, { row, rec }) {
 /** What happens to one student: { result, note, ask, save }. */
 function planMembership(student, ctx) {
   const { about, sent, likely, why, apart } = student;
-  const { members, hqStatus, choices, seen, added } = ctx;
+  const { members, stopped, hqStatus, choices, seen, added } = ctx;
   const options = optionsFrom(sent, ctx);
   const [newest] = options;
   const accepts = hqStatus === 'accepted';
@@ -324,6 +324,9 @@ function planMembership(student, ctx) {
     ];
     const { row, rec } = pick(ask) || newest;
     const mine = { id: idFor(row, members), signs: signsOf(row) };
+    if (stopped.has(mine.id)) {
+      return { ...about, result: 'problem', note: `Already here as ${stopped.get(mine.id).status === 'cancelled' ? 'Cancelled' : 'Payment pending'}. If that is wrong, change the status there.` };
+    }
     if (!isOpen(ask)) added.push(mine);
     return {
       ...about, result: 'new', note: notes.join(' '), ...(ask && { ask }),
@@ -391,11 +394,11 @@ function planMembership(student, ctx) {
  */
 export async function uploadApplications(body) {
   const hqStatus = ['in_process', 'accepted'].includes(body.hqStatus) ? body.hqStatus : 'applied';
-  const [{ content }, { members }] = await Promise.all([getPublished(), loadMembers()]);
+  const [{ content }, { members, stopped }] = await Promise.all([getPublished(), loadMembers()]);
   const { problems, students } = readStudents(body, members);
   // Two students with the same email, Aadhaar number or payment: worth a look, so the admin is told
   const seen = new Map(members.flatMap(({ rec }) => marksOf(rec).map(([what, value]) => [`${what}:${value}`, nameOf(rec)])));
-  const ctx = { plans: content.membershipPlans || [], members, hqStatus, choices: body.choices, seen, added: [], now: new Date().toISOString() };
+  const ctx = { plans: content.membershipPlans || [], members, stopped, hqStatus, choices: body.choices, seen, added: [], now: new Date().toISOString() };
   return finish(body, problems, students.map((student) => planMembership(student, ctx)));
 }
 

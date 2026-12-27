@@ -12,10 +12,12 @@
  */
 import crypto from 'node:crypto';
 import { route, sendJson, readBody, httpError } from './_lib/http.js';
-import { getRecord, markPaid, publicReceipt } from './_lib/records.js';
+import { cancelledAfter, getRecord, markPaid, publicReceipt } from './_lib/records.js';
 import { paymentMode, verifySignature } from './_lib/razorpay.js';
 import { getPublished } from './_lib/content.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
+
+const CANCELLED = 'This was cancelled. Please ask at the IETE desk.';
 
 export default route(async (req, res) => {
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
@@ -31,6 +33,7 @@ export default route(async (req, res) => {
     if (paymentMode() !== 'simulator' || record.paymentMode !== 'simulator') {
       throw httpError(400, 'Simulated payments are only allowed in local testing.');
     }
+    if (cancelledAfter(record, record.paymentId)) throw httpError(409, CANCELLED);
     const paid = alreadyPaid
       ? record
       : await markPaid(record, {
@@ -53,6 +56,7 @@ export default route(async (req, res) => {
     throw httpError(400, 'Payment signature verification failed.');
   }
 
+  if (cancelledAfter(record, paymentId)) throw httpError(409, CANCELLED);
   const paid = alreadyPaid ? record : await markPaid(record, { paymentId, mode: 'live' });
   const { content } = await getPublished();
   return sendJson(res, 200, {

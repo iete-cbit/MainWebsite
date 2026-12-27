@@ -113,7 +113,7 @@ export async function acceptMembership(rec, { sendEmails = true, ...body }) {
   const acceptedAt = parseFlexibleDate(body.acceptedAt) || new Date().toISOString();
   const expiresAt = parseFlexibleDate(body.expiresAt) || computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year);
   const ieteMemberId = clean(body.ieteMemberId ?? rec.ieteMemberId ?? '', 60);
-  Object.assign(rec, { hqStatus: 'accepted', acceptedAt, expiresAt, ieteMemberId, rejectedAt: '', rejectionReason: '' });
+  Object.assign(rec, { hqStatus: 'accepted', acceptedAt, expiresAt, ieteMemberId, rejectedAt: '', rejectionReason: '', stoppedAt: '' });
   if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
   const record = await saveRecord(rec);
   const activeRecord = await saveRecord(activeCopyOf(record));
@@ -134,16 +134,27 @@ export async function rejectMembership(rec, { reason: typed, sendEmails = true }
   return record;
 }
 
-/** Sent to IETE HQ, which has not answered yet. Also undoes an accept or reject pressed by mistake. */
-export async function processMembership(rec) {
-  if (rec.hqStatus === 'in_process') return rec;
-  // Their form, times and marks stay saved
-  Object.assign(rec, { hqStatus: 'in_process', processingAt: new Date().toISOString(), acceptedAt: '', expiresAt: '', rejectedAt: '', rejectionReason: '' });
+/**
+ * There is no answer from IETE HQ: 'applied' is New, 'in_process' was sent to them. Also undoes an accept or
+ * reject pressed by mistake. An accepted member stops being one, but their form, times and marks stay saved.
+ */
+export async function undecide(rec, hqStatus) {
+  if (rec.hqStatus === hqStatus) return rec;
+  const now = new Date().toISOString();
+  Object.assign(rec, {
+    hqStatus, processingAt: hqStatus === 'in_process' ? now : '', acceptedAt: '', expiresAt: '', rejectedAt: '', rejectionReason: '',
+    // A place on the Executive Board needs a membership, until this one is accepted again
+    stoppedAt: rec.hqStatus === 'accepted' ? now : rec.stoppedAt || '',
+  });
   if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
   await saveRecord(rec);
   await hdel(KINDS.activeMember, rec.id);
   return rec;
 }
+export const processMembership = (rec) => undecide(rec, 'in_process');
+
+/** For an application that is cancelled or not paid after all: nobody is a member with it. */
+export const endMembership = (rec) => (rec.hqStatus === 'accepted' ? undecide(rec, 'applied') : rec);
 
 /** Changes many applications, five at a time. Deleted and unpaid ones are skipped. */
 export async function changeMany(ids, change) {
@@ -171,7 +182,7 @@ export const isLive = ({ standing }) => standing === 'member' || standing === 'w
 const ORDER = { member: 0, waiting: 1, expired: 2, rejected: 2 };
 
 /**
- * Every paid membership: { members: [{ rec, standing, signs }], unpaid: roll numbers }. When a student
+ * Every paid membership: { members: [{ rec, standing, signs }], unpaid: roll numbers, stopped: Map of the others }. When a student
  * has more than one, the one that counts comes first: a valid one, one that waits, or else the newest.
  */
 export async function loadMembers() {
@@ -182,7 +193,7 @@ export async function loadMembers() {
     .filter(isPaid)
     .map((rec) => ({ rec, standing: standingOf(rec), signs: signsOf(membershipDetails(rec)) }))
     .sort((a, b) => ORDER[a.standing] - ORDER[b.standing] || String(b.rec.appliedAt || b.rec.createdAt || '').localeCompare(String(a.rec.appliedAt || a.rec.createdAt || '')));
-  return { members, unpaid: new Set(apps.filter((m) => m.status === 'pending').map((m) => rollOf(m.customer?.rollNo))) };
+  return { members, stopped: new Map(apps.filter((m) => !isPaid(m)).map((m) => [m.id, m])), unpaid: new Set(apps.filter((m) => m.status === 'pending').map((m) => rollOf(m.customer?.rollNo))) };
 }
 
 const indexes = new WeakMap(); // one per list of members, made when it is first needed

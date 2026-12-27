@@ -5,9 +5,11 @@
  *   POST logout
  *   GET  records&kind=    – all records of one kind, newest first
  *   POST update           – { kind, id, patch }
+ *   POST set-status       – { kind, ids, status } put orders, registrations, applications or requests in any status
  *   POST recheck          – { kind, id }  ask Razorpay whether a pending order was paid
  *   POST delete           – { kind, id } or { kind, ids }, with everything that belongs to them
- *   POST interview-*      – Executive Board interviews: times, emails, marks, seats, teams and positions
+ *   GET  interview-room   – who is in the interview room now, whose marks are saved, and who waits
+ *   POST interview-*      – Executive Board interviews: times, statuses, emails, marks, seats, teams and positions
  *   POST add-member       – record a member who paid offline
  *   POST edit-student     – { id, details } correct a student's details everywhere
  *   POST upload-*         – applications and recruitment forms from a spreadsheet, or accepted members
@@ -51,8 +53,6 @@ import {
   boardView,
   scheduleMany,
   scheduleOne,
-  removeTimes,
-  skipCandidates,
   emailTimes,
   updateRow,
   saveEvaluationAsAdmin,
@@ -67,6 +67,8 @@ import {
   acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
+import { roomForAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
+import { personIdOf, setStatus } from './_lib/statuses.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
 import { cancelMeeting, checkDelivery, meetingBoard, remind, saveMeeting, shareMeeting } from './_lib/meetings.js';
@@ -106,8 +108,8 @@ const PATCHABLE = {
     certificateTitle: 'text',
     certificateUrl: 'url',
   },
-  message: { status: ['new', 'handled'], adminNote: 'text' },
-  profile: { status: ['pending', 'rejected'], adminNote: 'text' },
+  message: { adminNote: 'text' },
+  profile: { adminNote: 'text' },
 };
 
 function cleanUrl(value) {
@@ -133,10 +135,6 @@ function setContactEmail(rec, value) {
 function applyPatch(rec, patch = {}) {
   const rules = PATCHABLE[rec.kind] || {};
   for (const [key, value] of Object.entries(patch)) {
-    if (key === 'status' && value === 'cancelled' && rec.status === 'pending') {
-      rec.status = 'cancelled';
-      continue;
-    }
     const rule = rules[key];
     if (!rule) throw httpError(400, `Cannot change ${key}.`);
     if (rule === 'text') rec[key] = clean(value, 500);
@@ -224,6 +222,8 @@ export default route(async (req, res) => {
     return sendJson(res, 200, await interviewBoard());
   }
 
+  if (action === 'interview-room' && req.method === 'GET') return sendJson(res, 200, await roomForAdmin());
+
   if (action === 'feedback' && req.method === 'GET') {
     const { event } = getQuery(req);
     return sendJson(res, 200, event ? await feedbackOf(event) : await feedbackOverview());
@@ -274,8 +274,7 @@ export default route(async (req, res) => {
     let out = null;
     if (job === 'settings') await saveInterviewSettings(body.settings || {});
     else if (job === 'schedule') await (Array.isArray(body.ids) ? scheduleMany : scheduleOne)(settings, body);
-    else if (job === 'remove-times') await removeTimes(settings, body.ids);
-    else if (job === 'skip') await skipCandidates(settings, body.ids);
+    else if (job === 'status') await setStatusAsAdmin(settings, body);
     else if (job === 'update') await updateRow(settings, body);
     else if (job === 'evaluation') await saveEvaluationAsAdmin(settings, body);
     else if (job === 'delete-evaluation') await deleteEvaluation(settings, body);
@@ -375,6 +374,8 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { record: saved });
   }
 
+  if (action === 'set-status') return sendJson(res, 200, await setStatus(body));
+
   if (action === 'accept-member') {
     const rec = await getRecord('membership', body.id);
     if (!isPaid(rec)) {
@@ -464,7 +465,7 @@ export default route(async (req, res) => {
     const rec = await getRecord('profile', body.id);
     if (rec.status === 'approved') throw httpError(400, 'Already approved.');
     const person = {
-      id: `person-${rec.id.toLowerCase()}`,
+      id: personIdOf(rec),
       name: rec.name,
       roleType: rec.roleType,
       title: rec.title,

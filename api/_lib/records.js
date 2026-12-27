@@ -67,6 +67,9 @@ export function publicReceipt(rec) {
   };
 }
 
+/** The admin cancelled this after it was paid with this payment. Hearing about the payment again changes nothing. */
+export const cancelledAfter = (rec, paymentId) => rec.status === 'cancelled' && Boolean(rec.paidAt) && rec.paymentId === paymentId;
+
 export async function markPaid(rec, { paymentId, mode }) {
   rec.status = 'paid';
   rec.paymentId = paymentId;

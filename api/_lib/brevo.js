@@ -471,7 +471,7 @@ export async function sendInterviewInviteEmail(rec, { when, was = '', minutes, r
   return sendSafe({
     to,
     subject: `${was ? 'New time for your' : 'Your'} CBIT IETE-ISF Executive Board interview: ${when}`,
-    textContent: `Hi ${name},\n\n${was ? `The time of your Executive Board interview (${round}) has changed. Please ignore the earlier time.` : `Thank you for sending the Executive Board recruitment form. Your interview (${round}) is a live video call.`}\n\n${was ? `Earlier time: ${was}\nNew time` : 'When'}: ${when} (India time)\nLength: about ${minutes} minutes\n\nHow to join: sign in to the Student Portal (${portalUrl}) with this email. A "Join interview" button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.\n\nIf you cannot make this time, reply to this email.`,
+    textContent: `Hi ${name},\n\n${was ? `The time of your Executive Board interview (${round}) has changed. Please ignore the earlier time.` : `Thank you for sending the Executive Board recruitment form. Your interview (${round}) is a live video call.`}\n\n${was ? `Earlier time: ${was}\nNew time` : 'When'}: ${when} (India time)\nLength: about ${minutes} minutes\n\nHow to join: sign in to the Student Portal (${portalUrl}) with this email. An "Enter waiting room" button appears there 10 minutes before your time. Stay in the waiting room until the panel lets you in. Use a phone or laptop with a camera and microphone, from a quiet place.\n\nIf you cannot make this time, reply to this email.`,
     htmlContent: emailShell(
       was ? 'Your Interview Has a New Time' : 'Your Executive Board Interview',
       `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, ${was ? 'the time of your Executive Board interview has changed. Please ignore the earlier time.' : 'thank you for sending the Executive Board recruitment form. Your interview is a <strong>live video call</strong>.'}</p>${detailRows([
@@ -479,7 +479,7 @@ export async function sendInterviewInviteEmail(rec, { when, was = '', minutes, r
         ...(was ? [['Earlier time', was]] : []),
         [was ? 'New time (India time)' : 'When (India time)', when],
         ['Length', `About ${minutes} minutes`],
-      ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <a href="${escapeHtml(portalUrl)}" style="color:#0304d2;font-weight:600;">Student Portal</a> with this email. A <strong>Join interview</strong> button appears there 10 minutes before your time. Use a phone or laptop with a camera and microphone, from a quiet place.</p><p style="font-size:13px;color:#475569;margin:10px 0 0;">If you cannot make this time, reply to this email.</p>`
+      ])}<p style="font-size:13px;color:#475569;margin:12px 0 0;">Sign in to the <a href="${escapeHtml(portalUrl)}" style="color:#0304d2;font-weight:600;">Student Portal</a> with this email. An <strong>Enter waiting room</strong> button appears there 10 minutes before your time. Stay in the waiting room until the panel lets you in. Use a phone or laptop with a camera and microphone, from a quiet place.</p><p style="font-size:13px;color:#475569;margin:10px 0 0;">If you cannot make this time, reply to this email.</p>`
     ),
   });
 }
@@ -493,8 +493,8 @@ const small = (text) => `<p style="font-size:12px;color:#64748b;line-height:1.6;
 export async function sendPanelLinkEmail({ to, name, title, canEvaluate, round, link }) {
   if (!brevoConfigured() || !to) return false;
   const does = canEvaluate
-    ? 'You can join every interview, ask questions, score each candidate and recommend a team and a position.'
-    : 'You can join every interview and ask questions. The five team heads give the scores.';
+    ? 'You join the interview room once for all interviews. There you can ask questions, score each candidate and recommend a team and a position.'
+    : 'You join the interview room once for all interviews, and can ask questions. The five team heads give the scores.';
   const privacy = 'This link signs you in as yourself, so please do not forward this email.';
   return sendSafe({
     to,

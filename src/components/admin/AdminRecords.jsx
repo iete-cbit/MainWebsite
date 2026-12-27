@@ -3,7 +3,6 @@ import {
   RefreshCw,
   Download,
   CheckCircle2,
-  Clock,
   CreditCard,
   XCircle,
   FlaskConical,
@@ -27,6 +26,7 @@ import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import QrCheckInScanner from './QrCheckInScanner';
 import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
 import { DeleteTicked, useDelete } from './DeleteRecords';
+import { StatusSelect, StatusTicked, choicesFor, questionBefore, sendStatus } from './Status';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -59,7 +59,7 @@ export function useRecords(kind) {
   /** Runs an admin action and updates the list with the returned record. */
   const run = async (action, body) => {
     const data = await api(`/api/admin?action=${action}`, { method: 'POST', body: { kind, ...body } });
-    if (data.record) replace(data.record);
+    [data.record, ...(data.records || [])].filter(Boolean).forEach(replace);
     return data;
   };
 
@@ -87,21 +87,10 @@ function toCsv(rows) {
   return rows.map((r) => r.map(esc).join(',')).join('\n');
 }
 
-function StatusBadge({ record }) {
-  const map = {
-    paid: { tone: 'ok', icon: CheckCircle2, label: 'Paid' },
-    confirmed: { tone: 'ok', icon: CheckCircle2, label: 'Confirmed' },
-    pending: { tone: 'wait', icon: Clock, label: 'Payment pending' },
-    cancelled: { icon: XCircle, label: 'Cancelled' },
-  };
-  const st = map[record.status] || map.pending;
-  return (
-    <>
-      <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge>
-      {record.paymentMode === 'simulator' && <Badge tone="info" icon={FlaskConical}>Test payment</Badge>}
-      {record.paymentMode === 'offline' && <Badge>Added offline</Badge>}
-    </>
-  );
+/** How it was paid, where that is not Razorpay. */
+function PaymentBadge({ record }) {
+  if (record.paymentMode === 'simulator') return <Badge tone="info" icon={FlaskConical}>Test payment</Badge>;
+  return record.paymentMode === 'offline' && isPaid(record) ? <Badge>Paid offline</Badge> : null;
 }
 
 /** Top of every record screen: title and buttons, then tabs, then search. */
@@ -201,33 +190,32 @@ function ChangeEmailButton({ id, current, busyId, act, onSave }) {
   );
 }
 
-function PendingActions({ rec, run, busyId, act }) {
-  if (rec.status !== 'pending') return null;
+function RecheckButton({ rec, run, busyId, act }) {
+  if (rec.status !== 'pending' || !rec.razorpayOrderId) return null;
   return (
-    <>
-      {rec.razorpayOrderId && (
-        <Button
-          size="sm"
-          icon={CreditCard}
-          disabled={busyId === rec.id}
-          title="Ask Razorpay if this was paid"
-          onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
-        >
-          Re-check
-        </Button>
-      )}
-      <Button
-        size="sm"
-        variant="danger"
-        icon={X}
-        disabled={busyId === rec.id}
-        title="Cancel this unpaid checkout"
-        onClick={() => act(rec.id, () => run('update', { id: rec.id, patch: { status: 'cancelled' } }), 'Marked as cancelled.')}
-      >
-        Cancel
-      </Button>
-    </>
+    <Button
+      size="sm"
+      icon={CreditCard}
+      disabled={busyId === rec.id}
+      title="Ask Razorpay if this was paid"
+      onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
+    >
+      Re-check
+    </Button>
   );
+}
+
+/**
+ * Changing the status of orders or registrations by hand: change([records], status).
+ * choices: every status of the list. ends: what stops when a paid one is cancelled.
+ */
+function useStatus({ choices, nameOf, ends, run, act, del }) {
+  return (list, to) => {
+    const name = list.length === 1 ? nameOf(list[0]) : `${list.length} of them`;
+    const question = questionBefore(list, to === 'pending' || to === 'cancelled' ? to : 'paid', { name, ends });
+    if (question && !window.confirm(question)) return;
+    act(list.length === 1 ? list[0].id : 'many', () => sendStatus(run, list.map((r) => r.id), to).finally(() => del.setPicked(new Set())), `${name}: ${choices.find(([id]) => id === to)[1]}.`);
+  };
 }
 
 /** Ticking and deleting orders or registrations. `what` is deleted, for the question. */
@@ -247,11 +235,13 @@ function useDeleteRecords({ run, reload, showToast, what }) {
 }
 
 /** The bar above orders or registrations. rows: what is shown now, [{ id, name, pending }] */
-function DeleteBar({ rows, del }) {
+function TickedBar({ rows, del, choices, busy, onStatus }) {
+  const ticked = rows.filter((r) => del.picked.has(r.id));
   return (
     <>
-      <BulkBar rows={rows} picked={del.picked} setPicked={del.setPicked} hint="Tick rows to delete them">
-        <DeleteTicked rows={rows.filter((r) => del.picked.has(r.id))} onAsk={del.ask} />
+      <BulkBar rows={rows} picked={del.picked} setPicked={del.setPicked} hint="Tick rows to change or delete them">
+        <StatusTicked count={ticked.length} choices={choices} disabled={busy} onPick={(to) => onStatus(ticked.map((r) => r.id), to)} />
+        <DeleteTicked rows={ticked} onAsk={del.ask} disabled={busy} />
       </BulkBar>
       {del.dialog}
     </>
@@ -271,6 +261,9 @@ function statusFilter(filter) {
 
 /* ---------------------------------------------------------------- Merch orders */
 
+const ORDER_STATUS = [['pending', 'Payment pending', 'wait'], ['to_collect', 'To hand over', 'info'], ['collected', 'Collected', 'ok'], ['cancelled', 'Cancelled', 'bad']];
+const orderStatus = (r) => (isPaid(r) ? (r.fulfilment === 'collected' ? 'collected' : 'to_collect') : r.status);
+
 export function OrdersAdmin({ showToast }) {
   const { records, loading, error, reload, run } = useRecords('merch');
   const [search, setSearch] = useState('');
@@ -279,12 +272,13 @@ export function OrdersAdmin({ showToast }) {
   const del = useDeleteRecords({ run, reload, showToast, what: 'The order disappears here and from the student portal.' });
   const nameOf = (r) => r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo;
   const toDelete = (r) => ({ id: r.id, name: `${r.id} (${nameOf(r) || 'no name'})`, pending: r.status === 'pending' });
+  const change = useStatus({ choices: ORDER_STATUS, nameOf: (r) => nameOf(r) || r.id, ends: 'The order leaves the list of things to hand over.', run, act, del });
 
   const inFilter = (id) => (r) =>
     id === 'to_collect'
       ? isPaid(r) && r.fulfilment !== 'collected'
       : id === 'collected'
-        ? r.fulfilment === 'collected'
+        ? isPaid(r) && r.fulfilment === 'collected'
         : statusFilter(id)(r);
   const filters = [
     { id: 'to_collect', label: 'To hand over' },
@@ -339,11 +333,13 @@ export function OrdersAdmin({ showToast }) {
         onRefresh={reload}
         onExport={exportCsv}
       />
-      {visible.length > 0 && <DeleteBar rows={visible.map(toDelete)} del={del} />}
+      {visible.length > 0 && (
+        <TickedBar rows={visible.map(toDelete)} del={del} choices={ORDER_STATUS} busy={Boolean(busyId)} onStatus={(ids, to) => change(visible.filter((r) => ids.includes(r.id)), to)} />
+      )}
       {visible.length === 0 ? (
         <Empty loading={loading} error={error}>No orders in this view.</Empty>
       ) : (
-        <RecordTable heads={['Order', 'Student and items', 'Payment', 'Actions']}>
+        <RecordTable heads={['Order', 'Student and items', 'Status', 'Actions']}>
           {visible.map((r) => {
             const collected = r.fulfilment === 'collected';
             const busy = busyId === r.id;
@@ -374,11 +370,9 @@ export function OrdersAdmin({ showToast }) {
                 </td>
                 <td>
                   <div className="adm-amount">{rupees(r.amount)}</div>
-                  <div className="adm-badges">
-                    <StatusBadge record={r} />
-                    {collected && <Badge tone="ok" icon={PackageCheck}>Collected</Badge>}
-                  </div>
-                  {r.paymentId && <div className="adm-muted mt-1">{r.paymentId}</div>}
+                  <StatusSelect name={nameOf(r) || r.id} value={orderStatus(r)} choices={choicesFor(r, ORDER_STATUS)} disabled={busy} onPick={(to) => change([r], to)} />
+                  <div className="adm-badges"><PaymentBadge record={r} /></div>
+                  {r.paymentId && r.status !== 'pending' && <div className="adm-muted mt-1">{r.paymentId}</div>}
                 </td>
                 <td>
                   <Actions stack>
@@ -403,7 +397,7 @@ export function OrdersAdmin({ showToast }) {
                           Mark collected
                         </Button>
                       ))}
-                    <PendingActions {...{ rec: r, run, busyId, act }} />
+                    <RecheckButton {...{ rec: r, run, busyId, act }} />
                     <ChangeEmailButton
                       {...{ id: r.id, current: r.customer?.email, busyId, act }}
                       onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
@@ -422,6 +416,9 @@ export function OrdersAdmin({ showToast }) {
 
 /* ---------------------------------------------------------------- Fest registrations */
 
+const PASS_STATUS = [['pending', 'Payment pending', 'wait'], ['confirmed', 'Confirmed', 'ok'], ['checked_in', 'Checked in', 'ok'], ['cancelled', 'Cancelled', 'bad']];
+const passStatus = (r) => (isPaid(r) ? (r.checkedIn ? 'checked_in' : 'confirmed') : r.status);
+
 export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
   const { siteData } = useSiteData();
   const { records, loading, error, reload, run, replace } = useRecords('fest');
@@ -432,6 +429,7 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
   const [busyId, act] = useAction(showToast);
   const del = useDeleteRecords({ run, reload, showToast, what: 'The registration and its entry pass stop working.' });
   const toDelete = (r) => ({ id: r.id, name: `${r.teamName || r.leader?.name || r.id} (${r.eventName || r.id})`, pending: r.status === 'pending' });
+  const change = useStatus({ choices: PASS_STATUS, nameOf: (r) => r.teamName || r.leader?.name || r.id, ends: 'The entry pass stops working.', run, act, del });
   const [editingPassId, setEditingPassId] = useState('');
   const [passDraft, setPassDraft] = useState({
     slot: '',
@@ -602,7 +600,9 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
         />
       )}
 
-      {visible.length > 0 && <DeleteBar rows={visible.map(toDelete)} del={del} />}
+      {visible.length > 0 && (
+        <TickedBar rows={visible.map(toDelete)} del={del} choices={PASS_STATUS} busy={Boolean(busyId)} onStatus={(ids, to) => change(visible.filter((r) => ids.includes(r.id)), to)} />
+      )}
       {visible.length === 0 ? (
         <Empty loading={loading} error={error}>
           {lockedEvent ? 'No registrations in this view.' : 'No registrations in this view.'}
@@ -642,9 +642,9 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
                   </td>
                   <td>
                     <div className="adm-amount">{r.amount === 0 ? 'Free' : rupees(r.amount)}</div>
+                    <StatusSelect name={r.teamName || r.leader?.name || r.id} value={passStatus(r)} choices={choicesFor(r, PASS_STATUS)} disabled={busy} onPick={(to) => change([r], to)} />
                     <div className="adm-badges">
-                      <StatusBadge record={r} />
-                      {r.checkedIn && <Badge tone="ok" icon={UserCheck}>Checked in</Badge>}
+                      <PaymentBadge record={r} />
                       {(r.certificateIssued || r.certificateUrl || r.checkedIn) && (
                         <Badge tone="info" icon={Check}>Certificate ready</Badge>
                       )}
@@ -677,7 +677,7 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
                           </Button>
                         </>
                       )}
-                      <PendingActions {...{ rec: r, run, busyId, act }} />
+                      <RecheckButton {...{ rec: r, run, busyId, act }} />
                       <ChangeEmailButton
                         {...{ id: r.id, current: r.leader?.email, busyId, act }}
                         onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
@@ -726,6 +726,8 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
 }
 
 /* ---------------------------------------------------------------- Inbox */
+
+const PROFILE_STATUS = [['pending', 'Waiting', 'wait'], ['approved', 'Listed', 'ok'], ['rejected', 'Declined', 'bad']];
 
 export function InboxAdmin({ showToast, setPlace }) {
   const { applyServerChange } = useSiteData();
@@ -776,6 +778,15 @@ export function InboxAdmin({ showToast, setPlace }) {
       const { sent } = await api('/api/chat?action=admin-invite', { method: 'POST', body: { personId: data.person.id, how: 'email' } }).catch(() => ({}));
       return sent;
     }, (sent) => `${p.name} is now listed. ${sent ? 'They got an invitation to chat by email.' : 'Send them an invitation under Chats.'}`);
+
+  const setProfile = (p, status) => {
+    if (status === 'approved') return approve(p);
+    if (p.status === 'approved' && !window.confirm(`Take ${p.name} off People? They disappear from Chat with a Student, and what you changed about them there is lost.`)) return undefined;
+    return act(p.id, async () => {
+      const { removed, updatedAt } = await sendStatus(profiles.run, [p.id], status);
+      if (removed) applyServerChange((content) => ({ ...content, directory: content.directory.filter((x) => x.id !== removed) }), updatedAt);
+    }, `${p.name}: ${PROFILE_STATUS.find(([id]) => id === status)[1]}.`);
+  };
 
   const del = (store, rec) =>
     window.confirm('Delete this permanently?') &&
@@ -915,7 +926,7 @@ export function InboxAdmin({ showToast, setPlace }) {
                       variant={isNew ? 'primary' : 'secondary'}
                       icon={isNew ? Check : Undo2}
                       disabled={busyId === m.id}
-                      onClick={() => act(m.id, () => messages.run('update', { id: m.id, patch: { status: isNew ? 'handled' : 'new' } }))}
+                      onClick={() => act(m.id, () => sendStatus(messages.run, [m.id], isNew ? 'handled' : 'new'))}
                     >
                       {isNew ? 'Mark handled' : 'Mark as new'}
                     </Button>
@@ -938,11 +949,7 @@ export function InboxAdmin({ showToast, setPlace }) {
               <div key={p.id} className="adm-item is-top">
                 <div className="adm-item-body">
                   <div>
-                    <h3>
-                      {p.name}{' '}
-                      {p.status === 'approved' && <Badge tone="ok" icon={CheckCircle2}>Listed</Badge>}
-                      {p.status === 'rejected' && <Badge>Declined</Badge>}
-                    </h3>
+                    <h3>{p.name}</h3>
                     <div>{[p.roleType, p.batch, p.title, p.wing, p.email].filter(Boolean).join(' · ')}</div>
                     {p.topics && <div>Topics: {p.topics}</div>}
                     <p className="mt-2 text-sm text-slate-700">{p.bio}</p>
@@ -954,6 +961,7 @@ export function InboxAdmin({ showToast, setPlace }) {
                   </div>
                 </div>
                 <Actions stack>
+                  <StatusSelect name={p.name} value={p.status} choices={PROFILE_STATUS} disabled={busyId === p.id} onPick={(to) => setProfile(p, to)} />
                   {p.status === 'approved' && (
                     <Button size="sm" icon={MessageCircle} onClick={() => setPlace({ tab: 'chats' })}>Open Chats</Button>
                   )}
@@ -967,7 +975,7 @@ export function InboxAdmin({ showToast, setPlace }) {
                       size="sm"
                       icon={X}
                       disabled={busyId === p.id}
-                      onClick={() => act(p.id, () => profiles.run('update', { id: p.id, patch: { status: 'rejected' } }), 'Request declined.')}
+                      onClick={() => setProfile(p, 'rejected')}
                     >
                       Decline
                     </Button>

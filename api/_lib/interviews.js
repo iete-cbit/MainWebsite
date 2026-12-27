@@ -18,7 +18,8 @@ import { getJSON, setJSON, hdel, hfind, hget, hgetall, hset } from './store.js';
 import { KINDS, saveRecord } from './records.js';
 import { httpError, clean, inGroups, isEmail, makeId } from './http.js';
 import { emailsOn, normalizeEmail } from './memberAuth.js';
-import { getPublished } from './content.js';
+import { getPublished, getRecentContent } from './content.js';
+import { touch } from './live.js';
 import { sendInterviewInviteEmail } from './brevo.js';
 import {
   DEFAULT_POSITIONS, TEAMS, TEAM_NAMES, headsToEvaluate, interviewPanel, marksOf, maxOf, officialForm, teamName, topChoice,
@@ -30,6 +31,9 @@ import { currentStudyYear, yearByRoll, yearDoubt, yearName } from '../../src/uti
 import { normalizeCustomFields } from '../../src/utils/dhyuthi.js';
 
 const EVALUATIONS = 'records:evaluation';
+// What a head has typed but not saved yet, and who is in the waiting room (see interviewRoom.js)
+export const DRAFTS = 'records:evaluation_draft';
+export const WAITING = 'records:interview_wait';
 
 export const SETTINGS_KEY = 'interviews:settings';
 
@@ -44,6 +48,8 @@ export const DEFAULT_SETTINGS = {
   dayEnd: '22:00',
   offDays: [],
   positions: DEFAULT_POSITIONS,
+  // Who lets candidates in and finishes each interview; empty for the usual ones (see moderatorsOf)
+  moderators: [],
   resultsPublished: false,
   // The form students send to be interviewed
   recruitment: { open: true, questions: DEFAULT_QUESTIONS },
@@ -61,7 +67,8 @@ export const DEFAULT_SETTINGS = {
   ],
 };
 
-const STATUSES = ['scheduled', 'done', 'no_show', 'skipped'];
+const STATUSES = ['', 'scheduled', 'done', 'no_show', 'skipped'];
+const EB_STATUSES = ['', 'selected', 'not_selected'];
 
 export function roundKey(round) {
   return String(round || 'round').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'round';
@@ -144,6 +151,9 @@ export async function saveSettings(input = {}) {
   if (['minutes', 'gap', 'dayStart', 'dayEnd', 'offDays'].some((key) => input[key] !== undefined)) {
     Object.assign(next, cleanTimetable(input, current));
   }
+  if (input.moderators !== undefined) {
+    next.moderators = [...new Set((Array.isArray(input.moderators) ? input.moderators : []).map((id) => clean(id, 80)).filter(Boolean))].slice(0, 20);
+  }
   if (input.positions !== undefined) next.positions = cleanPositions(input.positions);
   if (input.callServer !== undefined) {
     const host = clean(input.callServer, 120).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '') || DEFAULT_SETTINGS.callServer;
@@ -164,18 +174,19 @@ export async function saveSettings(input = {}) {
     for (const team of TEAMS) if (input.forms?.[team.id] !== undefined) next.forms[team.id] = cleanForm(input.forms[team.id], team);
   }
   await setJSON(SETTINGS_KEY, next);
+  touch('rows');
   return next;
 }
 
-/** Students can join from 10 minutes before their time until 30 minutes after it should have ended. */
-export const JOIN_EARLY_MS = 10 * 60 * 1000;
-export const JOIN_LATE_MS = 30 * 60 * 1000;
-
 const slotEnd = (row, settings) => new Date(row.slotAt).getTime() + (row.minutes || settings.minutes) * 60 * 1000;
 
-/** Interviewed once every team's head has scored them, or once their time is over and someone has. */
+/**
+ * An interview in the interview room is done once the moderator finishes it. One that never was there,
+ * because the admin filled in the marks, is done once every team's head has scored it, or once its time
+ * is over and someone has.
+ */
 export function statusOf(row, evaluations, panel, settings) {
-  if (!evaluations.length || row.status === 'done' || row.status === 'skipped') return row.status || '';
+  if (!evaluations.length || row.startedAt || row.status === 'done' || row.status === 'skipped') return row.status || '';
   if (row.status === 'no_show') return 'done';
   return !headsToEvaluate(panel, evaluations).length || !row.slotAt || Date.now() > slotEnd(row, settings) ? 'done' : row.status || '';
 }
@@ -189,21 +200,11 @@ export const evaluationsOf = (interviewId) => hfind(EVALUATIONS, 'interviewId', 
 export const evaluationsInRound = (settings) => hfind(EVALUATIONS, 'round', roundKey(settings.round));
 
 /** Saves a board row without the parts that are worked out when it is read. */
-function saveRow({ unsaved, evaluations, recruitment, member, ...row }) {
-  return saveRecord(row);
+async function saveRow({ unsaved, evaluations, recruitment, member, ...row }) {
+  const saved = await saveRecord(row);
+  touch('rows');
+  return saved;
 }
-
-/** Hard to guess, so only the student and the panel know where the call is. */
-function newRoom() {
-  return `CBIT-IETE-Interview-${crypto.randomBytes(9).toString('base64url')}`;
-}
-
-export function callUrl(rec) {
-  return rec?.callUrl || (rec?.room ? `/interview/${encodeURIComponent(rec.candidateId)}` : '');
-}
-
-/** Another public call with the same name, for when the one inside our page does not work. */
-export const backupCallUrl = (rec) => rec?.callUrl || (rec?.room ? `https://meet.jit.si/${rec.room}` : '');
 
 export function averageScore(rec, criteria) {
   const own = rec?.evaluations || [];
@@ -231,8 +232,38 @@ export function safeCustomer(c = {}) {
   };
 }
 
-/** Rejected, or back in process after an accept by mistake: not on the board until the membership is accepted. */
-const lostMembership = (app) => app?.hqStatus === 'rejected' || app?.hqStatus === 'in_process';
+/** Rejected, cancelled, or not accepted any more: not on the board until the membership is accepted again. */
+const lostMembership = (app) =>
+  Boolean(app) && (app.hqStatus === 'rejected' || app.hqStatus === 'in_process' || Boolean(app.stoppedAt) || app.status === 'pending' || app.status === 'cancelled');
+
+/** An accepted member who sent the recruitment form, with their interview, if it was saved before. */
+function candidateRow(key, form, app, existing) {
+  return {
+    ...(existing || {
+      id: `${key}__${form.candidateId}`,
+      kind: 'interview',
+      round: key,
+      candidateId: form.candidateId,
+      source: 'application',
+      // The membership has the newest email; the form has the year they are in now
+      customer: { ...safeCustomer(app?.customer || form.customer), year: form.customer?.year || '' },
+      planName: form.planName || '',
+      appliedAt: form.submittedAt,
+      status: '',
+      scores: {},
+      ebStatus: '',
+      unsaved: true,
+    }),
+    recruitment: { submittedAt: form.submittedAt, answers: form.answers || [] },
+    member: {
+      id: form.candidateId, planName: form.planName || '', acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '',
+      year: yearName(app ? currentStudyYear(app) : 0) || form.customer?.year || '', // the year they are in today
+      yearDoubt: app ? yearDoubt(app) : '',
+    },
+  };
+}
+
+const onBoardWithoutForm = (rec, app) => rec.source === 'manual' || (rec.ebStatus === 'selected' && !lostMembership(app));
 
 /**
  * Everyone in this round: the candidates, plus Executive Board members who are not candidates
@@ -261,37 +292,12 @@ export async function loadBoard(settings, waiting = []) {
     mine.delete(form.candidateId);
     // Members added straight to the active list have no application
     if (app && app.hqStatus !== 'accepted') {
-      if (app.hqStatus !== 'rejected') waiting.push(form);
+      if (app.hqStatus !== 'rejected' && app.status !== 'cancelled') waiting.push(form);
       continue;
     }
-    rows.push({
-      ...(existing || {
-        id: `${key}__${form.candidateId}`,
-        kind: 'interview',
-        round: key,
-        candidateId: form.candidateId,
-        source: 'application',
-        // The membership has the newest email; the form has the year they are in now
-        customer: { ...safeCustomer(app?.customer || form.customer), year: form.customer?.year || '' },
-        planName: form.planName || '',
-        appliedAt: form.submittedAt,
-        status: '',
-        scores: {},
-        ebStatus: '',
-        unsaved: true,
-      }),
-      recruitment: { submittedAt: form.submittedAt, answers: form.answers || [] },
-      member: {
-        id: form.candidateId, planName: form.planName || '', acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '',
-        year: yearName(app ? currentStudyYear(app) : 0) || form.customer?.year || '', // the year they are in today
-        yearDoubt: app ? yearDoubt(app) : '',
-      },
-    });
+    rows.push(candidateRow(key, form, app, existing));
   }
-  for (const rec of mine.values()) {
-    if (rec.source !== 'manual' && (rec.ebStatus !== 'selected' || lostMembership(appOf.get(rec.candidateId)))) continue;
-    rows.push(rec);
-  }
+  for (const rec of mine.values()) if (onBoardWithoutForm(rec, appOf.get(rec.candidateId))) rows.push(rec);
   return rows.map((row) => {
     const own = evaluations.filter((e) => e.interviewId === row.id);
     return { ...row, evaluations: own, status: statusOf(row, own, panel, settings) };
@@ -304,7 +310,6 @@ export function boardView(rows, settings) {
     .map((r) => ({
       ...r,
       score: averageScore(r, settings.criteria),
-      callLink: callUrl(r),
     }))
     .map(({ unsaved, ...r }) => r);
   const ranked = scored
@@ -316,43 +321,69 @@ export function boardView(rows, settings) {
   return scored;
 }
 
+const notInRound = () => httpError(404, 'This applicant is not in the current interview round.');
+
 function rowIn(rows, candidateId) {
   const row = rows.find((r) => r.candidateId === String(candidateId || ''));
-  if (!row) throw httpError(404, 'This applicant is not in the current interview round.');
+  if (!row) throw notInRound();
   return row;
 }
 
 /** The same, but only for someone who can be interviewed: there is no interview without a recruitment form. */
-function candidateIn(rows, candidateId) {
-  const row = rowIn(rows, candidateId);
+function mustBeCandidate(row) {
   if (!row.recruitment) throw httpError(400, `${row.customer?.name || 'This person'} has not sent the recruitment form, so there is no interview.`);
   return row;
 }
 
-export const getCandidate = async (settings, candidateId) => candidateIn(await loadBoard(settings), candidateId);
+/** One candidate as on the board, without reading everybody else. */
+export async function getCandidate(settings, candidateId) {
+  const key = roundKey(settings.round);
+  const id = `${key}__${String(candidateId || '')}`;
+  const [app, form, existing, evaluations, panel] = await Promise.all([
+    hget(KINDS.membership, String(candidateId || '')), hget(KINDS.recruitment, id), hget(KINDS.interview, id), evaluationsOf(id),
+    // Waiting candidates ask for this all the time, and it only decides whether everyone has scored them
+    getRecentContent().then(interviewPanel),
+  ]);
+  if (form?.candidateId ? app && app.hqStatus !== 'accepted' : !existing?.candidateId || !onBoardWithoutForm(existing, app)) throw notInRound();
+  const row = mustBeCandidate(form?.candidateId ? candidateRow(key, form, app, existing) : existing);
+  return { ...row, evaluations, status: statusOf(row, evaluations, panel, settings) };
+}
+
+/** The candidate is in the interview room for the first time, or the moderator finished the interview. */
+export const startInterview = (row) => saveRow({ ...row, startedAt: row.startedAt || new Date().toISOString() });
+export const finishInterview = (row, by) => saveRow({ ...row, status: 'done', finishedAt: new Date().toISOString(), finishedBy: by });
 
 /** Gives a row its interview time, or takes it away when there is no `ms`. */
 function setSlot(row, ms, minutes) {
   const slotAt = ms ? new Date(ms).toISOString() : '';
+  const isNew = row.slotAt !== slotAt;
   // The student has to be told about any change
-  if (row.slotAt !== slotAt || row.minutes !== minutes) row.notifiedAt = '';
+  if (isNew || row.minutes !== minutes) row.notifiedAt = '';
   row.slotAt = slotAt;
   if (!ms) {
     if (row.status === 'scheduled') row.status = '';
     return row;
   }
   row.minutes = minutes;
-  row.room = row.room || newRoom();
   // Also someone who was skipped or did not join: with a time they are interviewed after all
   if (row.status !== 'done') row.status = 'scheduled';
+  else if (isNew && ms > Date.now()) {
+    // A finished interview is held once more. The marks stay, and can be changed then.
+    Object.assign(row, { status: 'scheduled', startedAt: row.startedAt || new Date().toISOString(), finishedAt: '', finishedBy: '' });
+  }
   return row;
+}
+
+function someOf(ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+  if (!list.length) throw httpError(400, 'Choose at least one candidate.');
+  if (list.length > 200) throw httpError(400, 'Choose at most 200 candidates at a time.');
+  return list;
 }
 
 /** The candidates behind `ids`, in that order. One wrong id refuses them all, so nothing is half done. */
 function candidatesIn(rows, ids) {
-  const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
-  if (!list.length) throw httpError(400, 'Choose at least one candidate.');
-  if (list.length > 200) throw httpError(400, 'Choose at most 200 candidates at a time.');
+  const list = someOf(ids);
   const byId = new Map(rows.filter((r) => r.recruitment).map((r) => [r.candidateId, r]));
   if (list.some((id) => !byId.has(id))) {
     throw httpError(400, 'Only accepted members who sent the recruitment form can have an interview. Refresh this page and choose again.');
@@ -399,18 +430,6 @@ export async function scheduleOne(settings, { id, slotAt, minutes }) {
   return saveRow(setSlot(row, ms, cleanLength(minutes || row.minutes || settings.minutes)));
 }
 
-/** Takes the times of these candidates away again. */
-export async function removeTimes(settings, ids) {
-  const rows = candidatesIn(await loadBoard(settings), ids);
-  await inGroups(rows.map((row) => setSlot(row, 0, row.minutes)), 10, saveRow);
-}
-
-/** Leaves these candidates out of the interviews, for example when 100 apply and only the best forms are invited. */
-export async function skipCandidates(settings, ids) {
-  const rows = candidatesIn(await loadBoard(settings), ids);
-  await inGroups(rows, 10, (row) => saveRow({ ...row, status: 'skipped' }));
-}
-
 /**
  * Emails students their interview time: those in `ids`, or everyone who was not told yet.
  * → { sent, failed: [names] }. Whoever could not be emailed stays on the list of emails to send.
@@ -438,36 +457,53 @@ export async function emailTimes(settings, ids, portalUrl) {
 const seatsTaken = (rows) => rows.filter((r) => r.ebStatus === 'selected').length;
 
 /** The Executive Board never gets more people than it has seats, however they are put on it. */
-function needsFreeSeat(settings, rows) {
-  if (seatsTaken(rows) < settings.ebSeats) return;
-  throw httpError(400, `The Executive Board is full: all ${settings.ebSeats} seats are taken. Take someone off the board first, or change the number of seats under Settings.`);
+function needsFreeSeats(settings, rows, wanted = 1) {
+  const free = settings.ebSeats - seatsTaken(rows);
+  if (wanted <= free) return;
+  throw httpError(400, free > 0
+    ? `Only ${free} of the ${settings.ebSeats} seats on the Executive Board ${free === 1 ? 'is' : 'are'} free. Choose fewer people, or change the number of seats under Settings.`
+    : `The Executive Board is full: all ${settings.ebSeats} seats are taken. Take someone off the board first, or change the number of seats under Settings.`);
 }
 
-export async function updateRow(settings, { id, patch = {} }) {
+/** A row in the status the admin chose, whatever it was before. The form and the marks stay. */
+function inStatus(row, status) {
+  if (!status) setSlot(row, 0, row.minutes);
+  const now = new Date().toISOString();
+  const over = status === 'done';
+  return {
+    ...row, status,
+    finishedAt: over ? row.finishedAt || now : '',
+    finishedBy: over ? row.finishedBy || 'Admin' : '',
+    // Someone with marks counts as interviewed, so that statusOf keeps to this status
+    startedAt: row.evaluations.length ? row.startedAt || now : '',
+  };
+}
+
+/**
+ * The admin decides how it stands with these people: their interview (`status`, '' being without a time)
+ * or their place on the Executive Board (`ebStatus`). One wrong id refuses them all. → their rows
+ */
+export async function setStatuses(settings, { ids, status, ebStatus }) {
   const rows = await loadBoard(settings);
-  // An Executive Board member who is not a candidate has a post and a team, but no interview
-  const row = ('status' in patch || 'callUrl' in patch ? candidateIn : rowIn)(rows, id);
+  if (ebStatus !== undefined) {
+    if (!EB_STATUSES.includes(ebStatus)) throw httpError(400, 'Invalid Executive Board status.');
+    // Also those without a recruitment form, who only have a place on the board
+    const chosen = someOf(ids).map((id) => rowIn(rows, id)).filter((row) => row.ebStatus !== ebStatus);
+    if (ebStatus === 'selected') needsFreeSeats(settings, rows, chosen.length);
+    return inGroups(chosen, 10, (row) => saveRow({ ...row, ebStatus }));
+  }
+  if (!STATUSES.includes(status)) throw httpError(400, 'Invalid interview status.');
+  const chosen = candidatesIn(rows, ids);
+  const without = status === 'scheduled' ? chosen.filter((row) => !row.slotAt).map((row) => row.customer?.name || row.candidateId) : [];
+  if (without.length) throw httpError(400, `No interview time yet: ${without.join(', ')}. Set a time, and they are scheduled.`);
+  return inGroups(chosen, 10, (row) => saveRow(inStatus(row, status)));
+}
+
+/** Someone's post and team on the Executive Board, or a note about them. */
+export async function updateRow(settings, { id, patch = {} }) {
+  const row = rowIn(await loadBoard(settings), id);
   for (const [key, value] of Object.entries(patch)) {
-    if (key === 'status') {
-      if (value !== '' && !STATUSES.includes(value)) throw httpError(400, 'Invalid interview status.');
-      row.status = value;
-    } else if (key === 'callUrl') {
-      const s = clean(value, 400);
-      if (s) {
-        let ok = false;
-        try {
-          ok = new URL(s).protocol === 'https:';
-        } catch {
-          ok = false;
-        }
-        if (!ok) throw httpError(400, 'Paste a full https:// meeting link.');
-      }
-      row.callUrl = s;
-    } else if (key === 'ebStatus') {
-      if (!['', 'selected', 'not_selected'].includes(value)) throw httpError(400, 'Invalid Executive Board status.');
-      if (value === 'selected' && row.ebStatus !== 'selected') needsFreeSeat(settings, rows);
-      row.ebStatus = value;
-    } else if (key === 'ebRole') {
+    if (key === 'ebRole') {
       row.ebRole = clean(value, 60);
     } else if (key === 'team') {
       const team = clean(value, 60);
@@ -482,7 +518,7 @@ export async function updateRow(settings, { id, patch = {} }) {
   return saveRow(row);
 }
 
-const evaluationId = (row, person) => `${row.id}__${person.teamId}__${person.id}`;
+export const evaluationId = (row, person) => `${row.id}__${person.teamId}__${person.id}`;
 
 /** Checks and saves what `person` thinks of an applicant. `form` is the one the marks were given on. */
 async function storeEvaluation(settings, row, person, form, { marks, comment, team, position }, more = {}) {
@@ -528,6 +564,7 @@ async function storeEvaluation(settings, row, person, form, { marks, comment, te
     ...more,
   };
   await hset(EVALUATIONS, recordId, evaluation);
+  touch();
   return evaluation;
 }
 
@@ -538,6 +575,7 @@ async function storeEvaluation(settings, row, person, form, { marks, comment, te
 export async function saveEvaluation(settings, person, input) {
   if (!person?.isHead) throw httpError(403, 'Only the team heads can evaluate candidates.');
   const row = await getCandidate(settings, input.id);
+  if (row.status === 'done') throw httpError(409, 'This interview is finished, so its marks cannot be changed here any more.');
   if (person.email && ownsRow(row, normalizeEmail(person.email))) throw httpError(403, 'You cannot evaluate yourself.');
   if (row.status === 'skipped' || (!row.slotAt && !row.status)) throw httpError(400, 'This interview is not scheduled yet.');
   return storeEvaluation(settings, row, person, settings.forms[person.teamId], input);
@@ -567,6 +605,7 @@ export async function deleteEvaluation(settings, input) {
   const row = await getCandidate(settings, input.id);
   if (!row.evaluations.some((e) => e.id === input.evaluationId)) throw httpError(404, 'This evaluation is not there any more. Refresh this page.');
   await hdel(EVALUATIONS, input.evaluationId);
+  touch();
 }
 
 /**
@@ -581,6 +620,11 @@ export async function deleteRecruitmentOf(candidateId, round = '') {
     await Promise.all(mine.map((r) => hdel(collection, r.id)));
     deleted += mine.length;
   }
+  for (const collection of [DRAFTS, WAITING]) {
+    const mine = (await hfind(collection, 'candidateId', candidateId)).filter((r) => !round || r.round === round);
+    await Promise.all(mine.map((r) => hdel(collection, r.id)));
+  }
+  touch('rows');
   return deleted > 0;
 }
 
@@ -658,7 +702,7 @@ export async function addManualMember(settings, body = {}) {
   if (known && (known.source !== 'manual' || known.ebStatus === 'selected')) {
     throw httpError(400, `${known.customer?.name || 'Someone'} is already on the interview board with this email or roll number. Mark them as Executive Board there.`);
   }
-  needsFreeSeat(settings, rows);
+  needsFreeSeats(settings, rows);
   const key = roundKey(settings.round);
   const candidateId = known?.candidateId || makeId('EB');
   return saveRecord({
@@ -708,7 +752,7 @@ export async function studentInterview(email) {
     slotAt: rec.slotAt || '',
     minutes: rec.minutes || settings.minutes,
     status,
-    joinUrl: rec.slotAt && status === 'scheduled' ? callUrl(rec) : '',
+    joinUrl: rec.slotAt && status === 'scheduled' ? `/interview/${encodeURIComponent(rec.candidateId)}` : '',
     result: published ? rec.ebStatus || '' : '',
     ebRole: isEB ? rec.ebRole || '' : '',
     team: isEB ? rec.team || '' : '',
@@ -754,7 +798,7 @@ export async function syncInterviewWithMembership(
       dirty = true;
     }
   }
-  return dirty ? saveRecord(rec) : rec;
+  return dirty ? saveRow(rec) : rec;
 }
 
 /** True when this email belongs to a published Executive Board member of the current round. */

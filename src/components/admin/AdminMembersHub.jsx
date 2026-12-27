@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
-  Clock,
   CreditCard,
   Download,
   FlaskConical,
@@ -29,13 +28,14 @@ import { DeleteTicked, useDelete } from './DeleteRecords';
 import Duplicates, { findDuplicates, liveRolls } from './Duplicates';
 import EditDetails from './EditDetails';
 import FormUpload from './FormUpload';
+import { StatusSelect, StatusTicked, choicesFor, questionBefore, sendStatus } from './Status';
 import { fmtShortDate, todayIst, toCsv, rupees, matchesQuery } from './memberHelpers';
 
 /* ---------------------------------------------------------------- small parts */
 
 function PaymentBadge({ rec }) {
   if (!rec) return null;
-  if (rec.paymentMode === 'simulator') {
+  if (rec.paymentMode === 'simulator' && isPaid(rec)) {
     return (
       <>
         <Badge tone="ok" icon={CheckCircle2}>Paid</Badge>
@@ -43,12 +43,7 @@ function PaymentBadge({ rec }) {
       </>
     );
   }
-  if (rec.status === 'paid' || rec.status === 'confirmed') {
-    return <Badge tone="ok" icon={CheckCircle2}>{rec.amount === 0 ? 'Confirmed' : 'Paid'}</Badge>;
-  }
-  if (rec.status === 'pending') return <Badge tone="wait" icon={Clock}>Payment pending</Badge>;
-  if (rec.status === 'cancelled') return <Badge tone="bad" icon={XCircle}>Cancelled</Badge>;
-  return null;
+  return isPaid(rec) ? <Badge tone="ok" icon={CheckCircle2}>{rec.amount === 0 ? 'Confirmed' : 'Paid'}</Badge> : null;
 }
 
 /** The year they are in now, not the one they applied in. */
@@ -92,7 +87,7 @@ const DECISIONS = [
 /**
  * One decision for many students: the ticked ones, or everyone shown when nobody is ticked. Under
  * "All paid", everyone means those who still wait: earlier decisions only change when they are ticked.
- * Unpaid ones can only be deleted (`children`), and only when they are ticked.
+ * What `children` do, such as deleting, is only for ticked ones. Unpaid ones have nothing to decide.
  */
 function DecideMany({ view, rows, picked, setPicked, canEmail, busy, onDecide, children }) {
   const [open, setOpen] = useState('');
@@ -118,7 +113,7 @@ function DecideMany({ view, rows, picked, setPicked, canEmail, busy, onDecide, c
   };
 
   const hint = unpaid
-    ? 'Tick applications to delete them'
+    ? 'Tick applications to change or delete them'
     : view === 'all'
       ? 'Nobody ticked: the buttons are for everyone who still waits'
       : 'Nobody ticked: the buttons are for everyone in this list';
@@ -166,7 +161,7 @@ function BulkCards({ rows, picked, setPicked, busy, onCard, children }) {
   // Only members with an application have an HQ card
   const ids = rows.filter((r) => picked.has(r.id) && r.app).map((r) => r.id);
   return (
-    <BulkBar {...{ rows, picked, setPicked }} hint="Tick members to mark their HQ cards or delete them">
+    <BulkBar {...{ rows, picked, setPicked }} hint="Tick members to change or delete them">
       <Button size="sm" icon={IdCard} disabled={!ids.length || busy} onClick={() => onCard(ids, true)}>
         Mark card issued ({ids.length})
       </Button>
@@ -373,6 +368,15 @@ function CertificateEditor({ row, busy, onSave, onDone }) {
 
 /* ---------------------------------------------------------------- the two screens */
 
+const STATUS = [
+  ['pending', 'Payment pending', 'wait'], ['applied', 'New', 'info'], ['in_process', 'In process', 'wait'],
+  ['accepted', 'Accepted', 'ok'], ['rejected', 'Rejected', 'bad'], ['cancelled', 'Cancelled', 'bad'],
+];
+const some = (...ids) => STATUS.filter(([id]) => ids.includes(id));
+// The decision is about paid applications: an unpaid one becomes New first
+const statusesOf = (row) => choicesFor(row.app, row.isPaid ? STATUS : some('pending', 'applied', 'cancelled'));
+const STOPS = 'Their membership stops, and they leave EB recruitment and the Executive Board until you accept them again.';
+
 const APPLICATION_VIEWS = [
   { id: 'all', label: 'All paid', has: (r) => r.isPaid },
   { id: 'applied', label: 'New', has: (r) => r.isPaid && r.hqStatus === 'applied' },
@@ -522,18 +526,30 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
       okMsg
     );
 
-  const markInProcess = (row) => {
-    const { name } = row.customer;
-    if (row.hqStatus === 'accepted' && !window.confirm(`Put ${name || row.id} back in process? Their membership stops, and they leave EB recruitment and the Executive Board until you accept them again.`)) return;
-    runAction(
-      row.id,
+  /** Any status by hand, for one or many. Accept and Reject first ask for the dates or the reason. */
+  const setStatus = (rows, to) => {
+    if (to === 'accepted' || to === 'rejected') return setPanel({ id: rows[0].id, kind: to === 'accepted' ? 'accept' : 'reject' });
+    const name = rows.length === 1 ? toDelete(rows[0]).name : `${rows.length} applications`;
+    const words = STATUS.find(([id]) => id === to)[1];
+    const members = rows.filter((r) => r.hqStatus === 'accepted').length;
+    const stops = to === 'pending' || to === 'cancelled';
+    const question = [
+      questionBefore(rows.map((r) => r.app), stops ? to : 'paid', { name, ends: members > 0 && STOPS }),
+      !stops && members > 0 && `Put ${rows.length === 1 ? name : `${members} member${members === 1 ? '' : 's'}`} back to ${words}? ${STOPS}`,
+    ].filter(Boolean).join(' ');
+    if (question && !window.confirm(question)) return undefined;
+    return runAction(
+      rows.length === 1 ? rows[0].id : 'bulk',
       async () => {
-        const res = await api('/api/admin?action=process-members', { method: 'POST', body: { ids: [row.id] } });
-        appStore.replace(res.records[0]);
-        activeStore.reload();
-        closePanel();
+        try {
+          await sendStatus(appStore.run, rows.map((r) => r.id), to);
+        } finally {
+          activeStore.reload();
+          setPicked(new Set());
+          closePanel();
+        }
       },
-      `${name || row.id}'s membership is in process.`
+      `${name}: ${words}.`
     );
   };
 
@@ -675,6 +691,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
           busy={busyKey === 'bulk'}
           onCard={(ids, issued) => bulk('bulk-card-issued', { ids, issued }, (res) => `Marked ID card ${issued ? 'issued' : 'pending'} for ${res.updated} member${res.updated === 1 ? '' : 's'}.`)}
         >
+          <StatusTicked count={ticked.filter((r) => r.app).length} choices={some('applied', 'in_process', 'cancelled')} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked.filter((r) => r.app), to)} />
           <DeleteTicked rows={ticked.map(toDelete)} onAsk={del.ask} disabled={Boolean(busyKey)} />
         </BulkCards>
       ) : (
@@ -688,6 +705,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
           busy={busyKey === 'bulk' && (progress || 'Saving...')}
           onDecide={decideMany}
         >
+          <StatusTicked label="Other status" count={ticked.length} choices={some('applied', 'pending', 'cancelled').filter(([id]) => id !== current.id)} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />
           <DeleteTicked rows={ticked.map(toDelete)} onAsk={del.ask} disabled={Boolean(busyKey)} />
         </DecideMany>
       ))}
@@ -710,7 +728,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
               <tr>
                 <th scope="col">ID / Date</th>
                 <th scope="col">Student</th>
-                <th scope="col">{isActive ? 'HQ card' : 'Membership'}</th>
+                <th scope="col">Membership</th>
                 <th scope="col">{isActive ? 'Actions' : 'IETE HQ decision'}</th>
               </tr>
             </thead>
@@ -723,6 +741,9 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                   <Button size="sm" disabled={isBusy} aria-expanded={open === kind} onClick={() => setPanel(open === kind ? { id: '', kind: '' } : { id: row.id, kind })} {...props}>
                     {label}
                   </Button>
+                );
+                const pick = row.app && (
+                  <StatusSelect name={toDelete(row).name} value={row.hqStatus} choices={statusesOf(row)} disabled={isBusy} onPick={(to) => setStatus([row], to)} />
                 );
                 return (
                   <React.Fragment key={row.id}>
@@ -749,6 +770,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                         <div className="adm-hub-tracks">
                           {isActive ? (
                             <>
+                              {row.app ? pick : <div className="adm-badges"><Badge tone="ok" icon={CheckCircle2}>Accepted</Badge></div>}
                               <div className="adm-badges">{row.cardIssued ? <Badge tone="ok" icon={IdCard}>Card issued</Badge> : <Badge>Card pending</Badge>}</div>
                               {row.app && (
                                 <label className="adm-check mt-1">
@@ -764,13 +786,8 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                             </>
                           ) : (
                             <>
-                              <div className="adm-badges">
-                                {row.hqStatus === 'accepted' && <Badge tone="ok" icon={CheckCircle2}>Accepted</Badge>}
-                                {row.hqStatus === 'rejected' && <Badge tone="bad" icon={XCircle}>Rejected</Badge>}
-                                {row.isPaid && row.hqStatus === 'applied' && <Badge tone="info">New</Badge>}
-                                {row.isPaid && row.hqStatus === 'in_process' && <Badge tone="wait" icon={Hourglass}>In process</Badge>}
-                                <PaymentBadge rec={row.app} />
-                              </div>
+                              {pick}
+                              <div className="adm-badges"><PaymentBadge rec={row.app} /></div>
                               {row.planName && <div className="adm-muted">{row.planName}</div>}
                               {row.amount > 0 && <div className="adm-amount">{rupees(row.amount)}</div>}
                               {row.hqStatus === 'in_process' && row.app.processingAt && <div className="adm-muted">In process since {fmtShortDate(row.app.processingAt)}</div>}
@@ -783,25 +800,20 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                         <Actions stack={!isActive}>
                           {!isActive && row.isPaid && row.hqStatus !== 'accepted' && button('accept', 'Accept Membership', { variant: 'success', icon: Check })}
                           {!isActive && row.isPaid && row.hqStatus !== 'in_process' && (
-                            <Button size="sm" variant="wait" icon={Hourglass} disabled={isBusy} onClick={() => markInProcess(row)}>In Process</Button>
+                            <Button size="sm" variant="wait" icon={Hourglass} disabled={isBusy} onClick={() => setStatus([row], 'in_process')}>In Process</Button>
                           )}
                           {!isActive && row.isPaid && row.hqStatus !== 'rejected' && button('reject', 'Reject Membership', { variant: 'danger', icon: X })}
                           {isActive && row.app && button('cert', 'Certificate')}
                           {isActive && row.app && button('hqId', 'HQ ID')}
-                          {!isActive && row.app.status === 'pending' && (
-                            <>
-                              {row.app.razorpayOrderId && (
-                                <Button
-                                  size="sm"
-                                  icon={CreditCard}
-                                  disabled={isBusy}
-                                  onClick={() => runAction(row.id, () => appStore.run('recheck', { id: row.id }), (o) => o?.message || 'Status updated from Razorpay.').then(reload)}
-                                >
-                                  Re-check payment
-                                </Button>
-                              )}
-                              <Button size="sm" variant="danger" icon={X} disabled={isBusy} onClick={() => update(row, { status: 'cancelled' }, 'Marked cancelled.')}>Cancel</Button>
-                            </>
+                          {!isActive && row.app.status === 'pending' && row.app.razorpayOrderId && (
+                            <Button
+                              size="sm"
+                              icon={CreditCard}
+                              disabled={isBusy}
+                              onClick={() => runAction(row.id, () => appStore.run('recheck', { id: row.id }), (o) => o?.message || 'Status updated from Razorpay.').then(reload)}
+                            >
+                              Re-check payment
+                            </Button>
                           )}
                           <div className="adm-actions-line">
                             {row.app && button('details', 'Details', { 'aria-label': `Details of ${toDelete(row).name}` })}

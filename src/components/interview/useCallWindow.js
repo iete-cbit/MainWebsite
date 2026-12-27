@@ -7,6 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *
  * Jitsi reports what happens in the call by messages to the page around it. Those messages are
  * wrapped as { postis: true, scope, method, params }; both sides first say "__ready__" to each other.
+ *
+ * The interview room is locked with a password (`lock`), which changes after every candidate. Our page
+ * types it in when the call asks for it, so nobody ever sees or needs it.
  */
 const SCOPE = 'jitsi_meet_external_api_0';
 const BUTTONS = [
@@ -44,6 +47,8 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
     ...pictures(role === 'candidate' ? 540 : 360, 24),
     'userInfo.displayName': shownName({ name, title, role }),
   };
+  // Everyone stays in the one interview room
+  if (role !== 'guest' && role !== 'member') Object.assign(settings, { 'config.hideAddRoomButton': true, 'config.breakoutRooms': { hideAddRoomButton: true } });
   // Public servers may make everyone a moderator: candidates and guests get no buttons to mute or remove others
   if (role === 'candidate' || role === 'guest') {
     Object.assign(settings, {
@@ -56,19 +61,32 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
   return `https://${server}/${encodeURIComponent(room)}#jitsi_meet_external_api_id=0&${hash}`;
 }
 
-/** phase: 'joining' | 'in' | 'slow' (still not in after a while) | 'over' */
-export function useCallWindow(server) {
+/**
+ * phase: 'joining' | 'in' | 'slow' (still not in after a while) | 'over'
+ * lock:  { key, keeper, out }. The password; whether this person sets it (the panel does, candidates do
+ *        not); and who must leave the call, by their id there.
+ */
+export function useCallWindow(server, lock) {
   const frame = useRef(null);
-  const others = useRef(new Set());
+  const others = useRef(new Map());
+  const rules = useRef(lock);
+  rules.current = lock;
   const [phase, setPhase] = useState('joining');
-  const [count, setCount] = useState(1);
+  const [me, setMe] = useState('');
+  const [people, setPeople] = useState([]); // the others: { id, name, since }
+  const [locked, setLocked] = useState(false); // the call asked for the password
 
   const send = useCallback(
     (method, params) => frame.current?.contentWindow?.postMessage(JSON.stringify({ postis: true, scope: SCOPE, method, params }), `https://${server}`),
     [server]
   );
 
+  const command = useCallback((name, ...data) => send('message', { type: 'event', data: { name, data } }), [send]);
+
   useEffect(() => {
+    let asked = 0;
+    let trying = 0;
+    const show = () => setPeople([...others.current.values()]);
     const hello = String(Math.random());
     const answered = new Set();
     const greet = setInterval(() => send('__ready__', hello), 500);
@@ -95,31 +113,62 @@ export function useCallWindow(server) {
       if (message.method !== 'message' || !event?.name) return;
       if (event.name === 'video-conference-joined') {
         // The others were already announced, just before this
+        clearTimeout(trying);
+        setLocked(false);
+        setMe(String(event.id || ''));
         setPhase('in');
         // Everyone in equal tiles, instead of one big picture
-        send('message', { type: 'event', data: { name: 'set-tile-view', data: [true] } });
-      } else if (event.name === 'participant-joined' || event.name === 'participant-left') {
-        if (event.name === 'participant-joined') others.current.add(event.id);
-        else others.current.delete(event.id);
-        setCount(1 + others.current.size);
+        command('set-tile-view', true);
+      } else if (event.name === 'password-required' && rules.current) {
+        // Again when it was wrong: it may have changed a moment ago
+        clearTimeout(trying);
+        trying = setTimeout(() => command('password', rules.current.key), asked ? 1500 : 0);
+        asked += 1;
+        setLocked(true);
+      } else if (event.name === 'participant-joined') {
+        others.current.set(event.id, { id: event.id, name: event.displayName || '', since: Date.now() });
+        show();
+      } else if (event.name === 'participant-left' || event.name === 'participant-kicked-out') {
+        others.current.delete(event.name === 'participant-left' ? event.id : event.kicked?.id);
+        show();
+      } else if (event.name === 'display-name-change' && others.current.has(event.id)) {
+        others.current.set(event.id, { ...others.current.get(event.id), name: event.displayname || event.displayName || '' });
+        show();
       } else if (event.name === 'video-conference-left') {
         others.current.clear();
-        setCount(1);
+        show();
       } else if (event.name === 'video-ready-to-close') setPhase('over');
     };
     window.addEventListener('message', heard);
     return () => {
       clearInterval(greet);
       clearTimeout(slow);
+      clearTimeout(trying);
       window.removeEventListener('message', heard);
     };
-  }, [server, send]);
+  }, [server, send, command]);
+
+  // The panel keeps the room locked. Several of them setting the same password does no harm.
+  const { key, keeper, out } = lock || {};
+  useEffect(() => {
+    if (phase === 'in' && keeper && key) command('password', key);
+  }, [phase, keeper, key, command]);
+
+  // Whoever had to leave does so by themself. If not, the call removes them after a few seconds.
+  const leaving = keeper ? people.filter((p) => out?.includes(p.id)).map((p) => p.id).join() : '';
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setInterval(() => leaving.split(',').forEach((id) => command('kick-participant', id)), 4000);
+    return () => clearInterval(timer);
+  }, [leaving, command]);
 
   /** Hangs up before the window goes, or the others would still see this person for a while. */
   const hangUp = useCallback(() => {
-    send('message', { type: 'event', data: { name: 'video-hangup', data: [] } });
+    command('video-hangup');
     setTimeout(() => setPhase('over'), 1500);
-  }, [send]);
+  }, [command]);
 
-  return { frame, phase, count, hangUp };
+  const remove = useCallback((id) => command('kick-participant', id), [command]);
+
+  return { frame, phase, me, people, count: 1 + people.length, locked, hangUp, remove };
 }

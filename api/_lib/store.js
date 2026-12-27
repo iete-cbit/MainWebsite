@@ -224,6 +224,41 @@ export async function setJSON(key, value, ttlSeconds) {
   writeFile(db);
 }
 
+/**
+ * Saves `value` only when nobody else changed it since it was read: `rev` is the `rev` of what was read,
+ * or undefined when there was nothing. Of two people who press a button at the same moment, one gets
+ * false. The database decides this, so it also holds when two copies of the server are running.
+ */
+export async function swapJSON(key, value, rev) {
+  assertConfigured();
+  const mode = storageMode();
+  const next = { ...value, rev: (rev || 0) + 1 };
+  if (mode === 'postgres') {
+    const row = { value: next, updated_at: new Date().toISOString() };
+    const saved = rev
+      ? await supaFetch(`/rest/v1/iete_kv?key=eq.${encodeURIComponent(key)}&${encodeURIComponent('value->>rev')}=eq.${rev}&select=key`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(row),
+      })
+      : await supaFetch('/rest/v1/iete_kv?on_conflict=key&select=key', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+        body: JSON.stringify({ key, ...row, expires_at: null }),
+      });
+    return saved?.length === 1;
+  }
+  if (mode === 'redis') {
+    const script = "local c=redis.call('GET',KEYS[1]) local r='0' if c then r=tostring(cjson.decode(c).rev) end if r~=ARGV[1] then return 0 end redis.call('SET',KEYS[1],ARGV[2]) return 1";
+    return (await redis(['EVAL', script, '1', key, String(rev || 0), JSON.stringify(next)])) === 1;
+  }
+  const db = readFile();
+  if ((db.kv[key]?.rev || 0) !== (rev || 0)) return false;
+  db.kv[key] = next;
+  writeFile(db);
+  return true;
+}
+
 export async function del(key) {
   assertConfigured();
   const mode = storageMode();

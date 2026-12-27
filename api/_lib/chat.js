@@ -762,12 +762,12 @@ export async function adminInvite(req, body) {
   return { ok: true, sent, link: body.how === 'email' ? undefined : link };
 }
 
-/** Closes a report: 'fine' (nothing wrong, not counted) or 'handled'. */
+/** Closes a report: 'fine' (nothing wrong, not counted) or 'handled'. 'open' opens it again. */
 export async function adminCloseReport(body) {
   await inTurn(`chat:${body.id}`, async () => {
     const chat = await hget(CHATS, clean(body.id, 40));
     if (!chat?.report) throw httpError(404, 'This report was not found.');
-    chat.report.done = body.result === 'fine' ? 'fine' : 'handled';
+    chat.report.done = body.result === 'open' ? '' : body.result === 'fine' ? 'fine' : 'handled';
     if (body.pause) {
       const asker = await hget(USERS, chat.asker);
       if (asker) await saveUser({ ...asker, status: 'paused', pausedAt: new Date().toISOString(), pausedBy: 'admin' });
