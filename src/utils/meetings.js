@@ -36,6 +36,9 @@ export function meetingStage(meeting, now = Date.now()) {
 
 export const STAGE_WORDS = { scheduled: 'Scheduled', open: 'Starts soon', live: 'Happening now', over: 'Finished', cancelled: 'Cancelled' };
 
+/** The page of a meeting for people outside the group, once the admin shared it. */
+export const guestPath = (meeting) => `/meetings/${encodeURIComponent(meeting.id)}#guest=${meeting.guestKey}`;
+
 export const canJoin = (meeting, now = Date.now()) => meeting.status !== 'cancelled' && now >= opensAt(meeting) && now <= closesAt(meeting);
 
 const inIndia = (moment, options) => new Date(moment).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...options });

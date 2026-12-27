@@ -1,7 +1,8 @@
 /**
  * /api/meeting?action=...  Online meetings, for the members (see _lib/meetings.js)
  *   GET  home          – the signed-in member's meetings
- *   POST open | join   – { id, token }  one meeting; `token` comes from the link in our email
+ *   POST open | join   – { id, token, guest, name }  one meeting; `token` comes from the link in our
+ *                        email, `guest` from the link the admin shared with someone outside the group
  */
 import { route, sendJson, readBody, httpError, getQuery } from './_lib/http.js';
 import { joinMeeting, myMeetings, openMeeting } from './_lib/meetings.js';

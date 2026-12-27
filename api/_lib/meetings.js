@@ -6,6 +6,8 @@
  * removing someone there takes effect at once. The call uses the same server as the interviews, but its
  * own rooms, records and rules: nothing here touches an interview.
  *
+ * For one meeting, the admin can also share a link with people outside the group (`guestKey`).
+ *
  * Records: `meeting`, one per meeting. `meeting_mail`, one per meeting: whom it was emailed to. That is a
  * record of its own, so changing a meeting while emails go out never loses who was told.
  * `meeting_delivery`, one per meeting: what Brevo says became of each email.
@@ -14,12 +16,12 @@ import crypto from 'node:crypto';
 import { clean, httpError, makeId } from './http.js';
 import { del, hdel, hget, hgetall, hset, incrWithTtl } from './store.js';
 import { KINDS, saveRecord } from './records.js';
-import { uidOf } from './memberAuth.js';
+import { safeEqual, uidOf } from './memberAuth.js';
 import { makeToken, readToken, siteOrigin } from './chat.js';
 import { getPublished } from './content.js';
 import { brevoConfigured, emailResults, sendMeetingEmail } from './brevo.js';
 import { getSettings } from './interviews.js';
-import { signedInPerson } from './panel.js';
+import { panelIsIn, signedInPerson } from './panel.js';
 import { interviewPanel } from '../../src/utils/interviewPanel.js';
 import {
   MEETING_GROUPS, OPENS_BEFORE, canJoin, closesAt, endOf, meetingDay, meetingGroup, meetingGroupsOf, meetingHours, meetingTime, opensAt,
@@ -99,6 +101,8 @@ export async function meetingBoard() {
   };
 }
 
+const newRoom = () => `CBIT-IETE-Meeting-${crypto.randomBytes(9).toString('base64url')}`;
+
 export async function saveMeeting({ id, group, title, startsAt, minutes, about }) {
   const before = id ? await meetingById(id) : null;
   const name = clean(title, 100);
@@ -119,7 +123,7 @@ export async function saveMeeting({ id, group, title, startsAt, minutes, about }
     group,
     status: 'scheduled',
     // Hard to guess, and only given to members of the group
-    room: `CBIT-IETE-Meeting-${crypto.randomBytes(9).toString('base64url')}`,
+    room: newRoom(),
     createdAt: new Date().toISOString(),
     ...before,
     title: name,
@@ -135,6 +139,20 @@ export async function cancelMeeting({ id, cancelled }) {
   const meeting = await meetingById(id);
   if (endOf(meeting) <= Date.now()) throw httpError(400, 'This meeting is already over.');
   await saveRecord({ ...meeting, status: cancelled ? 'cancelled' : 'scheduled' });
+  return meetingBoard();
+}
+
+/** Turns the link for guests on or off. A link that was turned off never works again: the next one is new. */
+export async function shareMeeting({ id, on }) {
+  const meeting = await meetingById(id);
+  if (!on) {
+    // Before the call opens nobody has its room yet, or only from an earlier time: they need the new one
+    await saveRecord({ ...meeting, guestKey: '', room: canJoin(meeting) ? meeting.room : newRoom() });
+  } else {
+    if (meeting.status === 'cancelled') throw httpError(400, 'This meeting is cancelled.');
+    if (endOf(meeting) <= Date.now()) throw httpError(400, 'This meeting is already over.');
+    if (!meeting.guestKey) await saveRecord({ ...meeting, guestKey: crypto.randomBytes(12).toString('base64url') });
+  }
   return meetingBoard();
 }
 
@@ -256,46 +274,63 @@ export async function myMeetings(req) {
   };
 }
 
-/**
- * Who opens a meeting: whoever is signed in, or the person our email was sent to. That link works for this
- * one meeting, and only while its person is still in the group with the same email.
- */
-async function whoOpens(req, meeting, token) {
-  const { person, signedIn } = await signedInPerson(req);
-  if (isIn(person, meeting)) return { person, signedIn };
+/** The member our email was sent to. Its link works for one meeting, while they are in the group with that email. */
+async function memberOfEmail(meeting, token) {
   const link = token ? readToken(clean(token, 2000), 'meeting') : null;
-  if (link?.meeting === meeting.id) {
-    const invited = (await getContent()).directory.find((p) => p.id === link.person && p.email && uidOf(p.email) === link.uid);
-    if (isIn(invited, meeting)) return { person: invited, signedIn };
+  if (link?.meeting !== meeting.id) return null;
+  const invited = (await getContent()).directory.find((p) => p.id === link.person && p.email && uidOf(p.email) === link.uid);
+  return isIn(invited, meeting) ? invited : null;
+}
+
+/**
+ * One meeting and who opens it: the signed-in member, the member our email was sent to, or a guest with the
+ * link that the admin shared. Everybody else gets nothing back, not even whether there is such a meeting.
+ */
+async function findFor(req, { id, token, guest }) {
+  const [meeting, { person, signedIn }] = await Promise.all([findMeeting(id), signedInPerson(req)]);
+  if (!meeting) {
+    if (meetingGroupsOf(person).length) throw httpError(404, 'This meeting was not found. It may have been deleted.');
+    return { signedIn };
   }
-  return { person: null, signedIn };
+  if (isIn(person, meeting)) return { meeting, person, signedIn, member: true };
+  const invited = await memberOfEmail(meeting, token);
+  if (invited) return { meeting, person: invited, signedIn };
+  if (meeting.guestKey && safeEqual(meeting.guestKey, clean(guest, 100))) return { meeting, signedIn, guest: true };
+  return { signedIn };
 }
 
-/** One meeting and who opens it. Outside the group, nobody learns whether a meeting exists. */
-async function findFor(req, { id, token }) {
-  const meeting = await findMeeting(id);
-  const { person, signedIn } = meeting ? await whoOpens(req, meeting, token) : await signedInPerson(req);
-  if (!meeting && meetingGroupsOf(person).length) throw httpError(404, 'This meeting was not found. It may have been deleted.');
-  return { meeting, person: meeting ? person : null, signedIn };
-}
-
-/** What the page of one meeting shows before joining. */
+/** What the page of one meeting shows before joining. `member`: signed in, so the other meetings are there too. */
 export async function openMeeting(req, body) {
-  const { meeting, person, signedIn } = await findFor(req, body);
-  return person ? { signedIn, person: { name: person.name }, meeting: forMember(meeting) } : { signedIn, person: null };
+  const { meeting, person, signedIn, member = false, guest = false } = await findFor(req, body);
+  if (!meeting) return { signedIn, person: null };
+  // The description is for the group
+  if (guest) return { signedIn, guest, person: null, meeting: { ...forMember(meeting), about: '' } };
+  return { signedIn, member, person: { name: person.name }, meeting: forMember(meeting) };
+}
+
+/** Guests type their own name. In the call it always ends with "(Guest)". */
+function guestName(value) {
+  const name = clean(value, 60).replace(/\s+/g, ' ');
+  if (!/[\p{L}\p{N}]/u.test(name)) throw httpError(400, 'Please type your name, so that the others know who you are.');
+  return name;
 }
 
 export async function joinMeeting(req, body) {
-  const { meeting, person, signedIn } = await findFor(req, body);
-  if (!person) throw signedIn ? httpError(403, 'This meeting is only for the members of its group.') : httpError(401, 'Please sign in to join the meeting.');
+  const { meeting, person, signedIn, guest } = await findFor(req, body);
+  if (!meeting) {
+    if (body.guest) throw httpError(403, 'This link does not work any more. Ask the person who sent it for a new one.');
+    throw signedIn ? httpError(403, 'This meeting is only for the members of its group.') : httpError(401, 'Please sign in to join the meeting.');
+  }
   if (meeting.status === 'cancelled') throw httpError(403, 'This meeting is cancelled.');
   if (!canJoin(meeting)) {
     throw httpError(403, Date.now() < opensAt(meeting) ? `It is too early. The meeting opens at ${meetingTime(opensAt(meeting))} on ${meetingDay(opensAt(meeting))}.` : 'This meeting is over.');
   }
+  const name = guest ? guestName(body.name) : person.name;
+  if (!(await panelIsIn(meeting.room, !guest)) && guest) return { waiting: true };
   return {
-    name: person.name,
-    title: person.title || meetingGroup(meeting.group).name,
-    role: 'member',
+    name,
+    title: guest ? 'Guest' : person.title || meetingGroup(meeting.group).name,
+    role: guest ? 'guest' : 'member',
     slotAt: meeting.startsAt,
     minutes: meeting.minutes,
     call: { server: (await getSettings()).callServer, room: meeting.room },

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Ban, CalendarPlus, Check, ChevronDown, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CalendarPlus, Check, ChevronDown, Copy, Link2, Link2Off, MessageCircle, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useNow } from '../../utils/useEvents';
 import {
-  OPENS_BEFORE, STAGE_WORDS, endOf, lengthInWords, meetingDay, meetingHours, meetingStage, meetingTime, opensAt, startOf,
+  OPENS_BEFORE, STAGE_WORDS, endOf, guestPath, lengthInWords, meetingDay, meetingHours, meetingStage, meetingTime, opensAt, startOf,
 } from '../../utils/meetings';
 import { useDelete } from './DeleteRecords';
 import { Actions, Badge, Button, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
+import { useAddress } from './QrCodes';
 import { fmtDay, fromIstInput, toIstInput, todayIst } from './memberHelpers';
 
 /** Admin → Meetings: online meetings of the Core Committee, with the reminder emails. */
@@ -53,7 +54,7 @@ function MeetingForm({ meeting, groups, onSave, onClose }) {
   return (
     <EditorForm
       title={meeting ? 'Change meeting' : 'Schedule a meeting'}
-      note="The video call is made for you. Members open it with the Join Meeting button on their dashboard, so there is no link to send around."
+      note="The video call is made for you. Members open it with the Join Meeting button on their dashboard, so there is no link to send around. For someone else, press Share link afterwards."
       saveLabel={saving ? 'Saving...' : meeting ? 'Save changes' : 'Schedule meeting'}
       onCancel={onClose}
       onSubmit={(e) => (saving ? e.preventDefault() : submit(e))}
@@ -150,8 +151,37 @@ function Delivery({ meeting: m, now, canEmail, busy, onCheck, onAgain, setPlace 
   );
 }
 
-function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onCheck, onEdit, onCancel, onDelete }) {
+/** The link for people outside the group, with the ways to send it. */
+function GuestLink({ meeting: m, busy, showToast, onStop }) {
+  const address = useAddress(guestPath(m));
+  const words = `You are invited to an online meeting of CBIT IETE.\n\n${m.title}\n${meetingDay(startOf(m))}, ${meetingHours(m)} (India time)\n\nOpen this link, type your name and press Join Meeting:\n${address}\n\nIt opens ${OPENS_BEFORE} minutes before the start. Please allow the camera and microphone.`;
+  const copy = async (text, done) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(done);
+    } catch {
+      window.prompt('Copy this:', text);
+    }
+  };
+  return (
+    <div className="adm-mt-mails">
+      <p><strong>Link for guests.</strong> Anyone with this link can join this one meeting after typing their name, without an account. They see its title and time, but not the description or your other meetings.</p>
+      {/^https?:\/\/(localhost|127\.)/.test(address) && <p className="adm-warn">This is the test website on your computer. Share the link from the live website, or others cannot open it.</p>}
+      <input className="adm-input" readOnly value={address} aria-label={`Guest link for ${m.title}`} onFocus={(e) => e.target.select()} />
+      <div className="adm-mt-share">
+        <Button size="sm" variant="primary" icon={Copy} onClick={() => copy(address, 'Link copied. Send it only to the people you want in this meeting.')}>Copy link</Button>
+        <Button size="sm" icon={Copy} onClick={() => copy(words, 'Invitation copied, with the date, time and link.')}>Copy invitation</Button>
+        <a className="adm-btn adm-btn--secondary adm-btn--sm" href={`https://wa.me/?text=${encodeURIComponent(words)}`} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" /> WhatsApp</a>
+        <Button size="sm" variant="danger" icon={Link2Off} disabled={Boolean(busy)} onClick={onStop}>Turn off link</Button>
+      </div>
+      <p className="adm-muted">In the call, their name ends with &ldquo;(Guest)&rdquo;. They go in once a member has joined. Guests get no emails from here, so tell them yourself if the time changes.</p>
+    </div>
+  );
+}
+
+function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, showToast, onRemind, onCheck, onShare, onEdit, onCancel, onDelete }) {
   const [open, setOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const stage = meetingStage(m, now);
   const past = isPast(m, now);
   const cancelled = stage === 'cancelled';
@@ -161,6 +191,16 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onChe
   const remind = (again) => {
     const question = again ? `Everyone has got this email already. Send “${m.title}” to all of them once more?` : button.ask;
     if (!question || window.confirm(question)) onRemind(m, again ? m.mail.sentAt : '');
+  };
+  const canShare = !past && !cancelled;
+  const share = async () => {
+    if (sharing && m.guestKey) return setSharing(false);
+    if (m.guestKey || (await onShare(m, true))) setSharing(true);
+    return undefined;
+  };
+  const stop = async () => {
+    if (!window.confirm('Turn off this link? Nobody can join with it any more. Guests who are in the call right now stay in it. You can share a new link later.')) return;
+    if (await onShare(m, false)) setSharing(false);
   };
   const show = () => {
     setOpen(!open);
@@ -175,6 +215,7 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onChe
           <p><strong>{meetingDay(startOf(m))}</strong>, {meetingHours(m)} ({lengthInWords(m.minutes)})</p>
           {m.about && <p className="adm-mt-about">{m.about}</p>}
           <MailLine meeting={m} now={now} />
+          {canShare && m.guestKey && !sharing && <p className="adm-muted">The link for guests is on.</p>}
           <button type="button" className="adm-link adm-mt-open" aria-expanded={open} onClick={show}>
             <ChevronDown aria-hidden="true" /> {open ? 'Hide members' : 'Email status of each member'}
           </button>
@@ -184,6 +225,7 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onChe
         {!past && (
           <Button
             size="sm"
+            className={canShare ? 'adm-first' : undefined}
             variant={button.main && !nobody && canEmail ? 'primary' : 'secondary'}
             icon={button.done ? Check : Send}
             disabled={Boolean(busy) || button.done || !canEmail || nobody}
@@ -194,6 +236,11 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onChe
             {busy === 'send' ? 'Sending...' : button.label}
           </Button>
         )}
+        {canShare && (
+          <Button size="sm" icon={Link2} disabled={Boolean(busy)} aria-expanded={Boolean(sharing && m.guestKey)} onClick={share} aria-label={`Share a guest link for ${m.title}`}>
+            {sharing && m.guestKey ? 'Hide link' : 'Share link'}
+          </Button>
+        )}
         {!past && (
           <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
             {cancelled ? 'Bring back' : 'Cancel meeting'}
@@ -202,6 +249,7 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onChe
         {!past && <Button size="sm" className="adm-half" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>}
         <Button size="sm" className={past ? undefined : 'adm-half'} variant="danger" icon={Trash2} disabled={Boolean(busy)} onClick={() => onDelete(m)} aria-label={`Delete ${m.title}`}>Delete</Button>
       </Actions>
+      {canShare && sharing && m.guestKey && <GuestLink meeting={m} busy={busy} showToast={showToast} onStop={stop} />}
       {open && <Delivery meeting={m} now={now} canEmail={canEmail} busy={busy} onCheck={() => onCheck(m)} onAgain={() => remind(true)} setPlace={setPlace} />}
     </div>
   );
@@ -291,6 +339,13 @@ export function MeetingsAdmin({ setPlace, showToast }) {
     });
   };
 
+  const share = (m, on) =>
+    work(m.id, 'save', async () => {
+      await ask(() => post('meeting-share', { id: m.id, on }));
+      if (!on) showToast('The link is turned off.');
+      return true;
+    });
+
   const del = useDelete({
     remove: (ids) => post('delete', { kind: 'meeting', ids }),
     note: 'It disappears from the members’ dashboard, with its email status. Members are not told. To tell them, cancel the meeting and send the cancellation first.',
@@ -347,7 +402,9 @@ export function MeetingsAdmin({ setPlace, showToast }) {
               canEmail={board.canEmail}
               busy={busy[m.id]}
               setPlace={setPlace}
+              showToast={showToast}
               onRemind={remind}
+              onShare={share}
               onCheck={check}
               onEdit={setEditing}
               onCancel={cancel}

@@ -129,9 +129,10 @@ export async function evaluate(req, body) {
 /**
  * Whoever enters a Jitsi call first becomes its moderator and could remove others. So a candidate
  * waits until a panel member has gone in, with a few seconds for that person's call to open.
+ * Guests of an online meeting wait for a member in the same way.
  */
 const HEAD_START_MS = 12 * 1000;
-async function panelIsIn(room, enter) {
+export async function panelIsIn(room, enter) {
   const open = await getJSON(openKey(room));
   if (enter && !open) await setJSON(openKey(room), { at: Date.now() }, 6 * 60 * 60);
   return Boolean(open) && Date.now() - open.at > HEAD_START_MS;

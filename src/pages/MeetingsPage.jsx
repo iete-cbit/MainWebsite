@@ -15,7 +15,8 @@ import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 /**
  * /meetings       the Core Committee dashboard: the member's meetings, each with its Join button
  * /meetings/<id>  one meeting: the video call, or when it opens
- * Everyone signs in on the website's usual login page. Our reminder email opens one meeting without that.
+ * Everyone signs in on the website's usual login page. Two links open one meeting without that: the one in
+ * our reminder email (#in=), and the one the admin shares with people outside the group (#guest=).
  */
 
 const post = (action, body = {}) => api(`/api/meeting?action=${action}`, { method: 'POST', body });
@@ -34,28 +35,41 @@ function NotForYou({ groups = 'Core Committee' }) {
   );
 }
 
-/** The key from our email, kept in this tab and taken out of the address. */
+const KEY = /^#(in|guest)=(.+)$/;
+
+/** The key from our email or a shared link: { token } or { guest }. Kept in this tab, taken out of the address. */
 function useKey(id) {
+  // Another link for the same meeting, opened in this tab
+  useEffect(() => {
+    const again = () => KEY.test(window.location.hash) && window.location.reload();
+    window.addEventListener('hashchange', again);
+    return () => window.removeEventListener('hashchange', again);
+  }, []);
   return useState(() => {
-    const token = /^#in=(.+)$/.exec(window.location.hash)?.[1];
+    const [, kind, written] = KEY.exec(window.location.hash) || [];
     const place = `meeting-key:${id}`;
-    if (!token) return readDraft(place).token;
+    if (!kind) return readDraft(place);
     window.history.replaceState(window.history.state, '', window.location.pathname);
-    let key = token;
+    let key = written;
     try {
-      key = decodeURIComponent(token);
+      key = decodeURIComponent(written);
     } catch {
       // the server says that it does not work
     }
-    writeDraft(place, { token: key });
-    return key;
+    const keys = kind === 'guest' ? { guest: key } : { token: key };
+    writeDraft(place, keys);
+    return keys;
   })[0];
 }
+
+const NAME = 'meeting-guest-name';
 
 function OneMeeting({ id }) {
   const navigate = useNavigate();
   const now = useNow(5000);
-  const token = useKey(id);
+  const { token, guest } = useKey(id);
+  const [name, setName] = useState(() => readDraft(NAME).name || '');
+  const [waiting, setWaiting] = useState(false);
   // After a refresh the browser may block the sound until something is pressed, so not then
   const [straightIn] = useState(useLocation().state?.join === true && navigator.userActivation?.hasBeenActive !== false);
   const [page, setPage] = useState(null);
@@ -67,21 +81,27 @@ function OneMeeting({ id }) {
 
   const load = useCallback(async () => {
     try {
-      setPage(await post('open', { id, token }));
+      setPage(await post('open', { id, token, guest }));
       setFailed('');
     } catch (err) {
       setFailed(err.message);
     }
-  }, [id, token]);
+  }, [id, token, guest]);
 
   const join = async (picked) => {
+    if (page?.guest && !name.trim()) {
+      setProblem('Please type your name, so that the others know who you are.');
+      return;
+    }
     setJoining(true);
     setProblem('');
     try {
-      const call = await post('join', { id, token });
+      const call = await post('join', { id, token, guest, name });
       setChoice(picked);
-      setJoined(call);
+      setWaiting(Boolean(call.waiting));
+      if (!call.waiting) setJoined(call);
     } catch (err) {
+      setWaiting(false);
       setProblem(err.message);
       load(); // the meeting may have been changed or cancelled
     } finally {
@@ -94,6 +114,13 @@ function OneMeeting({ id }) {
     if (straightIn) join(savedChoice());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A guest goes in by themself once a member is there
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setInterval(() => join(choice), 4000);
+    return () => clearInterval(timer);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A new time or a cancelled meeting shows by itself, until the call is open
   useEffect(() => {
     if (joined) return undefined;
@@ -104,10 +131,10 @@ function OneMeeting({ id }) {
   const leave = () => {
     setJoined(null);
     load();
-    if (page?.signedIn) navigate('/meetings');
+    if (page?.member) navigate('/meetings');
   };
 
-  const { meeting, person, signedIn } = page || {};
+  const { meeting, member, signedIn } = page || {};
   if (joined && meeting) return <InterviewRoom joined={joined} choice={choice} onLeave={leave} title={meeting.title} leaveLabel="Leave the meeting" />;
   if (failed && !meeting) {
     return (
@@ -122,7 +149,30 @@ function OneMeeting({ id }) {
     );
   }
   if (!page || (straightIn && joining)) return <div className="ivr-lobby"><p className="ivr-waiting" role="status"><Loader2 className="animate-spin" aria-hidden="true" /> {straightIn ? 'Joining the meeting...' : 'Loading...'}</p></div>;
-  if (!person) return signedIn ? <NotForYou /> : toLogin(`/meetings/${id}`);
+  if (!meeting && guest) {
+    return (
+      <div className="ivr-lobby">
+        <div className="ivr-lobby-card">
+          <h1>This link does not work any more</h1>
+          <p>Ask the person who sent it to you for a new one.</p>
+          {!signedIn && <Link to={`/login?next=${encodeURIComponent(`/meetings/${id}`)}`} className="ivr-text">I am a member: sign in</Link>}
+        </div>
+      </div>
+    );
+  }
+  if (!meeting) return signedIn ? <NotForYou /> : toLogin(`/meetings/${id}`);
+  if (waiting) {
+    return (
+      <div className="ivr-lobby">
+        <div className="ivr-lobby-card" role="status">
+          <h1>{meeting.title}</h1>
+          <p>Keep this page open. You will go in by yourself as soon as a member has joined.</p>
+          <p className="ivr-waiting"><Loader2 className="animate-spin" aria-hidden="true" /> Nobody has opened the meeting yet</p>
+          <button type="button" className="ivr-text" onClick={() => setWaiting(false)}>Back to the camera check</button>
+        </div>
+      </div>
+    );
+  }
 
   const when = `${meetingDay(startOf(meeting))}, ${meetingHours(meeting)} (${lengthInWords(meeting.minutes)})`;
   const about = meeting.about && <p className="mtg-about">{meeting.about}</p>;
@@ -136,9 +186,25 @@ function OneMeeting({ id }) {
         onJoin={join}
         joinLabel="Join Meeting"
         backLabel="All meetings"
-        onBack={signedIn ? () => navigate('/meetings') : undefined}
+        onBack={member ? () => navigate('/meetings') : undefined}
       >
         {about}
+        {page.guest && (
+          <label className="ivr-comment">
+            Your name
+            <input
+              value={name}
+              maxLength={60}
+              autoComplete="name"
+              placeholder="So that the others know who you are"
+              onChange={(e) => {
+                setName(e.target.value);
+                writeDraft(NAME, { name: e.target.value });
+                setProblem('');
+              }}
+            />
+          </label>
+        )}
       </Lobby>
     );
   }
@@ -146,7 +212,7 @@ function OneMeeting({ id }) {
   return (
     <div className="ivr-lobby">
       <div className="ivr-lobby-card">
-        {signedIn && <Link to="/meetings" className="ivr-back"><ArrowLeft aria-hidden="true" /> All meetings</Link>}
+        {member && <Link to="/meetings" className="ivr-back"><ArrowLeft aria-hidden="true" /> All meetings</Link>}
         <h1>{meeting.title}</h1>
         <p>{when}</p>
         <p><MeetingState meeting={meeting} now={now} /></p>

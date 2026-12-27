@@ -44,8 +44,8 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
     ...pictures(role === 'candidate' ? 540 : 360, 24),
     'userInfo.displayName': shownName({ name, title, role }),
   };
-  // Public servers may make everyone a moderator: the candidate gets no buttons to mute or remove the panel
-  if (role === 'candidate') {
+  // Public servers may make everyone a moderator: candidates and guests get no buttons to mute or remove others
+  if (role === 'candidate' || role === 'guest') {
     Object.assign(settings, {
       'config.disableRemoteMute': true,
       'config.remoteVideoMenu': { disabled: true, disableKick: true, disableGrantModerator: true, disablePrivateChat: true },

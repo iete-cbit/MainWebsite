@@ -13,7 +13,7 @@ import { useLinkOptions } from './SchemaForm';
 /** QR codes that open a page of this website, ready to be placed on a poster. */
 
 /** The full address of a page, from Site details or the address bar. */
-function useAddress(path) {
+export function useAddress(path) {
   const { siteDetails } = useSiteData().siteData;
   if (!path.startsWith('/')) return safeLink(path);
   const own = safeLink(siteDetails.siteUrl);
