@@ -30,6 +30,7 @@ const SCREENS = [
   ['Active members, HQ cards and certificates', 'member id card issued certificate import csv expiry delete remove', { tab: 'active-members' }],
   ['Interviews and Executive Board selection', 'eb recruitment form interview time schedule automatic all minutes email panel head evaluation score marks edit rank seats team position role post skip delete publish results', { tab: 'recruitment' }],
   ['Feedback after events', 'feedback review rating stars survey opinion participants questions answers results certificate after event email', { tab: 'feedback' }],
+  ['Core Committee meetings', 'meeting meetings schedule online video call cc core committee reminder email join link cancel', { tab: 'meetings' }],
   ['Chat invitations', 'chat student invite invitation email message', { tab: 'chats' }],
   ['Reported chats', 'report spam block pause abuse chat', { tab: 'chats', view: 'reports' }],
   ['Chat rules and ready replies', 'chat limit spam blocked words ready replies questions per day', { tab: 'chats', view: 'rules' }],

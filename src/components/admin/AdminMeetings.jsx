@@ -1,0 +1,362 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Ban, CalendarPlus, Check, ChevronDown, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react';
+import { api } from '../../utils/api';
+import { useNow } from '../../utils/useEvents';
+import {
+  OPENS_BEFORE, STAGE_WORDS, endOf, lengthInWords, meetingDay, meetingHours, meetingStage, meetingTime, opensAt, startOf,
+} from '../../utils/meetings';
+import { useDelete } from './DeleteRecords';
+import { Actions, Badge, Button, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
+import { fmtDay, fromIstInput, toIstInput, todayIst } from './memberHelpers';
+
+/** Admin → Meetings: online meetings of the Core Committee, with the reminder emails. */
+
+const post = (action, body) => api(`/api/admin?action=${action}`, { method: 'POST', body });
+const one = (n, word, more = `${word}s`) => `${n} ${n === 1 ? word : more}`;
+
+const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240];
+const TONES = { scheduled: 'info', open: 'wait', live: 'ok', cancelled: 'bad' };
+const MAIL_STATES = {
+  delivered: ['Delivered', 'ok'],
+  sent: ['Sent', 'info'],
+  failed: ['Failed', 'bad'],
+  'no-email': ['No email', 'wait'],
+  '': ['Not sent yet', undefined],
+};
+
+const isPast = (m, now) => now > (m.status === 'cancelled' ? startOf(m) : endOf(m));
+const count = (m, ...states) => m.mail.people.filter((p) => states.includes(p.state)).length;
+
+/* ---------------------------------------------------------------- add or change a meeting */
+
+function MeetingForm({ meeting, groups, onSave, onClose }) {
+  const [day, time] = toIstInput(meeting?.startsAt).split('T');
+  const [form, setForm] = useState({
+    group: meeting?.group || groups[0].id,
+    title: meeting?.title || '',
+    day: day || '',
+    time: time || '',
+    minutes: meeting?.minutes || 60,
+    about: meeting?.about || '',
+  });
+  const [saving, setSaving] = useState(false);
+  const set = (key) => ({ value: form[key], onChange: (v) => setForm((f) => ({ ...f, [key]: v })) });
+  const lengths = [...new Set([...LENGTHS, Number(meeting?.minutes) || 60])].sort((a, b) => a - b);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    await onSave({ id: meeting?.id, group: form.group, title: form.title, startsAt: fromIstInput(`${form.day}T${form.time}`), minutes: Number(form.minutes), about: form.about });
+    setSaving(false);
+  };
+
+  return (
+    <EditorForm
+      title={meeting ? 'Change meeting' : 'Schedule a meeting'}
+      note="The video call is made for you. Members open it with the Join Meeting button on their dashboard, so there is no link to send around."
+      saveLabel={saving ? 'Saving...' : meeting ? 'Save changes' : 'Schedule meeting'}
+      onCancel={onClose}
+      onSubmit={(e) => (saving ? e.preventDefault() : submit(e))}
+    >
+      {groups.length > 1 && !meeting && <Field label="For" wide options={groups.map((g) => [g.id, g.name])} {...set('group')} />}
+      <Field label="Meeting title" wide required maxLength={100} placeholder="Weekly planning meeting" {...set('title')} />
+      <div className="adm-wide adm-fields adm-fields--3">
+        <Field label="Date" type="date" required min={meeting ? undefined : todayIst()} {...set('day')} />
+        <Field label="Start time (India time)" type="time" required {...set('time')} />
+        <Field label="Length" options={lengths.map((m) => [m, lengthInWords(m)])} {...set('minutes')} />
+      </div>
+      <Field label="Description (optional)" wide rows={4} maxLength={1000} placeholder="What will be discussed, what to prepare" {...set('about')} />
+    </EditorForm>
+  );
+}
+
+/* ---------------------------------------------------------------- one meeting */
+
+/** What the big button does now: { label, main (it is time), ask (question first), done } */
+function reminderButton(m, now) {
+  const { people, sentAt, oldTime } = m.mail;
+  const reachable = people.filter((p) => p.state !== 'no-email').length;
+  const due = count(m, 'failed', '');
+  if (m.status === 'cancelled') {
+    if (reachable && !due) return { label: 'Cancellation sent', done: true };
+    return { label: sentAt ? `Send to ${due} more` : 'Send cancellation', main: true };
+  }
+  if (reachable && !due) return { label: 'Reminder sent', done: true };
+  if (oldTime && !sentAt) return { label: 'Send new time', main: true };
+  if (sentAt) return { label: count(m, 'failed') === due ? `Try ${due} again` : `Send to ${due} more`, main: true };
+  const early = now < opensAt(m);
+  return {
+    label: 'Send reminder',
+    main: !early,
+    ask: early && `The reminder is meant for about ${OPENS_BEFORE} minutes before the meeting, so from ${meetingTime(opensAt(m))} on ${meetingDay(opensAt(m))}. Everyone gets it only once. Send it now?`,
+  };
+}
+
+/** One line about the emails of a meeting. */
+function MailLine({ meeting: m, now }) {
+  const { sentAt, oldTime } = m.mail;
+  const cancelled = m.status === 'cancelled';
+  const out = count(m, 'sent', 'delivered');
+  const failed = count(m, 'failed');
+  if (!sentAt && !failed) {
+    if (isPast(m, now)) return <p className="adm-muted">No email was sent.</p>;
+    if (oldTime) return <p className="adm-warn"><strong>The time changed after the reminder.</strong> Send the new time to everyone.</p>;
+    if (cancelled) return <p className="adm-warn">Members see this on their dashboard. They were not emailed yet.</p>;
+    return now < opensAt(m)
+      ? <p className="adm-muted">Send the reminder from {meetingTime(opensAt(m))} on {fmtDay(opensAt(m))}</p>
+      : <p className="adm-warn"><strong>It is time to send the reminder.</strong></p>;
+  }
+  return (
+    <p>
+      {out > 0 && <span className="adm-ok">{cancelled ? 'Cancellation' : 'Reminder'} sent to {one(out, 'member')} at {meetingTime(sentAt)}{count(m, 'delivered') > 0 && `, ${count(m, 'delivered')} delivered`}. </span>}
+      {failed > 0 && <strong className="adm-bad">{failed} failed. </strong>}
+      {count(m, '') > 0 && <span className="adm-warn">{count(m, '')} not sent yet.</span>}
+    </p>
+  );
+}
+
+function Delivery({ meeting: m, now, canEmail, busy, onCheck, onAgain, setPlace }) {
+  const { people, sentAt } = m.mail;
+  const all = sentAt && !count(m, 'failed', '');
+  return (
+    <div className="adm-mt-mails">
+      <ul className="adm-pnl-list">
+        {people.map((p) => {
+          const [word, tone] = MAIL_STATES[p.state];
+          return (
+            <li key={p.id}>
+              <div>
+                <strong>{p.name}</strong>
+                <span className="adm-muted">{[p.title, p.at && meetingTime(p.at), p.note].filter(Boolean).join(' · ')}</span>
+              </div>
+              {p.state === 'no-email'
+                ? <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: p.id })} aria-label={`Add an email for ${p.name}`}>Add email</Button>
+                : <Badge tone={tone}>{word}</Badge>}
+            </li>
+          );
+        })}
+        {!people.length && <li className="adm-muted">{isPast(m, now) ? 'No email was sent.' : 'Nobody is in this group yet. Add members under People.'}</li>}
+      </ul>
+      {sentAt && (
+        <>
+          <p className="adm-muted">&ldquo;Sent&rdquo; means the email is on its way. &ldquo;Delivered&rdquo; means it reached the mailbox, which can take a few minutes to show here.</p>
+          <div className="adm-mt-buttons">
+            <Button size="sm" icon={RefreshCw} spin={busy === 'check'} disabled={Boolean(busy)} onClick={onCheck}>Check again</Button>
+            {all && canEmail && !isPast(m, now) && <Button size="sm" icon={Send} disabled={Boolean(busy)} onClick={onAgain}>Send once more</Button>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, onRemind, onCheck, onEdit, onCancel, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const stage = meetingStage(m, now);
+  const past = isPast(m, now);
+  const cancelled = stage === 'cancelled';
+  const button = reminderButton(m, now);
+  const nobody = !m.mail.people.some((p) => p.state !== 'no-email');
+
+  const remind = (again) => {
+    const question = again ? `Everyone has got this email already. Send “${m.title}” to all of them once more?` : button.ask;
+    if (!question || window.confirm(question)) onRemind(m, again ? m.mail.sentAt : '');
+  };
+  const show = () => {
+    setOpen(!open);
+    if (!open && m.mail.sentAt) onCheck(m);
+  };
+
+  return (
+    <div className="adm-item is-top">
+      <div className="adm-item-body is-top">
+        <div className="adm-mt">
+          <h3>{m.title} <Badge tone={TONES[stage]}>{STAGE_WORDS[stage]}</Badge></h3>
+          <p><strong>{meetingDay(startOf(m))}</strong>, {meetingHours(m)} ({lengthInWords(m.minutes)})</p>
+          {m.about && <p className="adm-mt-about">{m.about}</p>}
+          <MailLine meeting={m} now={now} />
+          <button type="button" className="adm-link adm-mt-open" aria-expanded={open} onClick={show}>
+            <ChevronDown aria-hidden="true" /> {open ? 'Hide members' : 'Email status of each member'}
+          </button>
+        </div>
+      </div>
+      <Actions stack>
+        {!past && (
+          <Button
+            size="sm"
+            variant={button.main && !nobody && canEmail ? 'primary' : 'secondary'}
+            icon={button.done ? Check : Send}
+            disabled={Boolean(busy) || button.done || !canEmail || nobody}
+            title={canEmail ? undefined : 'Emails are not set up on this server yet'}
+            onClick={() => remind(false)}
+            aria-label={`${button.label}: ${m.title}`}
+          >
+            {busy === 'send' ? 'Sending...' : button.label}
+          </Button>
+        )}
+        {!past && (
+          <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
+            {cancelled ? 'Bring back' : 'Cancel meeting'}
+          </Button>
+        )}
+        {!past && <Button size="sm" className="adm-half" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>}
+        <Button size="sm" className={past ? undefined : 'adm-half'} variant="danger" icon={Trash2} disabled={Boolean(busy)} onClick={() => onDelete(m)} aria-label={`Delete ${m.title}`}>Delete</Button>
+      </Actions>
+      {open && <Delivery meeting={m} now={now} canEmail={canEmail} busy={busy} onCheck={() => onCheck(m)} onAgain={() => remind(true)} setPlace={setPlace} />}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- the screen */
+
+export function MeetingsAdmin({ setPlace, showToast }) {
+  const [board, setBoard] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState({}); // meeting id → 'send' | 'check' | 'save'
+  const [editing, setEditing] = useState(null); // null, {} for a new one, or the meeting
+  const [show, setShow] = useState('ahead');
+  const now = useNow(10000);
+
+  // An answer that was asked for earlier must not replace a newer one
+  const latest = useRef(0);
+  const ask = useCallback(async (request) => {
+    const mine = ++latest.current;
+    const answer = await request();
+    if (mine === latest.current) setBoard(answer);
+    return answer;
+  }, []);
+  const load = useCallback(async () => {
+    try {
+      await ask(() => api('/api/admin?action=meetings'));
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }, [ask]);
+
+  useEffect(() => {
+    load();
+    // Another admin may have sent or changed something
+    const timer = setInterval(() => document.visibilityState === 'visible' && load(), 60000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const refresh = async () => {
+    setLoading(true);
+    await load();
+    setLoading(false);
+  };
+  const work = async (id, what, run) => {
+    setBusy((b) => ({ ...b, [id]: what }));
+    try {
+      return await run();
+    } catch (err) {
+      showToast(err.message, 'error');
+      await load();
+      return null;
+    } finally {
+      setBusy(({ [id]: _, ...rest }) => rest);
+    }
+  };
+
+  const check = (m) => work(m.id, 'check', () => ask(() => post('meeting-delivery', { id: m.id })));
+  const checks = useRef([]);
+  useEffect(() => () => checks.current.forEach(clearTimeout), []);
+
+  const remind = (m, again) =>
+    work(m.id, 'send', async () => {
+      const { sent, failed } = await ask(() => post('meeting-remind', { id: m.id, again }));
+      if (failed.length) showToast(`${sent ? `Sent to ${one(sent, 'member')}. ` : ''}Not sent to: ${failed.join(', ')}.`, 'error');
+      else showToast(`Email sent to ${one(sent, 'member')}.`);
+      // By then most of them have arrived
+      if (sent) checks.current.push(...[8000, 40000].map((ms) => setTimeout(() => ask(() => post('meeting-delivery', { id: m.id })).catch(() => {}), ms)));
+    });
+  const save = async (values) => {
+    const told = editing.mail?.sentAt && editing.status !== 'cancelled' && editing.startsAt !== values.startsAt;
+    try {
+      await ask(() => post('meeting-save', values));
+      setEditing(null);
+      setShow('ahead');
+      showToast(told ? 'Meeting changed. Press “Send new time” to tell everyone.' : values.id ? 'Meeting changed. Members see it on their dashboard.' : 'Meeting scheduled. Members see it on their dashboard.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+  const cancel = (m, cancelled) => {
+    if (cancelled && !window.confirm(`Cancel “${m.title}”? Members see it as cancelled and cannot join any more.`)) return;
+    work(m.id, 'save', async () => {
+      await ask(() => post('meeting-cancel', { id: m.id, cancelled }));
+      showToast(cancelled ? 'Meeting cancelled. Press “Send cancellation” to email everyone.' : 'The meeting takes place again.');
+    });
+  };
+
+  const del = useDelete({
+    remove: (ids) => post('delete', { kind: 'meeting', ids }),
+    note: 'It disappears from the members’ dashboard, with its email status. Members are not told. To tell them, cancel the meeting and send the cancellation first.',
+    tip: '',
+    showToast,
+    onDone: load,
+  });
+
+  const ahead = board?.meetings.filter((m) => !isPast(m, now)) || [];
+  const past = (board?.meetings.filter((m) => isPast(m, now)) || []).reverse();
+  const shown = show === 'ahead' ? ahead : past;
+  const noEmail = board?.groups.flatMap((g) => g.people.filter((p) => p.noEmail)) || [];
+
+  return (
+    <>
+      <PageHeader
+        title="Meetings"
+        text={`Online meetings for ${board ? board.groups.map((g) => `the ${one(g.people.length, `${g.name} member`)}`).join(' and ') : 'the Core Committee'} under People. They sign in on the website and press Join Meeting. Send the reminder about ${OPENS_BEFORE} minutes before.`}
+      >
+        <Button icon={RefreshCw} spin={loading} onClick={refresh}>Refresh</Button>
+        <Button variant="primary" icon={CalendarPlus} disabled={!board} onClick={() => setEditing({})}>Schedule meeting</Button>
+      </PageHeader>
+      {editing && <MeetingForm key={editing.id || 'new'} meeting={editing.id ? editing : null} groups={board.groups} onSave={save} onClose={() => setEditing(null)} />}
+      {error && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>}
+      {board && !board.canEmail && <div className="adm-card"><p className="adm-warn">Emails are not set up on this server, so reminders cannot be sent. Members still see their meetings when they sign in.</p></div>}
+      {noEmail.length > 0 && (
+        <div className="adm-card">
+          <p className="adm-warn"><strong>{noEmail.length === 1 ? 'This member has no email' : 'These members have no email'}</strong>, so they get no reminder and cannot sign in:</p>
+          <ul className="adm-pnl-list">
+            {noEmail.map((p) => (
+              <li key={p.id}>
+                <div><strong>{p.name}</strong></div>
+                <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: p.id })} aria-label={`Add an email for ${p.name}`}>Add email</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Tabs
+        label="Show meetings"
+        value={show}
+        onChange={setShow}
+        items={[{ id: 'ahead', label: 'Upcoming', count: board ? ahead.length : undefined }, { id: 'past', label: 'Past', count: board ? past.length : undefined }]}
+      />
+      {!shown.length ? (
+        <div className="adm-list adm-empty">{!board ? (error ? 'Not loaded.' : 'Loading...') : show === 'past' ? 'No past meetings yet.' : 'No meeting is planned. Press “Schedule meeting” to add one.'}</div>
+      ) : (
+        <div className="adm-list">
+          {shown.map((m) => (
+            <MeetingRow
+              key={m.id}
+              meeting={m}
+              now={now}
+              canEmail={board.canEmail}
+              busy={busy[m.id]}
+              setPlace={setPlace}
+              onRemind={remind}
+              onCheck={check}
+              onEdit={setEditing}
+              onCancel={cancel}
+              onDelete={(x) => del.ask([{ id: x.id, name: x.title }])}
+            />
+          ))}
+        </div>
+      )}
+      {del.dialog}
+    </>
+  );
+}

@@ -7,7 +7,7 @@
  * - styles/home.css   : Opening logo screen & full-height welcome section
  * - styles/blocks.css : Sections added in the admin panel, own pages & photo albums
  * - styles/chat.css   : Private chats with students (/chats)
- * - styles/interview.css : Executive Board interviews: video room & score sheets
+ * - styles/interview.css : Executive Board interviews and online meetings: video room, lists & score sheets
  * - styles/admin.css  : Admin panel layout, buttons, lists & forms
  */
 @import "./styles/base.css";

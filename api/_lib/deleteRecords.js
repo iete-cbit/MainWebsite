@@ -7,6 +7,7 @@ import { httpError, inGroups } from './http.js';
 import { KINDS, collectionFor } from './records.js';
 import { deleteKycFile, deletePitchFile } from './gdrive.js';
 import { deleteRecruitmentOf } from './interviews.js';
+import { deleteMeeting } from './meetings.js';
 
 /** Deletes files from Google Drive. Returns how many are still there. */
 async function deleteFiles(files, remove) {
@@ -48,6 +49,7 @@ const DELETE = {
   message: (id) => deletePlain('message', id),
   profile: (id) => deletePlain('profile', id),
   feedback: (id) => deletePlain('feedback', id),
+  meeting: deleteMeeting,
 };
 
 /** → { deleted: [ids], filesLeft }. Records that are already gone are left out of `deleted`. */

@@ -4,7 +4,7 @@ import {
   AlertTriangle, Award, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
   Database, ExternalLink, Eye, EyeOff, FileText, History, Hourglass, IdCard, ImagePlus, Images, Inbox, KeyRound,
   Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, QrCode, Settings, ShoppingBag,
-  Sparkles, Star, Undo2, UserRoundCheck, Users, Wallet,
+  Sparkles, Star, Undo2, UserRoundCheck, Users, Video, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
@@ -17,6 +17,7 @@ import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../comp
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
 import { ActiveMembersAdmin, ApplicationsAdmin } from '../components/admin/AdminMembersHub';
 import { FeedbackAdmin } from '../components/admin/AdminFeedback';
+import { MeetingsAdmin } from '../components/admin/AdminMeetings';
 import { RecruitmentAdmin } from '../components/admin/AdminRecruitment';
 import {
   WingsAdmin,
@@ -630,6 +631,10 @@ const NAV = [
     ],
   },
   {
+    group: 'Core Committee',
+    items: [{ id: 'meetings', label: 'Meetings', icon: Video }],
+  },
+  {
     group: 'Tools',
     items: [
       { id: 'qr', label: 'QR codes', icon: QrCode },
@@ -670,6 +675,7 @@ const SCREENS = {
   orders: OrdersAdmin,
   chats: ChatsAdmin,
   inbox: InboxAdmin,
+  meetings: MeetingsAdmin,
   qr: QrCodesAdmin,
   library: LibraryAdmin,
   history: HistoryAdmin,

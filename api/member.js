@@ -3,8 +3,9 @@
  *   POST request-otp – { identifier } (Email, Roll No., or ISF ID) -> emails 6-digit OTP
  *   POST verify-otp  – { identifier, code } -> sets signed `iete_member` HttpOnly cookie
  *   GET  me          – returns logged-in member's profile, memberships, validity, fest passes & orders,
- *                      `panel` for team heads and other interview panel members, and `recruitment`:
- *                      whether they may fill in the Executive Board recruitment form
+ *                      `panel` for team heads and other interview panel members, `meetings` for those
+ *                      whose group has online meetings, and `recruitment`: whether they may fill in
+ *                      the Executive Board recruitment form
  *   POST logout      – clears `iete_member` cookie
  */
 import { route, sendJson, readBody, httpError, getQuery, clean } from './_lib/http.js';
@@ -41,6 +42,7 @@ import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { interviewPanel } from '../src/utils/interviewPanel.js';
 import { detailsStatus } from '../src/utils/people.js';
+import { meetingGroupsOf } from '../src/utils/meetings.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
 import { STUDY_YEARS, currentStudyYear } from '../src/utils/studyYear.js';
 
@@ -237,7 +239,9 @@ export default route(async (req, res) => {
     ]);
     const isMe = (p) => p.email && uidOf(p.email) === uidOf(session.email);
     const panelMember = interviewPanel(content).find(isMe) || null;
-    const details = detailsStatus(content.directory.find((p) => (panelMember ? p.id === panelMember.id : isMe(p))));
+    const person = content.directory.find((p) => (panelMember ? p.id === panelMember.id : isMe(p)));
+    const details = detailsStatus(person);
+    const meetings = meetingGroupsOf(person).map((g) => g.name).join(' and ');
     const panel = panelMember && {
       title: panelMember.title, team: panelMember.team, isHead: panelMember.isHead, page: panelMember.isHead ? '/team-head' : '/interview',
     };
@@ -355,7 +359,7 @@ export default route(async (req, res) => {
     }));
 
     if (!studentAccount && !memberships.length && !festRegistrations.length && !merchOrders.length) {
-      return sendJson(res, 200, { authed: false, panel, details });
+      return sendJson(res, 200, { authed: false, panel, details, meetings });
     }
 
     const latestFest = festRegistrations[0];
@@ -521,6 +525,7 @@ export default route(async (req, res) => {
       authed: true,
       panel,
       details,
+      meetings,
       isMember: memberships.length > 0,
       hasActiveMembership,
       membershipState,

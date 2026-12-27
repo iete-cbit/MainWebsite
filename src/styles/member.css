@@ -1878,6 +1878,15 @@
   background-color: #f1f5f9;
 }
 
+/* The next online meeting, for Core Committee members */
+.mp-mtg-title { font-size: 0.875rem; color: #4a505c; }
+.mp-mtg-buttons { display: grid; gap: 0.6rem; width: 100%; }
+.mp-mtg-buttons .mp-btn svg { width: 1rem; height: 1rem; }
+
+@media (min-width: 40rem) {
+  .mp-mtg-buttons { grid-template-columns: repeat(2, 13rem); }
+}
+
 /* ---------------- Executive Board recruitment form ---------------- */
 
 @media (min-width: 40rem) {

@@ -4,7 +4,7 @@ import { Button } from './AdminUI';
 
 /** Deleting rows of a list, one or many: the same question and the same steps on every screen. */
 
-function DeleteDialog({ rows, note, busy, onConfirm, onClose }) {
+function DeleteDialog({ rows, note, tip, busy, onConfirm, onClose }) {
   const ref = useRef(null);
   const cancel = useRef(null);
   useEffect(() => {
@@ -26,7 +26,7 @@ function DeleteDialog({ rows, note, busy, onConfirm, onClose }) {
       <div className="adm-dialog-body">
         {n > 1 && <p className="adm-dialog-names">{rows.map((r) => r.name).join(', ')}</p>}
         <p>{note}</p>
-        <p className="adm-bad"><strong>This cannot be undone.</strong> Export CSV first if you want to keep a copy.</p>
+        <p className="adm-bad"><strong>This cannot be undone.</strong> {tip}</p>
       </div>
       <div className="adm-dialog-foot">
         <Button ref={cancel} disabled={Boolean(busy)} onClick={() => ref.current.close()}>Cancel</Button>
@@ -42,10 +42,11 @@ function DeleteDialog({ rows, note, busy, onConfirm, onClose }) {
  * ask(rows) opens the question, `dialog` has to be on the page.
  * rows     [{ id, name }]
  * note     what goes with them, or a function of the rows
+ * tip      how to keep a copy first, '' where there is no list to export
  * remove   (ids) => the server's answer
  * onDone   shows the list again, also when something went wrong halfway
  */
-export function useDelete({ remove, note, showToast, onDone }) {
+export function useDelete({ remove, note, tip = 'Export CSV first if you want to keep a copy.', showToast, onDone }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState('');
 
@@ -74,7 +75,7 @@ export function useDelete({ remove, note, showToast, onDone }) {
   return {
     ask: setRows,
     dialog: rows && (
-      <DeleteDialog rows={rows} note={typeof note === 'function' ? note(rows) : note} busy={busy} onConfirm={confirm} onClose={() => setRows(null)} />
+      <DeleteDialog rows={rows} note={typeof note === 'function' ? note(rows) : note} tip={tip} busy={busy} onConfirm={confirm} onClose={() => setRows(null)} />
     ),
   };
 }

@@ -232,6 +232,8 @@ export async function del(key) {
     await supaFetch(`/rest/v1/iete_counters?key=eq.${encodeURIComponent(key)}`, {
       method: 'DELETE',
     }).catch(() => {});
+    // Counters are kept in Redis when there is one
+    if (hasRedis()) await redis(['DEL', key]).catch(() => {});
     return;
   }
   if (mode === 'redis') {

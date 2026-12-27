@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ClipboardList, FileText, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ClipboardList, FileText, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
 import SiteLogo from '../SiteLogo';
 import Evaluation from './Evaluation';
+import { NextMeetings, useMeetings } from '../meetings/meetingParts';
 import { useNow } from '../../utils/useEvents';
 import { stageOf } from '../../utils/interviewPanel';
 
@@ -77,6 +78,7 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
   const { person, interviews, round } = home;
   const [show, setShow] = useState('all');
   const now = useNow();
+  const meetings = useMeetings().home;
 
   const groups = { ongoing: [], scheduled: [], pending: [], finished: [] };
   const rows = interviews.map((i) => ({ ...i, stage: stageOf(i, now) }));
@@ -98,6 +100,7 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
           <p>{person.name}, {person.title}. Interviews {round}.</p>
         </div>
         <div className="ivr-page-buttons">
+          {meetings?.person && <Link to="/meetings" className="ivr-btn"><CalendarDays aria-hidden="true" /> Meetings</Link>}
           {home.details && !home.details.ask && <Link to="/my-details" className="ivr-btn"><UserRound aria-hidden="true" /> My details</Link>}
           <button type="button" className="ivr-btn" onClick={onReload}><RefreshCw aria-hidden="true" /> Refresh</button>
           <button type="button" className="ivr-btn" onClick={onSignOut}><LogOut aria-hidden="true" /> Sign out</button>
@@ -109,6 +112,7 @@ export default function Dashboard({ home, onSaved, onReload, onSignOut }) {
           <Link to="/my-details" className="ivr-btn is-main"><UserRound aria-hidden="true" /> Fill in my details</Link>
         </div>
       )}
+      <NextMeetings home={meetings} />
       {!person.isHead && <p>You can join every interview and ask questions. The five team heads give the scores.</p>}
       {missing > 0 && <p className="ivr-missing">{missing === 1 ? '1 finished interview still needs your evaluation.' : `${missing} finished interviews still need your evaluation.`}</p>}
 

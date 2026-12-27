@@ -6,6 +6,7 @@
  */
 
 const PANEL_GROUP = 'core committee';
+export const inCoreCommittee = (person) => String(person?.roleType || '').trim().toLowerCase() === PANEL_GROUP;
 
 /** The five IETE teams, how their head's post may be written, and the official evaluation form of each. */
 export const TEAMS = [
@@ -101,7 +102,7 @@ function groupLedBy(title) {
 /** Everyone on the panel: heads first. `teamId` is the team whose form they fill in, '' for the others. */
 export function interviewPanel(content) {
   return (content?.directory || [])
-    .filter((p) => String(p.roleType || '').trim().toLowerCase() === PANEL_GROUP && p.name)
+    .filter((p) => inCoreCommittee(p) && p.name)
     .map((p) => {
       const group = groupLedBy(p.title);
       const team = group && TEAMS.find((t) => t.post.test(group));

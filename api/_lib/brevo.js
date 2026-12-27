@@ -83,6 +83,7 @@ function detailRows(rows) {
   `;
 }
 
+/** → the id of the message at Brevo, or true. */
 export async function sendBrevoEmail({ to, subject, htmlContent, textContent, replyTo }) {
   if (!brevoConfigured()) {
     throw httpError(
@@ -112,7 +113,8 @@ export async function sendBrevoEmail({ to, subject, htmlContent, textContent, re
     const data = await res.json().catch(() => ({}));
     throw httpError(502, data?.message || `Brevo email error (${res.status}).`);
   }
-  return true;
+  const { messageId } = await res.json().catch(() => ({}));
+  return messageId || true;
 }
 
 async function sendSafe(opts) {
@@ -550,6 +552,72 @@ export async function sendFeedbackEmail({ to, name, event, link, teamLink }) {
       t('shared.email.signature')
     ),
   });
+}
+
+/**
+ * Tells a member about an online meeting of their group: a reminder, a new time (`was` is the one they were
+ * told before) or that it is cancelled. The link opens the meeting for them. Throws when it was not sent.
+ */
+export async function sendMeetingEmail({ to, name, group, title, day, hours, about, was = '', cancelled, opensBefore, link, page }) {
+  const [heading, opening] = cancelled
+    ? ['This meeting is cancelled', `This ${group} meeting does not take place.`]
+    : was
+      ? ['This meeting has a new time', `The time of this ${group} meeting has changed. Please ignore the earlier time.`]
+      : ['Your meeting is coming up', `This is a reminder for the online meeting of the ${group}.`];
+  const rows = [
+    ['Meeting', title],
+    ['Earlier time', was],
+    ['Date', day],
+    [was ? 'New time (India time)' : 'Time (India time)', hours],
+  ];
+  const steps = [
+    `Press Join Meeting. The meeting opens ${opensBefore} minutes before it starts.`,
+    'Allow the camera and microphone when your browser asks. You do not need an app or another account.',
+    `If the button does not work, sign in at ${page} with this email address and press Join Meeting there.`,
+  ];
+  const privacy = 'The button lets you in under your own name, so please do not forward this email.';
+  const details = about
+    ? `<div style="background:#f3f5ff;border-left:3px solid #0304d2;border-radius:8px;padding:12px 14px;margin:0 0 14px;font-size:14px;color:#1e293b;line-height:1.6;white-space:pre-wrap;">${escapeHtml(about)}</div>`
+    : '';
+  const join = `${button('Join Meeting', link)}<p style="font-size:14px;color:#334155;font-weight:700;margin:0 0 6px;">How to join</p><ol style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 14px;padding-left:20px;">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>${small(privacy)}`;
+  return sendBrevoEmail({
+    to,
+    subject: `${cancelled ? 'Cancelled' : was ? 'New time' : 'Reminder'}: ${title}, ${day}, ${hours}`,
+    textContent: `Hi ${name},\n\n${opening}\n\n${rows.filter(([, v]) => v).map(([label, value]) => `${label}: ${value}`).join('\n')}${about ? `\n\n${about}` : ''}${cancelled ? '' : `\n\nJoin Meeting: ${link}\n\nHow to join:\n${steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}\n\n${privacy}`}`,
+    htmlContent: emailShell(
+      heading,
+      `<p style="font-size:14px;color:#334155;line-height:1.6;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>, ${escapeHtml(opening.charAt(0).toLowerCase() + opening.slice(1))}</p>${detailRows(rows)}${details}${cancelled ? '' : join}`
+    ),
+  });
+}
+
+const EMAIL_PROBLEMS = {
+  hardBounces: 'This address does not exist.',
+  softBounces: 'The mailbox is full or did not answer.',
+  bounces: 'The email came back.',
+  blocked: 'Brevo blocks this address, because earlier emails came back.',
+  invalid: 'This is not a working address.',
+  error: 'Brevo could not send it.',
+};
+
+/**
+ * What happened to emails sent since `since`: Map of message id → { state: 'delivered' | 'failed', note }.
+ * Those still on their way are left out.
+ */
+export async function emailResults(ids, since) {
+  const days = Math.min(30, Math.max(1, Math.ceil((Date.now() - new Date(since).getTime()) / 86400000) + 1));
+  const res = await fetch(`https://api.brevo.com/v3/smtp/statistics/events?days=${days}&limit=2500`, {
+    headers: { 'api-key': apiKey(), Accept: 'application/json' },
+  });
+  if (!res.ok) throw httpError(502, `Brevo did not say what happened to the emails (${res.status}).`);
+  const { events } = await res.json();
+  const results = new Map();
+  for (const { messageId, event } of events || []) {
+    if (!ids.includes(messageId)) continue;
+    if (['delivered', 'opened', 'clicks', 'loadedByProxy', 'unsubscribed', 'spam'].includes(event)) results.set(messageId, { state: 'delivered', note: '' });
+    else if (Object.hasOwn(EMAIL_PROBLEMS, event) && !results.has(messageId)) results.set(messageId, { state: 'failed', note: EMAIL_PROBLEMS[event] });
+  }
+  return results;
 }
 
 /** Tells the club that a chat was reported. The messages themselves stay in the admin panel. */

@@ -33,6 +33,7 @@ const AdminPage = lazy(() => import('./pages/AdminPage'));
 const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
 const ChatsPage = lazy(() => import('./pages/ChatsPage'));
 const InterviewPage = lazy(() => import('./pages/InterviewPage'));
+const MeetingsPage = lazy(() => import('./pages/MeetingsPage'));
 const RecruitmentPage = lazy(() => import('./pages/RecruitmentPage'));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage'));
 const MyDetailsPage = lazy(() => import('./pages/MyDetailsPage'));
@@ -66,7 +67,7 @@ export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
   const isChats = /^\/chats(\/|$)/.test(pathname); // fills the screen like an app
-  const isInterview = /^\/(interview|team-head)(\/|$)/.test(pathname); // only the interviews, without menu and footer
+  const isInterview = /^\/(interview|team-head|meetings)(\/|$)/.test(pathname); // only the interviews or meetings, without menu and footer
   // Logo screen: only when the website is opened (or refreshed) on the home page
   const [openedOnHome] = useState(pathname === '/');
   const [cartOpen, setCartOpen] = useState(false);
@@ -198,6 +199,17 @@ export default function App() {
                   element={
                     <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the interviews...</div>}>
                       <InterviewPage />
+                    </Suspense>
+                  }
+                />
+              ))}
+              {['/meetings', '/meetings/:id'].map((routePath) => (
+                <Route
+                  key={routePath}
+                  path={routePath}
+                  element={
+                    <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the meetings...</div>}>
+                      <MeetingsPage />
                     </Suspense>
                   }
                 />

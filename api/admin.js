@@ -14,6 +14,8 @@
  *   POST merge-members    – { keep, remove } two records of the same student; keep-apart { ids } when they are not
  *   GET  feedback[&event=] – feedback after events: all events, or the answers for one
  *   POST feedback-settings, feedback-ask – when and what is asked, and emails to those who have not answered
+ *   GET  meetings         – online meetings of the Core Committee, and who was reminded
+ *   POST meeting-*        – save, cancel, remind (emails everyone) and delivery (what became of the emails)
  *   POST approve-profile  – { id } add a requested profile to the live directory
  */
 import { route, sendJson, readBody, httpError, getQuery, clean, isEmail } from './_lib/http.js';
@@ -66,6 +68,7 @@ import {
 import { panelForAdmin, panelLink } from './_lib/panel.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
+import { cancelMeeting, checkDelivery, meetingBoard, remind, saveMeeting } from './_lib/meetings.js';
 
 /** The interview board as the admin screen shows it. */
 async function interviewBoard() {
@@ -224,6 +227,8 @@ export default route(async (req, res) => {
     const { event } = getQuery(req);
     return sendJson(res, 200, event ? await feedbackOf(event) : await feedbackOverview());
   }
+
+  if (action === 'meetings' && req.method === 'GET') return sendJson(res, 200, await meetingBoard());
 
   if (action === 'kyc-file' && req.method === 'GET') {
     const { id, slot } = getQuery(req);
@@ -442,6 +447,11 @@ export default route(async (req, res) => {
 
   if (action === 'feedback-settings') return sendJson(res, 200, await saveFeedbackSettings(body));
   if (action === 'feedback-ask') return sendJson(res, 200, await askForFeedback(req, body));
+
+  if (action === 'meeting-save') return sendJson(res, 200, await saveMeeting(body));
+  if (action === 'meeting-cancel') return sendJson(res, 200, await cancelMeeting(body));
+  if (action === 'meeting-remind') return sendJson(res, 200, await remind(req, body));
+  if (action === 'meeting-delivery') return sendJson(res, 200, await checkDelivery(body));
 
   if (action === 'add-member') return sendJson(res, 200, await addMember(body));
   if (action === 'edit-student') return sendJson(res, 200, await editStudent(body));

@@ -139,6 +139,13 @@
   .ivr-row-buttons .ivr-btn { flex: 1 1 auto; }
 }
 
+@media (max-width: 40rem) {
+  /* Two equal buttons in a line; an odd one out fills its line */
+  .ivr-page-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .ivr-page-buttons > .ivr-btn { padding: 0 0.6rem; }
+  .ivr-page-buttons > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+}
+
 @media (max-width: 30rem) {
   .ivr-top { gap: 0.6rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; }
   .ivr-top strong { display: none; }
@@ -150,3 +157,15 @@
 .ivr-answers dt { font-weight: 600; }
 .ivr-answers dd { margin-top: 0.15rem; white-space: pre-line; overflow-wrap: anywhere; }
 .ivr-answers a { color: var(--color-iete-600); text-decoration: underline; }
+
+/* ---------------- Online meetings (/meetings), also on the other dashboards ---------------- */
+
+.mtg-state { display: inline-block; padding: 0.05rem 0.55rem; border-radius: 1rem; background: var(--color-iete-100); color: var(--color-iete-950); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.mtg-state.is-open { background: #fef3c7; color: var(--color-amber-900); }
+.mtg-state.is-live { background: #d1fae5; color: #065f46; }
+.mtg-state.is-over { background: var(--color-slate-100); color: var(--color-slate-600); }
+.mtg-state.is-cancelled { background: var(--color-red-50); color: var(--color-red-700); }
+.mtg-about { white-space: pre-line; overflow-wrap: anywhere; }
+.mtg-none { margin-top: 0.6rem; }
+.mtg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.mtg-head svg { width: 1rem; height: 1rem; }

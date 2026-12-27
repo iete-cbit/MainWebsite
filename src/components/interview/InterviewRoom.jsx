@@ -11,8 +11,8 @@ function TimeLeft({ slotAt, minutes }) {
   return <span className={left <= 2 ? 'is-late' : ''}>{left > 0 ? `${left} min left` : 'Time is up'}</span>;
 }
 
-/** The live interview. `side` is the score sheet, for team heads only. */
-export default function InterviewRoom({ joined, choice, side, onLeave }) {
+/** The live interview, or an online meeting. `side` is the score sheet, for team heads only. */
+export default function InterviewRoom({ joined, choice, side, onLeave, title = `Interview: ${joined.candidate?.name}`, leaveLabel = 'Leave the interview' }) {
   const { call, backup } = joined;
   const { frame, phase, count, hangUp } = useCallWindow(call.server);
   const [address] = useState(() => callAddress(call, joined, choice));
@@ -27,7 +27,7 @@ export default function InterviewRoom({ joined, choice, side, onLeave }) {
   return (
     <div className={`ivr${showSide && side ? ' has-side' : ''}`}>
       <header className="ivr-top">
-        <strong>Interview: {joined.candidate.name}</strong>
+        <strong>{title}</strong>
         <TimeLeft slotAt={joined.slotAt} minutes={joined.minutes} />
         {phase === 'in' && <span className="ivr-count" role="img" aria-label={`${count} people here`} title="People here"><Users aria-hidden="true" /> {count}</span>}
         <div className="ivr-top-buttons">
@@ -37,7 +37,7 @@ export default function InterviewRoom({ joined, choice, side, onLeave }) {
             </button>
           )}
           <button type="button" className="ivr-btn is-icon" onClick={() => setHelp(!help)} aria-expanded={help || phase === 'slow'} aria-label="The call does not work" title="The call does not work"><LifeBuoy aria-hidden="true" /></button>
-          <button type="button" className="ivr-btn is-icon" onClick={phase === 'in' ? hangUp : onLeave} aria-label="Leave the interview" title="Leave the interview"><LogOut aria-hidden="true" /></button>
+          <button type="button" className="ivr-btn is-icon" onClick={phase === 'in' ? hangUp : onLeave} aria-label={leaveLabel} title={leaveLabel}><LogOut aria-hidden="true" /></button>
         </div>
       </header>
 

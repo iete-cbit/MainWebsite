@@ -57,7 +57,7 @@ function useTrial(on, what, wanted) {
 }
 
 /** Check your camera and microphone before going in. */
-export default function Lobby({ title, text, joining, problem, onJoin, onBack }) {
+export default function Lobby({ title, text, joining, problem, onJoin, onBack, joinLabel = 'Join interview', backLabel = 'All interviews', children }) {
   const [choice, setChoice] = useState(savedChoice);
   const video = useRef(null);
   const bar = useRef(null);
@@ -94,9 +94,10 @@ export default function Lobby({ title, text, joining, problem, onJoin, onBack })
   return (
     <div className="ivr-lobby">
       <div className="ivr-lobby-card">
-        {onBack && <button type="button" className="ivr-back" onClick={onBack}><ArrowLeft aria-hidden="true" /> All interviews</button>}
+        {onBack && <button type="button" className="ivr-back" onClick={onBack}><ArrowLeft aria-hidden="true" /> {backLabel}</button>}
         <h1>{title}</h1>
         <p>{text}</p>
+        {children}
         <div className="ivr-preview">
           {choice.cam && !camProblem ? <video ref={video} muted playsInline autoPlay /> : <span>{camProblem || 'Your camera is off'}</span>}
           <div className="ivr-preview-buttons">
@@ -117,7 +118,7 @@ export default function Lobby({ title, text, joining, problem, onJoin, onBack })
         {micProblem && <p className="ivr-problem" role="alert">{micProblem}</p>}
         {problem && <p className="ivr-problem" role="alert">{problem}</p>}
         <button type="button" className="ivr-btn is-main is-wide" disabled={joining} onClick={() => onJoin(choice)}>
-          {joining ? <><Loader2 className="animate-spin" aria-hidden="true" /> Joining...</> : 'Join interview'}
+          {joining ? <><Loader2 className="animate-spin" aria-hidden="true" /> Joining...</> : joinLabel}
         </button>
       </div>
     </div>

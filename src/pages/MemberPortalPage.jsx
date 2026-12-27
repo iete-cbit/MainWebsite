@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import {
   User,
   Calendar,
+  CalendarDays,
   Clock,
   MapPin,
   Users,
@@ -40,6 +41,9 @@ import ScrollRevealText from '../components/ScrollRevealText';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import SiteLogo from '../components/SiteLogo';
 import YearNote from '../components/YearNote';
+import { JoinButton, MeetingState, meetingNote, nowAndLater, useMeetings } from '../components/meetings/meetingParts';
+import { meetingDay, meetingTime, startOf } from '../utils/meetings';
+import { useNow } from '../utils/useEvents';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -1450,6 +1454,35 @@ function PanelCard({ panel }) {
   );
 }
 
+/** For Core Committee members who are also students here: their next online meeting, with the Join button. */
+function MeetingsCard({ groups }) {
+  const { home } = useMeetings();
+  const now = useNow(10000);
+  if (!home?.person) return null;
+  const { open, later } = nowAndLater(home.meetings, now);
+  const next = open[0] || later[0];
+  return (
+    <section className="mp-card mp-iv-card mp-no-print">
+      <h2 className="mp-card-title">
+        <CalendarDays size={19} color="var(--color-iete-600)" /> {groups} meetings
+      </h2>
+      {next ? (
+        <>
+          <div>
+            <p className="mp-mtg-title"><strong>{next.title}</strong> <MeetingState meeting={next} now={now} /></p>
+            <p className="mp-iv-time">{meetingTime(startOf(next))}, {meetingDay(startOf(next))}</p>
+          </div>
+          {meetingNote(next, now) && <p className="mp-iv-text">{meetingNote(next, now)}</p>}
+        </>
+      ) : <p className="mp-iv-text">No meeting is planned right now. New ones appear here by themselves.</p>}
+      <div className="mp-mtg-buttons">
+        {next && <JoinButton meeting={next} now={now} className="mp-btn" main="mp-btn-primary" wait="mp-iv-wait" />}
+        <Link to="/meetings" className="mp-btn mp-btn-outline">All meetings <ArrowRight size={15} /></Link>
+      </div>
+    </section>
+  );
+}
+
 /** For accepted members in their second year: the Executive Board form, and later that it was sent. */
 function RecruitmentCard({ recruitment }) {
   const sent = recruitment.state === 'submitted';
@@ -1471,7 +1504,6 @@ function RecruitmentCard({ recruitment }) {
   );
 }
 
-/** The Executive Board interview: when it is, the Join button, and later the result. */
 /** Events that are over and still wait for this student's feedback. */
 function FeedbackCard({ passes }) {
   const events = [...new Map(passes.filter((f) => f.feedback && !f.feedback.sent).map((f) => [f.feedback.eventId, f])).values()];
@@ -1502,6 +1534,7 @@ function FeedbackCard({ passes }) {
   );
 }
 
+/** The Executive Board interview: when it is, the Join button, and later the result. */
 function InterviewCard({ interview, name }) {
   const { desk } = useSiteData().siteData.siteDetails;
   const [now, setNow] = useState(() => Date.now());
@@ -1623,7 +1656,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
     try {
       const res = await api('/api/member?action=me');
       setData(res);
-      if (safeNext && ((res?.authed && !res?.needsCollege) || (res?.panel && /^\/(team-head|interview)/.test(safeNext)) || (res?.details && safeNext === '/my-details'))) {
+      if (safeNext && ((res?.authed && !res?.needsCollege) || (res?.panel && /^\/(team-head|interview)/.test(safeNext)) || (res?.meetings && /^\/meetings/.test(safeNext)) || (res?.details && safeNext === '/my-details'))) {
         navigate(safeNext, { replace: true });
       } else if (res?.panel?.isHead && !safeNext) navigate('/team-head', { replace: true });
     } catch (err) {
@@ -1651,6 +1684,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
 
   // On the interview panel, but not a student here: there is nothing else to show
   if (!data.authed && data.panel && !safeNext) return <Navigate to={data.panel.page} replace />;
+  if (!data.authed && data.meetings && !safeNext) return <Navigate to="/meetings" replace />;
   // Listed on the website, but neither on the panel nor a student here
   if (!data.authed && data.details && !safeNext) return <Navigate to="/my-details" replace />;
 
@@ -1671,6 +1705,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ? 'Please sign in to join a wing or pitch a project.'
               : /^\/(team-head|interview)/.test(safeNext)
               ? 'Please sign in to open your interviews.'
+              : safeNext.startsWith('/meetings')
+              ? 'Please sign in to open your meetings.'
               : safeNext === '/my-details'
               ? 'Please sign in to open your details.'
               : safeNext.startsWith('/feedback/')
@@ -1807,6 +1843,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           </button>
         </div>
 
+        {activeTab === 'all' && data.meetings && <MeetingsCard groups={data.meetings} />}
         {activeTab === 'all' && data.details?.ask && <DetailsCard details={data.details} />}
         {activeTab === 'all' && data.panel && <PanelCard panel={data.panel} />}
         {activeTab === 'all' && <FeedbackCard passes={festList} />}
