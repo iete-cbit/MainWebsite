@@ -19,6 +19,7 @@ import {
   Phone,
   GraduationCap,
   CreditCard,
+  Star,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
@@ -37,6 +38,7 @@ import {
 import { computeFestPlanPricing } from '../utils/pricing';
 import { getDhyuthiFestEvents } from '../utils/dhyuthi';
 import { getEventStatus } from '../utils/eventSchedule';
+import { feedbackAddress } from '../utils/feedback';
 import { useEventDivisions, useNow } from '../utils/useEvents';
 import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
@@ -556,6 +558,13 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                             const existingReg =
                               registeredByEventId.get(evt.id) ||
                               (evt.festLinkedId ? registeredByEventId.get(evt.festLinkedId) : null);
+                            if (existingReg?.feedback && !existingReg.feedback.sent) {
+                              return (
+                                <Link to={feedbackAddress(existingReg.feedback.eventId)} className="ev-cta-btn">
+                                  <Star size={14} /> Give feedback <ArrowRight size={14} />
+                                </Link>
+                              );
+                            }
                             if (existingReg) {
                               return (
                                 <button

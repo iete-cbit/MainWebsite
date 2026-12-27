@@ -1,13 +1,14 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { CUSTOM_FIELD_TYPES } from '../../utils/dhyuthi';
+import { RATING_TYPE } from '../../utils/feedback';
 import { Button, Field, moved } from './AdminUI';
 
-/** Adds, changes and reorders the fields of a form. `questions` is for whole questions, which need more room than an event's short labels. */
-export default function CustomFieldsEditor({ questions = false, empty, fields = [], onChange }) {
+/** Adds, changes and reorders the fields of a form. `questions` is for whole questions, which need more room than an event's short labels. `ratings`: they may also be answered with stars. */
+export default function CustomFieldsEditor({ questions = false, ratings = false, empty, fields = [], onChange }) {
   const word = questions ? 'question' : 'field';
   const update = (idx, patch) => onChange(fields.map((f, i) => (i === idx ? { ...f, ...patch } : f)));
-  const add = () => onChange([...fields, { id: `cf_${Date.now()}`, label: '', type: 'text', required: false, placeholder: '', optionsText: '' }]);
+  const add = () => onChange([...fields, { id: `cf_${Date.now()}`, label: '', type: ratings ? RATING_TYPE[0] : 'text', required: false, placeholder: '', optionsText: '' }]);
   return (
     <div className="adm-wide adm-cf-list">
       <div className="adm-cf-head">
@@ -28,7 +29,7 @@ export default function CustomFieldsEditor({ questions = false, empty, fields = 
               value={cf.label}
               onChange={(v) => update(idx, { label: v })}
             />
-            <Field label="Input type" options={CUSTOM_FIELD_TYPES} value={cf.type} onChange={(v) => update(idx, { type: v })} />
+            <Field label="Input type" options={ratings ? [RATING_TYPE, ...CUSTOM_FIELD_TYPES] : CUSTOM_FIELD_TYPES} value={cf.type} onChange={(v) => update(idx, { type: v })} />
             {cf.type === 'select' ? (
               <Field
                 label="Options (comma-separated)"
@@ -37,6 +38,8 @@ export default function CustomFieldsEditor({ questions = false, empty, fields = 
                 // The text replaces the saved list, which would otherwise win when the form is read
                 onChange={(v) => update(idx, { optionsText: v, options: undefined })}
               />
+            ) : cf.type === 'rating' ? (
+              <div className="adm-cf-placeholder-note">From 1 (poor) to 5 (excellent)</div>
             ) : cf.type === 'checkbox' ? (
               <div className="adm-cf-placeholder-note">Tick-box confirmation field</div>
             ) : (

@@ -24,7 +24,10 @@ import {
 } from '../src/utils/dhyuthi.js';
 import { formatEventDate } from '../src/utils/eventDetails.js';
 import { makeText } from '../src/utils/siteText.js';
-import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normalizeEmail, normalizeRollNo } from './_lib/memberAuth.js';
+import {
+  accountYear, getActiveMembershipStatus, getMemberSession, getStudentByEmail, normalizeEmail, normalizeRollNo, updateStudentYear,
+} from './_lib/memberAuth.js';
+import { keepEmails, refuseSecondApplication } from './_lib/memberships.js';
 import {
   priceMerch,
   priceMembership,
@@ -115,7 +118,7 @@ async function buildMerch(body, content, { session, student } = {}) {
   };
 }
 
-async function buildMembership(body, content, { student } = {}) {
+async function buildMembership(body, content, { session, student } = {}) {
   if (content.aboutConfig?.membershipOpen === false) {
     throw httpError(403, makeText(content)('membership.apply.closed') || 'Membership applications are currently closed.');
   }
@@ -176,6 +179,9 @@ async function buildMembership(body, content, { student } = {}) {
   if (aadharDigits.length !== 12) {
     throw httpError(400, 'Please enter a valid 12-digit Aadhaar number.');
   }
+  await refuseSecondApplication({ email: session.email, rollNo });
+  // The account they are signed in with always sees this membership, also when they typed another email
+  keepEmails(customer, [session.email]);
 
   const tokens = body.kycTokens || {};
   const passport = verifyKycToken(tokens.passport, 'passport');
@@ -189,9 +195,7 @@ async function buildMembership(body, content, { student } = {}) {
   }
 
   const { plan, subtotal, total } = priceMembership(content.membershipPlans, clean(body.planId, 80));
-  const accountYear = normalizeStudyYear(student?.year || '');
-  const formYear = normalizeStudyYear(year);
-  const effectiveYear = accountYear || formYear;
+  const effectiveYear = normalizeStudyYear(year) || accountYear(student);
   if (plan.year || normalizeStudyYear(plan.badge || plan.name || '')) {
     if (!effectiveYear) {
       throw httpError(400, 'Please select your year of study.');
@@ -201,6 +205,8 @@ async function buildMembership(body, content, { student } = {}) {
     }
   }
   customer.year = effectiveYear || customer.year;
+  // Corrected while applying: their account should know it too
+  if (customer.year !== accountYear(student)) await updateStudentYear(session, customer.year).catch(() => {});
   if (!planIncludesTshirt(plan)) customer.tshirtSize = '';
   else if (!content.formOptions.tshirtSizes.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
   return {

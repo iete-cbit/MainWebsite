@@ -65,18 +65,23 @@ export function eventRange(evt) {
   return { start, end: overnight ? addDays(start, 1) : start };
 }
 
-/** 'Upcoming' | 'Ongoing' | 'Completed'. Events with no date keep the status saved on them. */
-export function getEventStatus(evt, now = Date.now()) {
+/** { startsAt, endsAt } in milliseconds, or null when the event has no date yet. */
+export function eventTimes(evt) {
   const range = eventRange(evt);
-  if (!range) return EVENT_STATUSES.includes(evt?.status) ? evt.status : 'Upcoming';
-
+  if (!range) return null;
   const startsAt = Date.parse(`${range.start}T${isTime(evt.startTime) ? evt.startTime : '00:00'}:00+05:30`);
   const dayEnds = Date.parse(`${range.end}T23:59:59+05:30`);
   let endsAt = isTime(evt.endTime) ? Date.parse(`${range.end}T${evt.endTime}:00+05:30`) : dayEnds;
   if (endsAt <= startsAt) endsAt = dayEnds;
+  return { startsAt, endsAt };
+}
 
-  if (now < startsAt) return 'Upcoming';
-  return now < endsAt ? 'Ongoing' : 'Completed';
+/** 'Upcoming' | 'Ongoing' | 'Completed'. Events with no date keep the status saved on them. */
+export function getEventStatus(evt, now = Date.now()) {
+  const times = eventTimes(evt);
+  if (!times) return EVENT_STATUSES.includes(evt?.status) ? evt.status : 'Upcoming';
+  if (now < times.startsAt) return 'Upcoming';
+  return now < times.endsAt ? 'Ongoing' : 'Completed';
 }
 
 /** The one line shown on the calendar. */

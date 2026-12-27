@@ -14,7 +14,8 @@ import { KINDS, saveRecord } from './records.js';
 import { computeMembershipValidity, normalizeEmail, normalizeRollNo } from './memberAuth.js';
 import { getSettings, ownsRow, roundKey, safeCustomer } from './interviews.js';
 import { normalizeCustomFields, validateAndCleanCustomAnswers } from '../../src/utils/dhyuthi.js';
-import { RECRUITMENT_YEAR, currentStudyYear, yearName } from '../../src/utils/recruitment.js';
+import { RECRUITMENT_YEAR } from '../../src/utils/recruitment.js';
+import { currentStudyYear, yearName } from '../../src/utils/studyYear.js';
 
 const isPaid = (rec) => rec?.status === 'paid' || rec?.status === 'confirmed';
 const newest = (list, field) => [...list].sort((a, b) => String(b[field] || b.createdAt || '').localeCompare(String(a[field] || a.createdAt || '')))[0];

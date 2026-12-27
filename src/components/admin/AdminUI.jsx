@@ -45,10 +45,19 @@ export function PageHeader({ title, text, children }) {
   );
 }
 
-/** items: [{ id, label, count }] */
+/** items: [{ id, label, count, alert }]. alert: the count stands out when it is not 0. */
 export function Tabs({ items, value, onChange, label }) {
+  const strip = useRef(null);
+  // Not all tabs fit on a phone: the chosen one moves into sight, also when a link opened it.
+  // The numbers in the tabs may come later and make them wider.
+  const counts = items.map((t) => t.count).join();
+  useEffect(() => {
+    const box = strip.current.getBoundingClientRect();
+    const tab = strip.current.querySelector('.is-active')?.getBoundingClientRect();
+    if (tab) strip.current.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }, [value, counts]);
   return (
-    <div className="adm-tabs" role="group" aria-label={label}>
+    <div ref={strip} className="adm-tabs" role="group" aria-label={label}>
       {items.map((t) => (
         <button
           key={t.id}
@@ -58,7 +67,7 @@ export function Tabs({ items, value, onChange, label }) {
           className={cx('adm-tab', t.id === value && 'is-active')}
         >
           {t.label}
-          {t.count !== undefined && <span className="adm-count">{t.count}</span>}
+          {t.count !== undefined && <span className={cx('adm-count', t.alert && t.count > 0 && 'is-alert')}>{t.count}</span>}
         </button>
       ))}
     </div>
@@ -128,7 +137,10 @@ export function BulkBar({ rows, picked, setPicked, hint, children, panel }) {
   );
 }
 
-/** Equal-width buttons for a list row. stack: one button per line on wider screens, two for those with adm-half. */
+/**
+ * Equal-width buttons for a list row. stack: one button per line on wider screens, two for those with
+ * adm-half. A div with adm-actions-line inside keeps its buttons together on one line.
+ */
 export function Actions({ stack, children }) {
   return <div className={cx('adm-actions', stack && 'adm-actions--stack')}>{children}</div>;
 }

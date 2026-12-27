@@ -177,8 +177,6 @@ export function priceMerch(products, items, opts = {}) {
   };
 }
 
-export const STUDY_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
-
 export function normalizeStudyYear(raw) {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return '';

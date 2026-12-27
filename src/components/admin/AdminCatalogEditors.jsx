@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Images, Pencil, Plus, Trash2, Users, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Images, Pencil, Plus, Star, Trash2, Users, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   computeFestPlanPricing,
@@ -871,8 +871,11 @@ export function EventsAdmin({ showToast, place, setPlace }) {
                           {regOpen ? 'Stop registrations' : 'Accept registrations'}
                         </Button>
                         <EventQrButton event={evt} />
+                        <Button size="sm" icon={Star} onClick={() => setPlace({ tab: 'feedback', item: evt.festLinkedId || evt.id })}>
+                          Feedback
+                        </Button>
                         <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: evt.id })}>
-                          Photo album
+                          Photos
                         </Button>
                       </div>
                     )}

@@ -2,57 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { api } from '../utils/api';
+import { readDraft, writeDraft } from '../utils/draft';
+import FormQuestion from '../components/FormQuestion';
 import SiteLogo from '../components/SiteLogo';
 
 const DETAILS = [['name', 'Name'], ['rollNo', 'Roll number'], ['year', 'Year'], ['branch', 'Branch'], ['email', 'Email'], ['phone', 'Phone']];
 
 const draftKey = (details) => `eb-recruitment-${details.rollNo || details.email}`;
-
-function readDraft(key) {
-  try {
-    return JSON.parse(sessionStorage.getItem(key)) || {};
-  } catch {
-    return {};
-  }
-}
-
-function writeDraft(key, answers) {
-  try {
-    if (answers) sessionStorage.setItem(key, JSON.stringify(answers));
-    else sessionStorage.removeItem(key);
-  } catch {
-    // private mode: answers are kept only while the page is open
-  }
-}
-
-function Question({ q, value, onChange }) {
-  const id = `eb-${q.id}`;
-  const label = `${q.label}${q.required ? ' *' : ''}`;
-  const field = { id, required: q.required, className: 'mp-input', value: value ?? '', onChange: (e) => onChange(e.target.value) };
-  if (q.type === 'checkbox') {
-    return (
-      <label className="mp-eb-check">
-        <input type="checkbox" required={q.required} checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
-        <span>{label}</span>
-      </label>
-    );
-  }
-  return (
-    <div>
-      <label className="mp-label" htmlFor={id}>{label}</label>
-      {q.type === 'textarea' ? (
-        <textarea {...field} rows={4} maxLength={1000} placeholder={q.placeholder} />
-      ) : q.type === 'select' ? (
-        <select {...field}>
-          <option value="">Choose</option>
-          {q.options.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-      ) : (
-        <input {...field} type={q.type} step={q.type === 'number' ? 'any' : undefined} maxLength={300} placeholder={q.placeholder} />
-      )}
-    </div>
-  );
-}
 
 function RecruitmentForm({ data, onSent, onRefused }) {
   const { questions, details } = data;
@@ -89,7 +45,7 @@ function RecruitmentForm({ data, onSent, onRefused }) {
         {DETAILS.filter(([id]) => details[id]).map(([id, label]) => <div key={id}><dt>{label}</dt><dd>{details[id]}</dd></div>)}
       </dl>
       <p className="mp-auth-desc">These details come from your membership. If something is wrong, tell the IETE team before you send the form.</p>
-      {questions.map((q) => <Question key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} />)}
+      {questions.map((q) => <FormQuestion key={q.id} q={q} prefix="eb" value={answers[q.id]} onChange={(v) => set(q.id, v)} />)}
       {problem && <div className="mp-alert mp-alert-error" role="alert">{problem}</div>}
       <button type="submit" className="mp-btn mp-btn-primary" disabled={busy}>
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {busy ? 'Sending...' : 'Send recruitment form'}

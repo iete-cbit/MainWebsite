@@ -34,6 +34,7 @@ const MemberPortalPage = lazy(() => import('./pages/MemberPortalPage'));
 const ChatsPage = lazy(() => import('./pages/ChatsPage'));
 const InterviewPage = lazy(() => import('./pages/InterviewPage'));
 const RecruitmentPage = lazy(() => import('./pages/RecruitmentPage'));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage'));
 const MyDetailsPage = lazy(() => import('./pages/MyDetailsPage'));
 
 function ScrollToTop() {
@@ -209,6 +210,14 @@ export default function App() {
                 element={
                   <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the form...</div>}>
                     <RecruitmentPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/feedback/:eventId"
+                element={
+                  <Suspense fallback={<div className="py-24 text-center text-sm text-slate-500">Loading the form...</div>}>
+                    <FeedbackPage />
                   </Suspense>
                 }
               />

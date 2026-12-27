@@ -36,7 +36,8 @@ export function normalizeFormConfig(evt = {}) {
   };
 }
 
-export function normalizeCustomFields(list = []) {
+/** `more`: types of questions besides the usual ones, for forms that can show them. */
+export function normalizeCustomFields(list = [], more = []) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   return list
@@ -45,7 +46,7 @@ export function normalizeCustomFields(list = []) {
       const label = String(f.label || '').trim().slice(0, 80);
       if (!label) return null;
       const rawType = String(f.type || 'text').trim().toLowerCase();
-      const type = ALLOWED_FIELD_TYPES.has(rawType) ? rawType : 'text';
+      const type = ALLOWED_FIELD_TYPES.has(rawType) || more.includes(rawType) ? rawType : 'text';
       let id = String(f.id || '')
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, '')

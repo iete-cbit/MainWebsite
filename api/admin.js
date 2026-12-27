@@ -9,9 +9,14 @@
  *   POST delete           – { kind, id } or { kind, ids }, with everything that belongs to them
  *   POST interview-*      – Executive Board interviews: times, emails, marks, seats, teams and positions
  *   POST add-member       – record a member who paid offline
+ *   POST edit-student     – { id, details } correct a student's details everywhere
+ *   POST upload-*         – applications and recruitment forms from a spreadsheet, or accepted members
+ *   POST merge-members    – { keep, remove } two records of the same student; keep-apart { ids } when they are not
+ *   GET  feedback[&event=] – feedback after events: all events, or the answers for one
+ *   POST feedback-settings, feedback-ask – when and what is asked, and emails to those who have not answered
  *   POST approve-profile  – { id } add a requested profile to the live directory
  */
-import { route, sendJson, readBody, httpError, getQuery, clean, isEmail, makeId, inGroups } from './_lib/http.js';
+import { route, sendJson, readBody, httpError, getQuery, clean, isEmail } from './_lib/http.js';
 import {
   isAdmin,
   requireAdmin,
@@ -24,9 +29,8 @@ import {
   clearSessionCookie,
 } from './_lib/auth.js';
 import { deleteRecords } from './_lib/deleteRecords.js';
-import { storageMode, mediaMode, hgetall, hdel } from './_lib/store.js';
-import { collectionFor, getRecord, saveRecord, markPaid, KINDS } from './_lib/records.js';
-import { sendRecordConfirmationEmails, sendMembershipDecisionEmail } from './_lib/brevo.js';
+import { storageMode, mediaMode, hgetall } from './_lib/store.js';
+import { collectionFor, getRecord, saveRecord, markPaid } from './_lib/records.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
 import {
   gdriveConfigured,
@@ -35,7 +39,7 @@ import {
   deleteKycFile,
   downloadPitchFile,
 } from './_lib/gdrive.js';
-import { getPublished, saveSections } from './_lib/content.js';
+import { saveSections } from './_lib/content.js';
 import { uploadApplications, uploadRecruitment } from './_lib/formUploads.js';
 import {
   getSettings as getInterviewSettings,
@@ -55,11 +59,13 @@ import {
   addManualMember,
   assignTeams,
   loadPanel,
-  syncInterviewWithMembership,
 } from './_lib/interviews.js';
+import {
+  acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
+} from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
-import { STUDY_YEARS } from '../src/utils/pricing.js';
 import { brevoConfigured } from './_lib/brevo.js';
+import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
 
 /** The interview board as the admin screen shows it. */
 async function interviewBoard() {
@@ -78,14 +84,12 @@ function portalUrl(req) {
 const PATCHABLE = {
   merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', contactEmail: 'email' },
   membership: {
-    contactEmail: 'email',
     ieteMemberId: 'id60',
     cardIssued: 'bool',
     adminNote: 'text',
     certificateIssued: 'bool',
     certificateTitle: 'text',
     certificateUrl: 'url',
-    studyYear: 'year',
   },
   fest: {
     contactEmail: 'email',
@@ -122,13 +126,6 @@ function setContactEmail(rec, value) {
   if (rec.leader) rec.leader = { ...rec.leader, email };
 }
 
-/** The year they are in today. From here on it moves up by itself every college year. */
-function setStudyYear(rec, value) {
-  if (!STUDY_YEARS.includes(value)) throw httpError(400, 'Choose the year of study.');
-  rec.customer = { ...rec.customer, year: value };
-  rec.yearSetAt = new Date().toISOString();
-}
-
 function applyPatch(rec, patch = {}) {
   const rules = PATCHABLE[rec.kind] || {};
   for (const [key, value] of Object.entries(patch)) {
@@ -142,7 +139,6 @@ function applyPatch(rec, patch = {}) {
     else if (rule === 'id60') rec[key] = clean(value, 60);
     else if (rule === 'url') rec[key] = cleanUrl(value);
     else if (rule === 'email') setContactEmail(rec, value);
-    else if (rule === 'year') setStudyYear(rec, value);
     else if (rule === 'bool') rec[key] = Boolean(value);
     else if (Array.isArray(rule) && rule.includes(value)) rec[key] = value;
     else throw httpError(400, `Invalid value for ${key}.`);
@@ -158,132 +154,6 @@ function initialsOf(name) {
       .map((w) => w[0]?.toUpperCase() || '')
       .join('') || 'CI'
   );
-}
-
-function normRoll(value) {
-  return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-function parseFlexibleDate(value) {
-  const s = String(value || '').trim();
-  if (!s) return null;
-  // DD/MM/YYYY or DD-MM-YYYY
-  const dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(s);
-  if (dmy) {
-    const [, dd, mm, yyyy] = dmy;
-    const d = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T12:00:00.000Z`);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
-  }
-  // YYYY-MM-DD
-  const ymd = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/.exec(s);
-  if (ymd) {
-    const [, yyyy, mm, dd] = ymd;
-    const d = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T12:00:00.000Z`);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
-  }
-  const parsed = new Date(s);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-
-function computeDefaultExpiry(startIso, planId, planName, yearStr) {
-  const d = new Date(startIso || Date.now());
-  const planText = `${planId || ''} ${planName || ''}`.toLowerCase();
-  let years = 1;
-  if (planText.includes('2nd')) years = 3;
-  else if (planText.includes('3rd')) years = 2;
-  else if (planText.includes('4th')) years = 1;
-  else if (
-    planText.includes('tenure') ||
-    planText.includes('graduation') ||
-    planText.includes('3–4') ||
-    planText.includes('3-4') ||
-    planText.includes('4 year')
-  ) {
-    const y = String(yearStr || '').toLowerCase();
-    if (y.includes('1')) years = 4;
-    else if (y.includes('2')) years = 3;
-    else if (y.includes('3')) years = 2;
-    else if (y.includes('4')) years = 1;
-    else years = 4;
-  }
-  d.setFullYear(d.getFullYear() + years);
-  return d.toISOString();
-}
-
-function buildActiveMemberRecord(appRec, { acceptedAt, expiresAt, ieteMemberId, source }) {
-  // Minimize sensitive PII stored in the active_member copy (keep full KYC in membership application record).
-  const { aadharNumber: _omitAadhar, ...safeCustomer } = appRec.customer || {};
-  return {
-    id: appRec.id,
-    kind: 'active_member',
-    applicationId: appRec.id,
-    ieteMemberId: clean(ieteMemberId ?? appRec.ieteMemberId ?? '', 60),
-    status: appRec.status === 'confirmed' ? 'confirmed' : 'paid',
-    hqStatus: 'accepted',
-    source: source || appRec.source || 'hq_accepted',
-    paymentId: appRec.paymentId || '',
-    paymentMode: appRec.paymentMode || 'offline',
-    planId: appRec.planId || '',
-    planName: appRec.planName || 'IETE-ISF Membership',
-    amount: Number(appRec.amount || 0),
-    customer: safeCustomer,
-    cardIssued: Boolean(appRec.cardIssued),
-    certificateIssued: Boolean(appRec.certificateIssued),
-    certificateTitle: appRec.certificateTitle || '',
-    certificateUrl: appRec.certificateUrl || '',
-    appliedAt: appRec.appliedAt || appRec.paidAt || appRec.createdAt,
-    acceptedAt,
-    activatedAt: acceptedAt,
-    expiresAt,
-    createdAt: acceptedAt,
-    updatedAt: new Date().toISOString(),
-  };
-}
-
-const isPaidStatus = (status) => status === 'paid' || status === 'confirmed';
-
-/** IETE HQ accepted this student: saves the decision and their active membership, and tells them. */
-async function acceptMembership(rec, { sendEmails = true, ...body }) {
-  const restored = rec.hqStatus !== 'accepted';
-  const acceptedAt = parseFlexibleDate(body.acceptedAt) || new Date().toISOString();
-  const expiresAt =
-    parseFlexibleDate(body.expiresAt) ||
-    computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year);
-  const ieteMemberId = clean(body.ieteMemberId ?? rec.ieteMemberId ?? '', 60);
-  Object.assign(rec, { hqStatus: 'accepted', acceptedAt, expiresAt, ieteMemberId, rejectedAt: '', rejectionReason: '' });
-  if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
-  const record = await saveRecord(rec);
-  const activeRecord = await saveRecord(
-    buildActiveMemberRecord(record, { acceptedAt, expiresAt, ieteMemberId, source: record.source || 'hq_accepted' })
-  );
-  await syncInterviewWithMembership(record.id, { restored });
-  if (sendEmails) await sendMembershipDecisionEmail(record, { decision: 'accepted', acceptedAt, expiresAt, ieteMemberId });
-  return { record, activeRecord };
-}
-
-/** IETE HQ said no: also takes back an earlier accept, with the membership and Executive Board access it gave. */
-async function rejectMembership(rec, { reason: typed, sendEmails = true }) {
-  const reason = clean(typed, 300);
-  Object.assign(rec, { hqStatus: 'rejected', rejectedAt: new Date().toISOString(), rejectionReason: reason });
-  if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
-  const record = await saveRecord(rec);
-  await hdel(KINDS.activeMember, rec.id).catch(() => {});
-  await syncInterviewWithMembership(rec.id, { rejected: true, rejectionReason: reason });
-  if (sendEmails) await sendMembershipDecisionEmail(record, { decision: 'rejected', reason });
-  return record;
-}
-
-/** Changes many applications, five at a time. Deleted and unpaid ones are skipped. */
-async function changeMany(ids, change) {
-  const list = Array.isArray(ids) ? [...new Set(ids.map(String).filter(Boolean))] : [];
-  if (!list.length) throw httpError(400, 'Select at least one application.');
-  if (list.length > 200) throw httpError(400, 'Please update up to 200 applications at a time.');
-  const changed = await inGroups(list, 5, async (id) => {
-    const rec = await getRecord('membership', id).catch(() => null);
-    return rec && isPaidStatus(rec.status) ? change(rec) : null;
-  });
-  const records = changed.filter(Boolean);
-  return { records, updated: records.length, skipped: list.length - records.length };
 }
 
 export default route(async (req, res) => {
@@ -348,6 +218,11 @@ export default route(async (req, res) => {
 
   if (action === 'interviews' && req.method === 'GET') {
     return sendJson(res, 200, await interviewBoard());
+  }
+
+  if (action === 'feedback' && req.method === 'GET') {
+    const { event } = getQuery(req);
+    return sendJson(res, 200, event ? await feedbackOf(event) : await feedbackOverview());
   }
 
   if (action === 'kyc-file' && req.method === 'GET') {
@@ -490,31 +365,16 @@ export default route(async (req, res) => {
     const rec = await getRecord(body.kind, body.id);
     applyPatch(rec, body.patch);
     const saved = await saveRecord(rec);
-    // Keep active_member copy and current-round interview record in sync
-    if (saved.kind === 'membership') {
-      if (saved.hqStatus === 'accepted') {
-        const activeCopy = buildActiveMemberRecord(saved, {
-          acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
-          expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
-          ieteMemberId: saved.ieteMemberId,
-          source: saved.source || 'hq_accepted',
-        });
-        await saveRecord(activeCopy);
-      }
-      if (body.patch?.contactEmail !== undefined) {
-        await syncInterviewWithMembership(saved.id, { email: saved.customer?.email });
-      }
-    }
+    if (saved.kind === 'membership' && saved.hqStatus === 'accepted') await saveRecord(activeCopyOf(saved));
     return sendJson(res, 200, { record: saved });
   }
 
   if (action === 'accept-member') {
     const rec = await getRecord('membership', body.id);
-    if (!isPaidStatus(rec.status)) {
+    if (!isPaid(rec)) {
       throw httpError(400, 'Only paid or confirmed membership applications can be accepted.');
     }
-    const { record, activeRecord } = await acceptMembership(rec, body);
-    return sendJson(res, 200, { record, activeRecord });
+    return sendJson(res, 200, await acceptMembership(rec, body));
   }
 
   if (action === 'bulk-accept-members') {
@@ -539,32 +399,14 @@ export default route(async (req, res) => {
       }
       rec.cardIssued = issued;
       const saved = await saveRecord(rec);
-      if (saved.hqStatus === 'accepted') {
-        await saveRecord(
-          buildActiveMemberRecord(saved, {
-            acceptedAt: saved.acceptedAt || saved.paidAt || saved.createdAt,
-            expiresAt: saved.expiresAt || computeDefaultExpiry(saved.acceptedAt || saved.paidAt, saved.planId, saved.planName, saved.customer?.year),
-            ieteMemberId: saved.ieteMemberId,
-            source: saved.source || 'hq_accepted',
-          })
-        );
-      }
+      if (saved.hqStatus === 'accepted') await saveRecord(activeCopyOf(saved));
       updated++;
     }
     return sendJson(res, 200, { ok: true, updated });
   }
 
-  // Sent to IETE HQ, which has not answered yet
   if (action === 'process-members') {
-    const out = await changeMany(body.ids, async (rec) => {
-      if (rec.hqStatus === 'in_process') return rec;
-      // Also undoes an accept or reject pressed by mistake. Their form, times and marks stay saved.
-      Object.assign(rec, { hqStatus: 'in_process', processingAt: new Date().toISOString(), acceptedAt: '', expiresAt: '', rejectedAt: '', rejectionReason: '' });
-      if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;
-      await saveRecord(rec);
-      await hdel(KINDS.activeMember, rec.id);
-      return rec;
-    });
+    const out = await changeMany(body.ids, processMembership);
     if (!out.updated) throw httpError(400, 'Only paid or confirmed membership applications can be in process.');
     return sendJson(res, 200, out);
   }
@@ -579,113 +421,9 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { ok: true, updated, skipped });
   }
 
-  // Answers of the club's Google Forms, read from the spreadsheet in the admin's browser
+  // Spreadsheets, read in the admin's browser: answers of the club's Google Forms, and members HQ has accepted
   if (action === 'upload-applications') return sendJson(res, 200, await uploadApplications(body));
   if (action === 'upload-recruitment') return sendJson(res, 200, await uploadRecruitment(body));
-
-  if (action === 'import-active-members') {
-    const rows = Array.isArray(body.rows) ? body.rows : [];
-    if (!rows.length) throw httpError(400, 'No rows provided to import.');
-    if (rows.length > 300) throw httpError(400, 'Please import in batches of up to 300 rows at a time.');
-
-    const [{ content }, existingApps, existingActive] = await Promise.all([
-      getPublished(),
-      hgetall(KINDS.membership),
-      hgetall(KINDS.activeMember),
-    ]);
-
-    const plans = content.membershipPlans || [];
-    const byRoll = new Map();
-    for (const r of [...existingApps, ...existingActive]) {
-      const key = normRoll(r.customer?.rollNo);
-      if (key && !byRoll.has(key)) byRoll.set(key, r);
-    }
-
-    let imported = 0;
-    let updated = 0;
-    let skipped = 0;
-    const errors = [];
-    const now = new Date().toISOString();
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] || {};
-      const name = clean(row.name, 80);
-      const rollNo = clean(row.rollNo, 30).toUpperCase();
-      const rollNorm = normRoll(rollNo);
-      if (!name || !rollNorm) {
-        skipped++;
-        errors.push(`Row ${i + 1}: missing name or roll number`);
-        continue;
-      }
-
-      const planMatch = plans.find(
-        (p) =>
-          p.id.toLowerCase() === String(row.planId || row.planName || '').trim().toLowerCase() ||
-          p.name.toLowerCase() === String(row.planName || '').trim().toLowerCase()
-      );
-      const planId = planMatch?.id || clean(row.planId, 80);
-      const planName = planMatch?.name || clean(row.planName, 120) || 'IETE-ISF Active Membership';
-      const acceptedAt = parseFlexibleDate(row.acceptedAt) || now;
-      const expiresAt =
-        parseFlexibleDate(row.expiresAt) ||
-        computeDefaultExpiry(acceptedAt, planId, planName, row.year);
-      const ieteMemberId = clean(row.ieteMemberId, 60);
-
-      const existing = byRoll.get(rollNorm);
-      const id = existing?.applicationId || existing?.id || makeId('CBIT-ISF');
-
-      const customer = {
-        name,
-        rollNo,
-        email: clean(row.email || existing?.customer?.email || '', 120).toLowerCase(),
-        phone: clean(row.phone || existing?.customer?.phone || '', 20),
-        branch: clean(row.branch || existing?.customer?.branch || 'ECE', 30),
-        year: clean(row.year || existing?.customer?.year || '', 20),
-        wing: clean(row.wing || existing?.customer?.wing || '', 80),
-        tshirtSize: clean(row.tshirtSize || existing?.customer?.tshirtSize || '', 10),
-      };
-
-      const appRec = {
-        ...(existing?.kind === 'membership' ? existing : {}),
-        id,
-        kind: 'membership',
-        status: 'confirmed',
-        hqStatus: 'accepted',
-        source: 'bulk_import',
-        ieteMemberId: ieteMemberId || existing?.ieteMemberId || '',
-        paymentId: existing?.paymentId || 'IMPORTED',
-        paymentMode: existing?.paymentMode || 'imported',
-        customer,
-        planId: planId || existing?.planId || '',
-        planName,
-        amount: row.amount !== undefined && row.amount !== '' ? Number(row.amount) || 0 : Number(existing?.amount || 0),
-        cardIssued: row.cardIssued !== undefined ? Boolean(row.cardIssued) : Boolean(existing?.cardIssued ?? true),
-        appliedAt: existing?.appliedAt || acceptedAt,
-        acceptedAt,
-        expiresAt,
-        paidAt: existing?.paidAt || acceptedAt,
-        createdAt: existing?.createdAt || acceptedAt,
-        updatedAt: now,
-        // The year in the file is the year they are in today
-        ...(clean(row.year, 20) && { yearSetAt: now }),
-      };
-
-      const savedApp = await saveRecord(appRec);
-      const activeRec = buildActiveMemberRecord(savedApp, {
-        acceptedAt,
-        expiresAt,
-        ieteMemberId: savedApp.ieteMemberId,
-        source: 'bulk_import',
-      });
-      await saveRecord(activeRec);
-      byRoll.set(rollNorm, savedApp);
-
-      if (existing) updated++;
-      else imported++;
-    }
-
-    return sendJson(res, 200, { ok: true, imported, updated, skipped, errors: errors.slice(0, 20) });
-  }
 
   if (action === 'recheck') {
     const rec = await getRecord(body.kind, body.id);
@@ -702,69 +440,13 @@ export default route(async (req, res) => {
     return sendJson(res, 200, { ok: true, ...(await deleteRecords(body.kind, body.ids || [body.id])) });
   }
 
-  if (action === 'add-member') {
-    const { content } = await getPublished();
-    const plan = content.membershipPlans.find((p) => p.id === body.planId);
-    const customer = {
-      name: clean(body.name, 80),
-      rollNo: clean(body.rollNo, 30),
-      email: clean(body.email, 120),
-      phone: clean(body.phone, 20),
-      branch: clean(body.branch, 30),
-      year: clean(body.year, 20),
-      wing: '',
-      tshirtSize: '',
-    };
-    if (!customer.name || !customer.rollNo) throw httpError(400, 'Name and Roll No. are required.');
-    const now = new Date().toISOString();
-    const isAccepted = body.hqStatus === 'accepted';
-    const acceptedAt = isAccepted ? parseFlexibleDate(body.acceptedAt) || now : '';
-    const expiresAt = isAccepted
-      ? parseFlexibleDate(body.expiresAt) ||
-        computeDefaultExpiry(acceptedAt, plan?.id || '', plan?.name || '', customer.year)
-      : '';
-    const rec = {
-      id: makeId('CBIT-ISF'),
-      kind: 'membership',
-      status: 'confirmed',
-      hqStatus: isAccepted ? 'accepted' : body.hqStatus === 'in_process' ? 'in_process' : 'applied',
-      processingAt: body.hqStatus === 'in_process' ? now : '',
-      appliedAt: now,
-      acceptedAt,
-      expiresAt,
-      ieteMemberId: clean(body.ieteMemberId, 60),
-      source: 'offline',
-      paymentId: 'OFFLINE',
-      paymentMode: 'offline',
-      customer,
-      planId: plan?.id || '',
-      planName: plan?.name || 'Offline membership',
-      amount: Number(body.amount) || 0,
-      adminNote: clean(body.note, 500),
-      createdAt: now,
-      paidAt: now,
-    };
-    const saved = await saveRecord(rec);
-    if (isAccepted) {
-      await saveRecord(
-        buildActiveMemberRecord(saved, {
-          acceptedAt,
-          expiresAt,
-          ieteMemberId: saved.ieteMemberId,
-          source: 'offline',
-        })
-      );
-      await sendMembershipDecisionEmail(saved, {
-        decision: 'accepted',
-        acceptedAt,
-        expiresAt,
-        ieteMemberId: saved.ieteMemberId,
-      });
-    } else {
-      await sendRecordConfirmationEmails(saved);
-    }
-    return sendJson(res, 200, { record: saved });
-  }
+  if (action === 'feedback-settings') return sendJson(res, 200, await saveFeedbackSettings(body));
+  if (action === 'feedback-ask') return sendJson(res, 200, await askForFeedback(req, body));
+
+  if (action === 'add-member') return sendJson(res, 200, await addMember(body));
+  if (action === 'edit-student') return sendJson(res, 200, await editStudent(body));
+  if (action === 'merge-members') return sendJson(res, 200, await mergeMembers(body));
+  if (action === 'keep-apart') return sendJson(res, 200, await keepApart(body));
 
   if (action === 'approve-profile') {
     const rec = await getRecord('profile', body.id);

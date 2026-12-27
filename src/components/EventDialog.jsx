@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, Clock, MapPin, Ticket, Users, X } from 'lucide-react';
+import { ArrowRight, Calendar, Clock, MapPin, Star, Ticket, Users, X } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { getDhyuthiFestEvents } from '../utils/dhyuthi';
 import EventAlbums from './EventAlbums';
 import { EventStatus } from './EventCalendar';
 import { getEventStatus } from '../utils/eventSchedule';
+import { feedbackAddress } from '../utils/feedback';
+import { useStudentProfile } from '../utils/useStudentProfile';
 import {
   formatEventDate,
   formatEventDuration,
@@ -16,6 +18,8 @@ import {
 /** Details of the event picked on the calendar. */
 export default function EventDialog({ event, now, onClose }) {
   const { siteData } = useSiteData();
+  const { festRegistrations = [] } = useStudentProfile();
+  const feedback = festRegistrations.find((r) => r.feedback && !r.feedback.sent && [event.id, event.festLinkedId].includes(r.eventId))?.feedback;
   const ref = useRef(null);
 
   useEffect(() => {
@@ -75,7 +79,11 @@ export default function EventDialog({ event, now, onClose }) {
           <Link to={`/events/${event.divisionSlug}`} className="cal-link">
             See full details
           </Link>
-          {status !== 'Completed' && isClosed ? (
+          {feedback ? (
+            <Link to={feedbackAddress(feedback.eventId)} className="ev-cta-btn">
+              <Star size={14} aria-hidden="true" /> Give feedback
+            </Link>
+          ) : status !== 'Completed' && isClosed ? (
             <span
               className="ev-pill"
               style={{

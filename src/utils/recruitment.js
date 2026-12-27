@@ -14,29 +14,3 @@ export const DEFAULT_QUESTIONS = [
   { id: 'work', label: 'Link to your work', type: 'url', required: false, placeholder: 'https:// (Drive, GitHub, Instagram, LinkedIn)', options: [] },
 ];
 
-/** The college year (as the calendar year it starts in) a moment belongs to. It starts on 1 July, India time. */
-function collegeYear(date) {
-  const ist = new Date(new Date(date).getTime() + 5.5 * 60 * 60 * 1000);
-  return ist.getUTCFullYear() - (ist.getUTCMonth() < 6 ? 1 : 0);
-}
-
-/** "2nd Year", "2", "II", "II year" → 2 */
-export function yearIn(text) {
-  const found = /\b(?:([1-6])\s*(?:st|nd|rd|th)?|(IV|I{1,3}))\s*(?:year|yr)?\b/i.exec(String(text || ''));
-  return Number(found?.[1]) || ['', 'I', 'II', 'III', 'IV'].indexOf(found?.[2]?.toUpperCase() || '');
-}
-
-/**
- * Which year a member is in now, or 0 when unknown. The membership says which year they were in when
- * they applied (or when an admin last corrected it), so every college year since then adds one.
- * It never comes from the student's own profile, which they can change at any time.
- */
-export function currentStudyYear(membership, now = Date.now()) {
-  const plan = /\b([1-6])(?:st|nd|rd|th) year/i.exec(membership?.planName || '');
-  const then = yearIn(membership?.customer?.year) || Number(plan?.[1]) || 0;
-  const since = membership?.yearSetAt || membership?.appliedAt || membership?.paidAt || membership?.createdAt;
-  if (!then || !since || Number.isNaN(new Date(since).getTime())) return then;
-  return then + Math.max(0, collegeYear(now) - collegeYear(since));
-}
-
-export const yearName = (n) => (n ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'} Year` : '');

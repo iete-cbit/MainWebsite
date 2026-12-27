@@ -503,3 +503,46 @@ h1,h2,h3,h4,.font-display {
   color: var(--color-iete-950);
 }
 
+/* Under a year of study, when the roll number says another one */
+.year-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.625rem;
+  margin-top: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-amber-200);
+  border-radius: 0.625rem;
+  background-color: var(--color-amber-50);
+  color: var(--color-amber-900);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.year-note svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.year-note span {
+  flex: 1 1 11rem;
+}
+
+.year-note button {
+  flex: none;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-amber-800);
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  color: var(--color-amber-900);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.year-note button:hover {
+  background-color: var(--color-amber-200);
+}
+

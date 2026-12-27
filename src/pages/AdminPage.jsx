@@ -4,7 +4,7 @@ import {
   AlertTriangle, Award, Calendar, CalendarPlus, CheckCircle2, ChevronDown, ClipboardList, CloudUpload, Contact, Cpu, CreditCard,
   Database, ExternalLink, Eye, EyeOff, FileText, History, Hourglass, IdCard, ImagePlus, Images, Inbox, KeyRound,
   Flag, LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageCircle, Package, PanelsTopLeft, QrCode, Settings, ShoppingBag,
-  Sparkles, Undo2, UserRoundCheck, Users, Wallet,
+  Sparkles, Star, Undo2, UserRoundCheck, Users, Wallet,
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
@@ -16,6 +16,7 @@ import { QrCodesAdmin } from '../components/admin/QrCodes';
 import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
 import { ActiveMembersAdmin, ApplicationsAdmin } from '../components/admin/AdminMembersHub';
+import { FeedbackAdmin } from '../components/admin/AdminFeedback';
 import { RecruitmentAdmin } from '../components/admin/AdminRecruitment';
 import {
   WingsAdmin,
@@ -622,6 +623,7 @@ const NAV = [
       { id: 'active-members', label: 'Active members', icon: Users },
       { id: 'recruitment', label: 'EB recruitment', icon: Award },
       { id: 'registrations', label: 'Fest registrations', icon: ClipboardList },
+      { id: 'feedback', label: 'Event feedback', icon: Star },
       { id: 'orders', label: 'Vault orders', icon: Package },
       { id: 'chats', label: 'Chats', icon: MessageCircle },
       { id: 'inbox', label: 'Inbox', icon: Inbox },
@@ -664,6 +666,7 @@ const SCREENS = {
   'active-members': ActiveMembersAdmin,
   recruitment: RecruitmentAdmin,
   registrations: RegistrationsAdmin,
+  feedback: FeedbackAdmin,
   orders: OrdersAdmin,
   chats: ChatsAdmin,
   inbox: InboxAdmin,

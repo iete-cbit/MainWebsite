@@ -26,15 +26,20 @@ import {
   Video,
   Lock,
   ClipboardList,
+  Star,
   UserRound,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { turnOffDevice } from '../utils/chatAlerts';
+import { feedbackAddress } from '../utils/feedback';
+import { CBIT_FULL_NAME } from '../utils/collegeValidation';
+import { STUDY_YEARS, rollYearNote, withRoll } from '../utils/studyYear';
 import CollegePicker from '../components/CollegePicker';
 import ScrollRevealText from '../components/ScrollRevealText';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import SiteLogo from '../components/SiteLogo';
+import YearNote from '../components/YearNote';
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -573,6 +578,11 @@ function EventPassCard({ f }) {
 
           {/* WhatsApp Group & Actions */}
           <div className="mp-event-actions mp-no-print">
+            {f.feedback && (
+              <Link to={feedbackAddress(f.feedback.eventId)} className={`mp-btn ${f.feedback.sent ? 'mp-btn-outline' : 'mp-btn-primary'}`}>
+                <Star size={16} /> {f.feedback.sent ? 'Your feedback' : 'Give feedback'}
+              </Link>
+            )}
             {f.whatsappLink ? (
               <a
                 href={f.whatsappLink}
@@ -605,9 +615,8 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
   const [step, setStep] = useState('form'); // 'form' | 'otp'
   const [identifier, setIdentifier] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
-  const [signupRollNo, setSignupRollNo] = useState('');
   const [signupName, setSignupName] = useState('');
-  const [signupYear, setSignupYear] = useState('2nd Year');
+  const [study, setStudy] = useState({ rollNo: '', year: '' });
   const [isCbitStudent, setIsCbitStudent] = useState(false);
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
@@ -631,7 +640,7 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
     try {
       let res;
       if (mode === 'signup') {
-        if (!signupEmail.trim() || !signupRollNo.trim() || !signupName.trim()) {
+        if (!signupEmail.trim() || !study.rollNo.trim() || !signupName.trim()) {
           setError('Please enter your Email Address, Roll Number, and Full Name.');
           setBusy(false);
           return;
@@ -640,10 +649,10 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
           method: 'POST',
           body: {
             email: signupEmail.trim(),
-            rollNo: signupRollNo.trim(),
+            rollNo: study.rollNo.trim(),
             college: isCbitStudent ? 'CHAITANYA BHARATHI INSTITUTE OF TECHNOLOGY' : '',
             name: signupName.trim(),
-            year: signupYear,
+            year: study.year,
             isCbitStudent,
           },
         });
@@ -819,8 +828,8 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
                   type="text"
                   required
                   placeholder="e.g. your college roll number"
-                  value={signupRollNo}
-                  onChange={(e) => setSignupRollNo(e.target.value.toUpperCase())}
+                  value={study.rollNo}
+                  onChange={(e) => setStudy(withRoll(study, e.target.value.toUpperCase()))}
                   className="mp-input"
                 />
               </div>
@@ -847,15 +856,14 @@ function MemberLoginCard({ onLoggedIn, redirectNotice }) {
                 <select
                   id="signup-year"
                   required
-                  value={signupYear}
-                  onChange={(e) => setSignupYear(e.target.value)}
+                  value={study.year}
+                  onChange={(e) => setStudy({ ...study, year: e.target.value })}
                   className="mp-input"
                 >
-                  <option value="1st Year">1st Year</option>
-                  <option value="2nd Year">2nd Year</option>
-                  <option value="3rd Year">3rd Year</option>
-                  <option value="4th Year">4th Year</option>
+                  <option value="">Select year</option>
+                  {STUDY_YEARS.map((y) => <option key={y}>{y}</option>)}
                 </select>
+                <YearNote {...study} isCbit={isCbitStudent} onUse={(year) => setStudy({ ...study, year })} />
               </div>
 
               <label className="mp-cbit-check">
@@ -1063,8 +1071,26 @@ function AccountDetailsFields({ account, onUpdated }) {
         body: { rollNo: rollInput.trim() },
       });
       notifyStudentAuthChange();
-      setSuccess(`Roll number updated to ${res.rollNo}.`);
+      await onUpdated();
+      setSuccess(`Roll number updated to ${res.rollNo}.${res.year && res.year !== account.year ? ` Your year is now ${res.year}.` : ''}`);
       setEditing(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The year follows the roll number, unless the student chose another year themselves
+  const study = { rollNo: rollInput, year: editing ? withRoll(account, rollInput).year : account.year, isCbit: account.isCbitStudent };
+  const saveYear = async (year) => {
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await api('/api/member?action=update-year', { method: 'POST', body: { year } });
+      notifyStudentAuthChange();
+      setSuccess(`Year of study updated to ${year}.`);
       await onUpdated();
     } catch (err) {
       setError(err.message);
@@ -1145,6 +1171,7 @@ function AccountDetailsFields({ account, onUpdated }) {
             </button>
           </form>
         )}
+        {editing ? <YearNote {...study} /> : account.hasAccount && !busy && rollYearNote(study)?.use && <YearNote {...study} onUse={saveYear} />}
         {error && <div className="mp-alert mp-alert-error" style={{ marginTop: '0.45rem' }}>{error}</div>}
         {success && <div className="mp-alert mp-alert-ok" style={{ marginTop: '0.45rem' }}>{success}</div>}
       </div>
@@ -1168,28 +1195,13 @@ function AccountDetailsFields({ account, onUpdated }) {
 function SavedProfileEditor({ profile, onUpdated }) {
   const { branches } = useSiteData().siteData.formOptions;
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({
-    name: profile.name || '',
-    phone: profile.phone || '',
-    college: profile.college || '',
-    aisheCode: profile.aisheCode || '',
-    collegeState: profile.collegeState || '',
-    collegeDistrict: profile.collegeDistrict || '',
-    collegeVerified: Boolean(profile.collegeVerified),
-    isCustomCollege: false,
-    officialEmail: profile.officialEmail || '',
-    branch: profile.branch || '',
-    year: profile.year || '',
-    section: profile.section || '',
-    fatherName: profile.fatherName || '',
-    dob: profile.dob || '',
-    address: profile.address || '',
-  });
+  const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  useEffect(() => {
+  // Filled in when it opens, so that a reload of the portal never wipes what is being typed
+  const open = () => {
     setForm({
       name: profile.name || '',
       phone: profile.phone || '',
@@ -1207,7 +1219,15 @@ function SavedProfileEditor({ profile, onUpdated }) {
       dob: profile.dob || '',
       address: profile.address || '',
     });
-  }, [profile]);
+    setEditing(true);
+    setError('');
+    setSuccess('');
+  };
+
+  // The year can also be corrected in the card above, while this form is open
+  useEffect(() => {
+    setForm((f) => ({ ...f, year: profile.year || '' }));
+  }, [profile.year]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -1220,9 +1240,9 @@ function SavedProfileEditor({ profile, onUpdated }) {
         body: form,
       });
       notifyStudentAuthChange();
+      await onUpdated();
       setSuccess('Saved!');
       setEditing(false);
-      await onUpdated();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -1244,11 +1264,7 @@ function SavedProfileEditor({ profile, onUpdated }) {
         {!editing && (
           <button
             type="button"
-            onClick={() => {
-              setEditing(true);
-              setError('');
-              setSuccess('');
-            }}
+            onClick={open}
             className="mp-btn mp-btn-primary mp-btn-sm"
           >
             {profile.phone || profile.college || profile.branch ? 'Edit Personal Details' : 'Add Personal Details'}
@@ -1308,11 +1324,9 @@ function SavedProfileEditor({ profile, onUpdated }) {
             <label className="mp-label" htmlFor="prof-year">Year of Study</label>
             <select id="prof-year" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="mp-input">
               <option value="">Select year</option>
-              <option value="1st Year">1st Year</option>
-              <option value="2nd Year">2nd Year</option>
-              <option value="3rd Year">3rd Year</option>
-              <option value="4th Year">4th Year</option>
+              {STUDY_YEARS.map((y) => <option key={y}>{y}</option>)}
             </select>
+            <YearNote rollNo={profile.rollNo} year={form.year} isCbit={form.college === CBIT_FULL_NAME} onUse={(year) => setForm({ ...form, year })} />
           </div>
           <div>
             <label className="mp-label" htmlFor="prof-branch">Branch / Department</label>
@@ -1458,6 +1472,36 @@ function RecruitmentCard({ recruitment }) {
 }
 
 /** The Executive Board interview: when it is, the Join button, and later the result. */
+/** Events that are over and still wait for this student's feedback. */
+function FeedbackCard({ passes }) {
+  const events = [...new Map(passes.filter((f) => f.feedback && !f.feedback.sent).map((f) => [f.feedback.eventId, f])).values()];
+  if (!events.length) return null;
+  return (
+    <section className="mp-card mp-iv-card mp-no-print">
+      <h2 className="mp-card-title">
+        <Star size={19} color="var(--color-iete-600)" /> {events.length === 1 ? `How was ${events[0].eventName}?` : 'How were the events?'}
+      </h2>
+      <p className="mp-iv-text">
+        {passes.some((f) => f.certificateLocked)
+          ? 'Your feedback takes about a minute. Your certificate opens as soon as you send it.'
+          : 'Your feedback takes about a minute and helps us make the next event better.'}
+      </p>
+      {events.length === 1 ? (
+        <Link to={feedbackAddress(events[0].feedback.eventId)} className="mp-btn mp-btn-primary mp-eb-open">Give feedback <ArrowRight size={15} /></Link>
+      ) : (
+        <ul className="mp-fb-list">
+          {events.map((f) => (
+            <li key={f.id}>
+              <span>{f.eventName}</span>
+              <Link to={feedbackAddress(f.feedback.eventId)} className="mp-btn mp-btn-outline mp-btn-sm">Give feedback <ArrowRight size={14} /></Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function InterviewCard({ interview, name }) {
   const { desk } = useSiteData().siteData.siteDetails;
   const [now, setNow] = useState(() => Date.now());
@@ -1629,6 +1673,8 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
               ? 'Please sign in to open your interviews.'
               : safeNext === '/my-details'
               ? 'Please sign in to open your details.'
+              : safeNext.startsWith('/feedback/')
+              ? 'Please sign in with the email you registered for the event with.'
               : safeNext === '/eb-recruitment'
               ? 'Please sign in to open the recruitment form.'
               : /^\/(events\/|fest-registrations)/.test(safeNext)
@@ -1661,6 +1707,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
   const ordersList = data.merchOrders || [];
   const certsList = data.certificates || [];
   const pendingCerts = data.pendingCertificates || [];
+  const lockedCerts = festList.filter((f) => f.certificateLocked);
   const paymentsList = data.payments || [];
   const paymentSummary = data.paymentSummary || { totalPaid: 0, paidCount: 0, pendingCount: 0 };
 
@@ -1762,6 +1809,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
 
         {activeTab === 'all' && data.details?.ask && <DetailsCard details={data.details} />}
         {activeTab === 'all' && data.panel && <PanelCard panel={data.panel} />}
+        {activeTab === 'all' && <FeedbackCard passes={festList} />}
         {activeTab === 'all' && !data.interview && /^(eligible|submitted)$/.test(data.recruitment?.state) && <RecruitmentCard recruitment={data.recruitment} />}
         {activeTab === 'all' && data.interview && <InterviewCard interview={data.interview} name={p.name} />}
         {activeTab === 'all' && data.details && !data.details.ask && <DetailsCard details={data.details} />}
@@ -2105,7 +2153,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             <h2 className="mp-card-title">
               <Award size={19} color="var(--color-iete-600)" /> My Certificates ({certsList.length})
             </h2>
-            {certsList.length === 0 ? (
+            {certsList.length === 0 && lockedCerts.length > 0 ? null : certsList.length === 0 ? (
               <div className="mp-empty">
                 No certificates issued yet. Event participation certificates appear here automatically
                 once you check in at an event or an organizer issues them.
@@ -2147,6 +2195,16 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
                   </div>
                 ))}
               </div>
+            )}
+            {lockedCerts.length > 0 && (
+              <ul className="mp-fb-list mp-fb-locked">
+                {lockedCerts.map((f) => (
+                  <li key={f.id}>
+                    <span><Lock size={14} aria-hidden="true" /> Your certificate for <strong>{f.eventName}</strong> opens after your feedback.</span>
+                    <Link to={feedbackAddress(f.feedback.eventId)} className="mp-btn mp-btn-outline mp-btn-sm">Give feedback <ArrowRight size={14} /></Link>
+                  </li>
+                ))}
+              </ul>
             )}
             {pendingCerts.length > 0 && (
               <div className="mp-cert-pending">

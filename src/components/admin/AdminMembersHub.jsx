@@ -5,11 +5,10 @@ import {
   Clock,
   CreditCard,
   Download,
-  FileText,
   FlaskConical,
   Hourglass,
   IdCard,
-  Mail,
+  Pencil,
   RefreshCw,
   Trash2,
   Undo2,
@@ -20,75 +19,17 @@ import {
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
-import { formOf, parseCells, readSheetFile } from '../../utils/formUpload';
-import { toIstMoment } from '../../utils/sheetDates';
+import { membershipDetails, rollOf } from '../../utils/duplicates';
+import { STUDY_YEARS, currentStudyYear, withRoll, yearDoubt, yearName } from '../../utils/studyYear';
 import { useSiteData } from '../../context/SiteDataContext';
-import { currentStudyYear, yearName } from '../../utils/recruitment';
-import { STUDY_YEARS } from '../../utils/pricing';
-import { Actions, Badge, BulkBar, Button, Field, FileButton, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
+import YearNote from '../YearNote';
+import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
 import { isPaid, useRecords } from './AdminRecords';
 import { DeleteTicked, useDelete } from './DeleteRecords';
+import Duplicates, { findDuplicates, liveRolls } from './Duplicates';
+import EditDetails from './EditDetails';
 import FormUpload from './FormUpload';
 import { fmtShortDate, todayIst, toCsv, rupees, matchesQuery } from './memberHelpers';
-
-/* ---------------------------------------------------------------- spreadsheets */
-
-const MEMBER_CSV_TEMPLATE = [
-  'name,rollNo,email,phone,branch,year,wing,planName,ieteMemberId,acceptedAt,expiresAt',
-  'Sai Charan,160123735042,sai@cbit.ac.in,9876543210,ECE,3rd Year,VLSI & Semiconductor Wing,IETE-ISF Full Tenure Membership,ISF-2026-001,2026-02-15,2028-02-15',
-  'Ananya Rao,160124735018,ananya@cbit.ac.in,9123456780,ECE,2nd Year,IoT & Robotics Wing,IETE-ISF Annual Student Membership,ISF-2026-002,2026-08-01,2027-08-01',
-].join('\n');
-
-const HEADER_ALIASES = {
-  name: ['name', 'fullname', 'studentname', 'membername'],
-  rollNo: ['rollno', 'rollnumber', 'roll', 'htno', 'hallticket', 'idnumber'],
-  email: ['email', 'emailid', 'emailaddress', 'mail'],
-  phone: ['phone', 'mobile', 'mobilenumber', 'phonenumber', 'contact', 'whatsapp'],
-  branch: ['branch', 'dept', 'department'],
-  year: ['year', 'studyyear', 'academic_year', 'sem'],
-  wing: ['wing', 'primarywing', 'domain'],
-  planName: ['plan', 'planname', 'membershipplan', 'tier'],
-  ieteMemberId: ['ietememberid', 'ietehqid', 'hqid', 'memberid', 'isfid', 'membershipid'],
-  acceptedAt: ['acceptedat', 'accepteddate', 'activatedat', 'activationdate', 'joineddate', 'startdate', 'date'],
-  expiresAt: ['expiresat', 'expirydate', 'validuntil', 'validtill', 'enddate', 'expiry'],
-  amount: ['amount', 'fee', 'paid'],
-};
-
-function mapHeaderKey(raw) {
-  const key = String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
-    if (aliases.includes(key)) return field;
-  }
-  return null;
-}
-
-/** `table`: rows of cells, with or without a row of column names. */
-function parseMemberSheet(table) {
-  if (!table.length) return { rows: [], validCount: 0, invalidCount: 0 };
-  const mappedHeaders = table[0].map(mapHeaderKey);
-  const hasHeader = mappedHeaders.some((h) => h === 'name' || h === 'rollNo');
-  // Its students are not accepted yet, and its columns are in another order
-  if (!hasHeader && formOf(table[0])) return { rows: [], validCount: 0, invalidCount: 0, isForm: true };
-
-  const fallbackOrder = ['name', 'rollNo', 'email', 'phone', 'branch', 'year', 'ieteMemberId', 'acceptedAt', 'expiresAt'];
-  const colMap = hasHeader ? mappedHeaders : fallbackOrder;
-  const excelDate = toIstMoment([]);
-
-  const rows = table.slice(hasHeader ? 1 : 0).map((cols, idx) => {
-    const obj = { _rowNum: idx + (hasHeader ? 2 : 1) };
-    colMap.forEach((field, ci) => {
-      if (field && cols[ci] !== undefined && cols[ci] !== '') obj[field] = cols[ci];
-    });
-    for (const key of ['acceptedAt', 'expiresAt']) {
-      if (/^\d{5}(\.\d+)?$/.test(obj[key])) obj[key] = excelDate(obj[key]).date;
-    }
-    obj._valid = Boolean(obj.name && obj.rollNo);
-    return obj;
-  });
-
-  const validCount = rows.filter((r) => r._valid).length;
-  return { rows, validCount, invalidCount: rows.length - validCount };
-}
 
 /* ---------------------------------------------------------------- small parts */
 
@@ -239,72 +180,6 @@ function BulkCards({ rows, picked, setPicked, busy, onCard, children }) {
 
 /* ---------------------------------------------------------------- top cards */
 
-function ImportMembers({ showToast, onDone, onClose }) {
-  const [text, setText] = useState('');
-  const [importing, setImporting] = useState(false);
-  const sheet = useMemo(() => parseMemberSheet(parseCells(text)), [text]);
-
-  const handleFile = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    readSheetFile(file).then((table) => setText(toCsv(table)), (err) => showToast(err.message, 'error'));
-  };
-
-  const run = async () => {
-    const rows = sheet.rows.filter((r) => r._valid).map(({ _rowNum, _valid, ...rest }) => rest);
-    setImporting(true);
-    try {
-      const total = { imported: 0, updated: 0, skipped: 0 };
-      for (let i = 0; i < rows.length; i += 100) {
-        const res = await api('/api/admin?action=import-active-members', { method: 'POST', body: { rows: rows.slice(i, i + 100) } });
-        for (const key of Object.keys(total)) total[key] += res[key] || 0;
-      }
-      showToast(`Imported ${total.imported} new, updated ${total.updated}${total.skipped ? `, skipped ${total.skipped}` : ''}.`);
-      onDone();
-    } catch (err) {
-      showToast(err.message, 'error');
-      setImporting(false);
-    }
-  };
-
-  return (
-    <div className="adm-card adm-card--edit">
-      <div className="adm-card-head">
-        <h3>Import active members</h3>
-        <Button size="icon" icon={X} aria-label="Close" title="Close" onClick={onClose} />
-      </div>
-      <p className="adm-head-text">
-        For students IETE HQ has already accepted. Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file from Excel or Google Sheets, or paste rows below. Only{' '}
-        <strong>Name</strong> and <strong>Roll No.</strong> are required. Year is the year they are in today.
-      </p>
-      <Field
-        label="Rows from your spreadsheet"
-        rows={5}
-        value={text}
-        onChange={setText}
-        placeholder={'name,rollNo,email,phone,branch,year,ieteMemberId,acceptedAt,expiresAt\nSai Charan,160123735042,sai@cbit.ac.in,9876543210,ECE,3rd Year,ISF-2026-001,2026-02-15,2028-02-15'}
-      />
-      {sheet.isForm && <p className="adm-warn" role="alert">This is a Google Form. Upload it under Membership applications or EB recruitment.</p>}
-      {sheet.rows.length > 0 && (
-        <div className="text-xs font-semibold">
-          <span className="adm-ok">{sheet.validCount} ready</span>
-          {sheet.invalidCount > 0 && <span className="adm-bad"> · {sheet.invalidCount} skipped (missing Name or Roll No.)</span>}
-        </div>
-      )}
-      <FormActions onCancel={onClose}>
-        <Button icon={Download} onClick={() => downloadTextFile('iete-active-members-template.csv', MEMBER_CSV_TEMPLATE, 'text/csv;charset=utf-8')}>
-          Template
-        </Button>
-        <FileButton icon={Upload} accept=".xlsx,.csv,.tsv,.txt" onChange={handleFile}>Choose file</FileButton>
-        <Button variant="primary" disabled={importing || sheet.validCount === 0} onClick={run}>
-          {importing ? 'Importing...' : `Import ${sheet.validCount || ''}`}
-        </Button>
-      </FormActions>
-    </div>
-  );
-}
-
 function AddMember({ accepted, busy, onSave, onClose }) {
   const { siteData } = useSiteData();
   const [form, setForm] = useState({
@@ -320,8 +195,11 @@ function AddMember({ accepted, busy, onSave, onClose }) {
       </div>
       <div className="adm-fields adm-fields--3">
         <Field label="Full name" required {...set('name')} />
-        <Field label="Roll No" required {...set('rollNo')} />
-        <Field label="Year of study today" required options={[['', 'Choose'], ...STUDY_YEARS.map((y) => [y, y])]} {...set('year')} />
+        <Field label="Roll number" required value={form.rollNo} onChange={(rollNo) => setForm(withRoll(form, rollNo))} />
+        <Field label="Year of study today" required options={[['', 'Choose'], ...STUDY_YEARS.map((y) => [y, y])]} {...set('year')} note="Filled in from a CBIT roll number." />
+        <div className="adm-wide adm-only-note">
+          <YearNote rollNo={form.rollNo} year={form.year} isCbit about="them" hint="If the year is right anyway, just save." onUse={(year) => setForm({ ...form, year })} />
+        </div>
         <Field
           label="Branch"
           options={siteData.formOptions.branches.map((b) => [b.value, b.label])}
@@ -336,7 +214,7 @@ function AddMember({ accepted, busy, onSave, onClose }) {
         <Field label="Plan" options={[['', 'Not set'], ...siteData.membershipPlans.map((p) => [p.id, p.name])]} {...set('planId')} />
         <Field label="Membership" options={[['applied', 'New'], ['in_process', 'In process at IETE HQ'], ['accepted', 'Already accepted']]} {...set('hqStatus')} />
         <Field label="IETE HQ member ID" placeholder="Optional" {...set('ieteMemberId')} />
-        <Field label="Note" wide placeholder="e.g. paid cash 12 Jan" {...set('note')} />
+        <div className="adm-span-2"><Field label="Note" placeholder="e.g. paid cash 12 Jan" {...set('note')} /></div>
       </div>
       <FormActions onCancel={onClose}>
         <Button type="submit" variant="primary" disabled={busy}>Save member</Button>
@@ -380,11 +258,11 @@ function RejectPanel({ row, busy, onConfirm, onCancel }) {
 }
 
 /** Everything the student wrote and uploaded. */
-function Details({ row, busy, onYear, onEmail, onDeleteAadhaar, onClose }) {
+function Details({ row, busy, onEdit, onDeleteAadhaar, onClose }) {
   const [showAadhaar, setShowAadhaar] = useState(false);
   const { app } = row;
   const c = row.customer;
-  const year = currentStudyYear(app);
+  const doubt = yearDoubt(app);
   return (
     <>
       <div className="adm-fields adm-fields--3">
@@ -393,6 +271,7 @@ function Details({ row, busy, onYear, onEmail, onDeleteAadhaar, onClose }) {
           ["Father's name", c.fatherName],
           ['Date of birth', c.dob],
           ['Roll number', c.rollNo],
+          ['Year of study today', yearText(row), doubt],
           ['Branch and section', [c.branch, c.section && `Sec ${c.section}`].filter(Boolean).join(' · ')],
           ['Contact number', c.phone],
           ['Personal email', c.email],
@@ -403,14 +282,16 @@ function Details({ row, busy, onYear, onEmail, onDeleteAadhaar, onClose }) {
           ['Applied on', fmtShortDate(row.appliedAt)],
           ...(c.tshirtSize ? [['T-shirt size', c.tshirtSize]] : []),
           ...(c.formEmail ? [['Google account of the form', c.formEmail]] : []),
+          ...(c.otherEmails?.length ? [['Also signs in with', c.otherEmails.join(', ')]] : []),
           ...(app.transactionId ? [['Transaction ID', app.transactionId]] : []),
           ...(app.utr ? [['UTR', app.utr]] : []),
           ...(app.adminNote ? [['Note', app.adminNote]] : []),
           ['Name (Aadhaar)', c.aadharName],
-        ].map(([label, val]) => (
+        ].map(([label, val, warning]) => (
           <div key={label}>
             <div className="adm-muted">{label}</div>
             <strong className="adm-wrap">{val || '—'}</strong>
+            {warning && <div className="adm-warn">{warning}</div>}
           </div>
         ))}
         <div>
@@ -420,14 +301,6 @@ function Details({ row, busy, onYear, onEmail, onDeleteAadhaar, onClose }) {
             <button type="button" onClick={() => setShowAadhaar(!showAadhaar)} className="adm-link ml-2">{showAadhaar ? 'Hide' : 'Show'}</button>
           )}
         </div>
-        <Field
-          label="Year of study today"
-          options={[...(year ? [] : [['', 'Not known']]), ...STUDY_YEARS.map((y) => [y, y]), ...(year > 4 ? [[yearName(year), 'Finished']] : [])]}
-          value={yearName(year)}
-          disabled={busy}
-          onChange={onYear}
-          note="Moves up by itself every 1 July."
-        />
         <div className="adm-wide">
           <div className="adm-muted">Residential address</div>
           <strong>{c.address || '—'}</strong>
@@ -473,7 +346,7 @@ function Details({ row, busy, onYear, onEmail, onDeleteAadhaar, onClose }) {
         {(app.kyc?.aadhaarFront || app.kyc?.aadhaarBack || c.aadharNumber) && (
           <Button variant="danger" icon={Trash2} disabled={busy} onClick={onDeleteAadhaar}>Delete Aadhaar</Button>
         )}
-        <Button icon={Mail} disabled={busy} onClick={onEmail}>Change email</Button>
+        <Button icon={Pencil} disabled={busy} onClick={onEdit}>Edit details</Button>
       </FormActions>
     </>
   );
@@ -514,6 +387,7 @@ const TITLES = {
   accept: 'Accept membership',
   reject: 'Reject membership',
   details: 'Application',
+  edit: 'Edit details',
   cert: 'Membership certificate',
   hqId: 'IETE HQ member ID',
 };
@@ -563,7 +437,8 @@ function memberRows(apps, actives) {
 }
 
 /**
- * section "applications": everyone who applied: new, in process at IETE HQ, accepted or rejected.
+ * section "applications": everyone who applied: new, in process at IETE HQ, accepted or rejected, and
+ * the students who are here twice.
  * section "active": the accepted members, with their cards, certificates and HQ IDs.
  * Interviews are not here: they start with the recruitment form (AdminRecruitment.jsx).
  */
@@ -591,7 +466,8 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
     setBusyKey(key);
     try {
       const out = await fn();
-      if (okMsg) showToast(typeof okMsg === 'function' ? okMsg(out) : okMsg);
+      const message = typeof okMsg === 'function' ? okMsg(out) : okMsg;
+      if (message) showToast(message);
       return out ?? true;
     } catch (err) {
       showToast(err.message, 'error');
@@ -604,8 +480,20 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
   const all = useMemo(() => memberRows(appStore.records || [], activeStore.records || []), [appStore.records, activeStore.records]);
   const applications = useMemo(() => all.filter((r) => r.app), [all]);
   const members = useMemo(() => all.filter((r) => r.active), [all]);
-  const views = APPLICATION_VIEWS.map((v) => ({ ...v, count: applications.filter(v.has).length }));
+  const found = useMemo(() => findDuplicates(isActive ? [] : all), [all, isActive]);
+  const maybeTwice = new Set(found.twice.flatMap((g) => g.items.map((r) => r.id)));
+  const paidRolls = useMemo(() => liveRolls(all), [all]);
+  const views = [
+    ...APPLICATION_VIEWS.map((v) => ({ ...v, count: applications.filter(v.has).length })),
+    { id: 'duplicates', label: 'Duplicates', count: found.twice.length + found.shared.length, alert: true },
+  ];
+  const inDuplicates = !isActive && place.view === 'duplicates';
   const current = APPLICATION_VIEWS.find((v) => v.id === place.view) || APPLICATION_VIEWS[0];
+  const setView = (view) => {
+    setPlace({ tab: place.tab, view });
+    setPicked(new Set());
+    closePanel();
+  };
   const visible = (isActive ? members : applications.filter(current.has))
     .filter((r) => matchesQuery(r, search))
     .sort((a, b) => String(b.appliedAt || b.acceptedAt).localeCompare(String(a.appliedAt || a.acceptedAt)));
@@ -710,23 +598,27 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
     );
   };
 
-  const changeEmail = (row) => {
-    const before = row.customer.email || '';
-    const next = window.prompt('Email for this student. They sign in with it, and it changes everywhere in one step.', before);
-    if (next === null || !next.trim() || next.trim().toLowerCase() === before.toLowerCase()) return;
-    update(row, { contactEmail: next.trim() }, 'Email changed everywhere.');
+  const detailsSaved = (record) => {
+    if (record.kind === 'membership') appStore.replace(record);
+    activeStore.reload();
+    closePanel();
   };
 
   const addMember = (form) =>
     runAction(
       'add',
       async () => {
-        const data = await api('/api/admin?action=add-member', { method: 'POST', body: form });
+        const send = (more) => api('/api/admin?action=add-member', { method: 'POST', body: { ...form, ...more } });
+        let data = await send();
+        if (data.ask) {
+          if (!window.confirm(data.ask)) return 'cancelled';
+          data = await send({ anyway: true });
+        }
         appStore.add(data.record);
         if (form.hqStatus === 'accepted') activeStore.reload();
         setTopCard('');
       },
-      form.hqStatus === 'accepted' ? `${form.name} added as an accepted member.` : `${form.name} added.`
+      (out) => out !== 'cancelled' && (form.hqStatus === 'accepted' ? `${form.name} added as an accepted member.` : `${form.name} added.`)
     );
 
   const applicationsOpen = siteData.aboutConfig?.membershipOpen !== false;
@@ -773,51 +665,8 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
   const loading = appStore.loading || activeStore.loading;
   const error = appStore.error || activeStore.error;
 
-  return (
+  const list = (
     <>
-      <PageHeader
-        title={isActive ? 'Active Members' : 'Membership Applications'}
-        text={isActive
-          ? 'Students IETE headquarters accepted. Keep track of their HQ cards, certificates and HQ IDs here.'
-          : 'Students who applied for IETE membership. Mark an application In Process when it goes to IETE headquarters. Their answer can take about a month: then accept or reject it here.'}
-      >
-        <Button icon={RefreshCw} spin={loading} onClick={reload}>Refresh</Button>
-        <Button icon={Download} onClick={exportCsv}>Export CSV</Button>
-        {isActive
-          ? <Button icon={Upload} onClick={() => setTopCard(topCard === 'import' ? '' : 'import')}>Import members</Button>
-          : <Button icon={Upload} onClick={() => setTopCard(topCard === 'upload' ? '' : 'upload')}>Upload form answers</Button>}
-        <Button icon={UserPlus} onClick={() => setTopCard(topCard === 'add' ? '' : 'add')}>Add member</Button>
-      </PageHeader>
-
-      {!isActive && (
-        <div className="adm-card adm-hub-ctrl">
-          <div className="adm-hub-ctrl-info">
-            <div className="adm-hub-ctrl-title">
-              <strong>Applications</strong>
-              {applicationsOpen ? <Badge tone="ok" icon={CheckCircle2}>Receiving</Badge> : <Badge tone="bad" icon={XCircle}>Stopped</Badge>}
-            </div>
-            <span className="adm-muted">
-              {applicationsOpen ? 'Students can apply & upload KYC on /membership.' : 'New applications & KYC uploads are paused.'}
-            </span>
-          </div>
-          <Button size="sm" variant={applicationsOpen ? 'danger' : 'success'} icon={applicationsOpen ? XCircle : CheckCircle2} onClick={toggleApplications}>
-            {applicationsOpen ? 'Stop applications' : 'Receive applications'}
-          </Button>
-        </div>
-      )}
-
-      {topCard === 'import' && (
-        <ImportMembers showToast={showToast} onClose={() => setTopCard('')} onDone={() => { setTopCard(''); reload(); }} />
-      )}
-      {topCard === 'upload' && (
-        <FormUpload kind="membership" showToast={showToast} onClose={() => setTopCard('')} onDone={() => { setTopCard(''); reload(); }} />
-      )}
-      {topCard === 'add' && <AddMember accepted={isActive} busy={busyKey === 'add'} onSave={addMember} onClose={() => setTopCard('')} />}
-
-      {!isActive && (
-        <Tabs items={views} value={current.id} onChange={(view) => { setPlace({ tab: place.tab, view }); setPicked(new Set()); closePanel(); }} label="Membership decision" />
-      )}
-
       {visible.length > 0 && (isActive ? (
         <BulkCards
           rows={visible}
@@ -845,8 +694,6 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
       {del.dialog}
 
       <SearchBar value={search} onChange={setSearch} placeholder="Search by name, roll number, email, phone or HQ ID" />
-
-      {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>}
 
       {visible.length === 0 ? (
         <div className="adm-list adm-empty">{loading ? 'Loading...' : 'No students in this view.'}</div>
@@ -890,9 +737,12 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                       <td>
                         <strong>{c.sscName || c.name || '—'}</strong>
                         <div>{[c.rollNo, [c.branch, yearText(row)].filter(Boolean).join(' '), c.section && `Sec ${c.section}`].filter(Boolean).join(' · ')}</div>
+                        {yearDoubt(row.app || row.active) && <div className="adm-warn">{yearDoubt(row.app || row.active)}</div>}
                         {c.email && <div>{c.email}</div>}
                         {c.phone && <div className="adm-muted">{c.phone}</div>}
                         {c.wing && <div className="adm-muted">Wing: {c.wing}</div>}
+                        {!row.isPaid && paidRolls.has(rollOf(c.rollNo)) && <div className="adm-warn">Has a paid application too</div>}
+                        {maybeTwice.has(row.id) && <button type="button" className="adm-link" onClick={() => setView('duplicates')}>May be here twice</button>}
                         {row.app?.rejectionReason && row.hqStatus === 'rejected' && <div className="adm-bad">Reason: {row.app.rejectionReason}</div>}
                       </td>
                       <td>
@@ -953,8 +803,11 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                               <Button size="sm" variant="danger" icon={X} disabled={isBusy} onClick={() => update(row, { status: 'cancelled' }, 'Marked cancelled.')}>Cancel</Button>
                             </>
                           )}
-                          {row.app && button('details', 'View details', { icon: FileText, className: 'adm-half' })}
-                          <Button className="adm-half" size="sm" variant="danger" icon={Trash2} disabled={isBusy} onClick={() => del.ask([toDelete(row)])} aria-label={`Delete ${toDelete(row).name}`}>Delete</Button>
+                          <div className="adm-actions-line">
+                            {row.app && button('details', 'Details', { 'aria-label': `Details of ${toDelete(row).name}` })}
+                            {button('edit', 'Edit', { 'aria-label': `Edit details of ${toDelete(row).name}` })}
+                            <Button size="sm" variant="danger" disabled={isBusy} onClick={() => del.ask([toDelete(row)])} aria-label={`Delete ${toDelete(row).name}`}>Delete</Button>
+                          </div>
                         </Actions>
                       </td>
                     </tr>
@@ -975,10 +828,12 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                                 row={row}
                                 busy={isBusy}
                                 onClose={closePanel}
-                                onEmail={() => changeEmail(row)}
+                                onEdit={() => setPanel({ id: row.id, kind: 'edit' })}
                                 onDeleteAadhaar={() => deleteAadhaar(row)}
-                                onYear={(studyYear) => studyYear && update(row, { studyYear }, `${c.name || row.id} is now in ${studyYear}.`)}
                               />
+                            )}
+                            {open === 'edit' && (
+                              <EditDetails id={row.id} details={membershipDetails(row.app || row.active)} full showToast={showToast} onSaved={detailsSaved} onCancel={closePanel} />
                             )}
                             {open === 'cert' && (
                               <CertificateEditor row={row} busy={isBusy} onDone={closePanel} onSave={async (draft) => { if (await update(row, draft, 'Certificate details saved.')) closePanel(); }} />
@@ -997,6 +852,55 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
           </table>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={isActive ? 'Active Members' : 'Membership Applications'}
+        text={isActive
+          ? 'Students IETE headquarters accepted. Keep track of their HQ cards, certificates and HQ IDs here.'
+          : 'Students who applied for IETE membership. Mark an application In Process when it goes to IETE headquarters. Their answer can take about a month: then accept or reject it here.'}
+      >
+        <Button icon={RefreshCw} spin={loading} onClick={reload}>Refresh</Button>
+        <Button icon={Download} onClick={exportCsv}>Export CSV</Button>
+        {isActive
+          ? <Button icon={Upload} onClick={() => setTopCard(topCard === 'import' ? '' : 'import')}>Import members</Button>
+          : <Button icon={Upload} onClick={() => setTopCard(topCard === 'upload' ? '' : 'upload')}>Upload form answers</Button>}
+        <Button icon={UserPlus} onClick={() => setTopCard(topCard === 'add' ? '' : 'add')}>Add member</Button>
+      </PageHeader>
+
+      {!isActive && (
+        <div className="adm-card adm-hub-ctrl">
+          <div className="adm-hub-ctrl-info">
+            <div className="adm-hub-ctrl-title">
+              <strong>Applications</strong>
+              {applicationsOpen ? <Badge tone="ok" icon={CheckCircle2}>Receiving</Badge> : <Badge tone="bad" icon={XCircle}>Stopped</Badge>}
+            </div>
+            <span className="adm-muted">
+              {applicationsOpen ? 'Students can apply & upload KYC on /membership.' : 'New applications & KYC uploads are paused.'}
+            </span>
+          </div>
+          <Button size="sm" variant={applicationsOpen ? 'danger' : 'success'} icon={applicationsOpen ? XCircle : CheckCircle2} onClick={toggleApplications}>
+            {applicationsOpen ? 'Stop applications' : 'Receive applications'}
+          </Button>
+        </div>
+      )}
+
+      {topCard === 'import' && (
+        <FormUpload kind="members" showToast={showToast} onClose={() => setTopCard('')} onDone={() => { setTopCard(''); reload(); }} />
+      )}
+      {topCard === 'upload' && (
+        <FormUpload kind="membership" showToast={showToast} onClose={() => setTopCard('')} onDone={() => { setTopCard(''); reload(); }} />
+      )}
+      {topCard === 'add' && <AddMember accepted={isActive} busy={busyKey === 'add'} onSave={addMember} onClose={() => setTopCard('')} />}
+
+      {!isActive && (
+        <Tabs items={views} value={inDuplicates ? 'duplicates' : current.id} onChange={setView} label="Membership decision" />
+      )}
+      {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>}
+      {inDuplicates ? <Duplicates found={found} loading={loading} showToast={showToast} onChanged={reload} /> : list}
     </>
   );
 }

@@ -111,6 +111,16 @@ async function supaFetch(pathname, init = {}) {
   return data;
 }
 
+/** Supabase sends at most 1000 rows at a time, so a longer list comes in parts. */
+async function supaRecords(query) {
+  const out = [];
+  for (;;) {
+    const rows = (await supaFetch(`/rest/v1/iete_records?${query}&select=data&order=created_at.desc,id&limit=1000&offset=${out.length}`)) || [];
+    out.push(...rows.map((r) => r.data));
+    if (rows.length < 1000) return out;
+  }
+}
+
 function recordRow(collection, id, value) {
   const kind = value?.kind || String(collection).replace(/^records:/, '');
   const rollRaw = value?.customer?.rollNo || value?.leader?.rollNo || value?.rollNo || '';
@@ -341,10 +351,9 @@ export async function hgetall(collection, { limit } = {}) {
   const mode = storageMode();
   if (mode === 'postgres') {
     const kind = String(collection).replace(/^records:/, '');
-    const cap = limit && Number(limit) > 0 ? `&limit=${Number(limit)}` : '';
-    const rows = await supaFetch(
-      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&select=data&order=created_at.desc${cap}`
-    );
+    const query = `kind=eq.${encodeURIComponent(kind)}`;
+    if (!(Number(limit) > 0)) return supaRecords(query);
+    const rows = await supaFetch(`/rest/v1/iete_records?${query}&select=data&order=created_at.desc&limit=${Number(limit)}`);
     return (rows || []).map((r) => r.data);
   }
   if (mode === 'redis') {
@@ -361,10 +370,7 @@ export async function hfind(collection, field, value) {
   assertConfigured();
   if (storageMode() === 'postgres') {
     const kind = String(collection).replace(/^records:/, '');
-    const rows = await supaFetch(
-      `/rest/v1/iete_records?kind=eq.${encodeURIComponent(kind)}&${encodeURIComponent(`data->>${field}`)}=eq.${encodeURIComponent(value)}&select=data&order=created_at.desc`
-    );
-    return (rows || []).map((r) => r.data);
+    return supaRecords(`kind=eq.${encodeURIComponent(kind)}&${encodeURIComponent(`data->>${field}`)}=eq.${encodeURIComponent(value)}`);
   }
   const list = (await hgetall(collection)).filter((r) => r?.[field] === value);
   return list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));

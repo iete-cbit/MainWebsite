@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Star, Trash2, XCircle } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   buildNormalizedPlanDiscounts,
@@ -1458,8 +1458,11 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
                       {regOpen ? 'Stop registrations' : 'Accept registrations'}
                     </Button>
                     <EventQrButton event={item} />
+                    <Button size="sm" icon={Star} onClick={() => setPlace({ tab: 'feedback', item: item.id })}>
+                      Feedback
+                    </Button>
                     <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: item.id })}>
-                      Photo album
+                      Photos
                     </Button>
                   </div>
                 </div>

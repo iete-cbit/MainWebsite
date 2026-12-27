@@ -17,9 +17,9 @@ async function deleteFiles(files, remove) {
 /**
  * A student's membership: the application with its ID photos, the active membership, and their
  * recruitment form, interview and marks. The application goes last, so a delete that stops halfway
- * leaves the student in the list and can be pressed again.
+ * leaves the student in the list and can be pressed again. `keepFiles`: ids of photos that stay.
  */
-async function deleteMember(id) {
+export async function deleteMember(id, { keepFiles = new Set() } = {}) {
   const [app, active, copies] = await Promise.all([
     hget(KINDS.membership, id), hget(KINDS.activeMember, id), hfind(KINDS.activeMember, 'applicationId', id),
   ]);
@@ -27,7 +27,7 @@ async function deleteMember(id) {
   await deleteRecruitmentOf(id);
   await Promise.all([...new Set([id, ...copies.map((m) => m.id)])].map((copy) => hdel(KINDS.activeMember, copy)));
   // Uploaded Google Form answers only have links: those photos stay in the Drive folder of the form
-  const filesLeft = await deleteFiles(Object.values(app?.kyc || {}).filter((f) => f?.fileId), deleteKycFile);
+  const filesLeft = await deleteFiles(Object.values(app?.kyc || {}).filter((f) => f?.fileId && !keepFiles.has(f.fileId)), deleteKycFile);
   await hdel(KINDS.membership, id);
   return { filesLeft };
 }
@@ -47,6 +47,7 @@ const DELETE = {
   merch: (id) => deletePlain('merch', id),
   message: (id) => deletePlain('message', id),
   profile: (id) => deletePlain('profile', id),
+  feedback: (id) => deletePlain('feedback', id),
 };
 
 /** → { deleted: [ids], filesLeft }. Records that are already gone are left out of `deleted`. */
@@ -55,7 +56,7 @@ export async function deleteRecords(kind, ids) {
   const list = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id ?? '')).filter(Boolean))];
   if (!list.length) throw httpError(400, 'Tick at least one record to delete.');
   if (list.length > 200) throw httpError(400, 'Please delete up to 200 records at a time.');
-  const results = await inGroups(list, 5, DELETE[kind]);
+  const results = await inGroups(list, 5, (id) => DELETE[kind](id));
   return {
     deleted: list.filter((_, i) => results[i]),
     filesLeft: results.reduce((sum, r) => sum + (r?.filesLeft || 0), 0),

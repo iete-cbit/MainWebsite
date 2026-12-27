@@ -716,6 +716,8 @@ export const SHARED_TEXTS = [
       long('chatDeclinedText', 'Student chose "Not now": opening lines', '{name} cannot take your question right now. Please ask someone else on the Chat with a Student page. Others there will be happy to help.', { tokens: ['name'] }),
       text('chatInviteSubject', 'Invitation to a listed student: subject', '{name}, students would like to ask you questions', { wide: true, tokens: ['name'] }),
       long('chatInviteText', 'Invitation to a listed student: opening lines', 'Hi {name}, you are listed on the Chat with a Student page of CBIT IETE. Tap the button to start receiving questions. Your email and phone number stay private, and you can take a break or block anyone at any time.', { tokens: ['name'] }),
+      text('feedbackSubject', 'Feedback after an event: subject', 'How was {event}?', { wide: true, tokens: ['event'] }),
+      long('feedbackText', 'Feedback after an event: opening lines', 'Thank you for taking part in {event}. Please tell us how it was. It takes about a minute and helps us make the next event better.', { tokens: ['event'] }),
       long('signature', 'Last line of every email', 'Chaitanya Bharathi Institute of Technology, Hyderabad'),
     ],
   },

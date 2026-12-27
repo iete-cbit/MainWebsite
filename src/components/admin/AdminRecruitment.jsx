@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Pencil,
   Plus,
   RefreshCw,
   Send,
@@ -34,6 +35,7 @@ import { isAhead } from '../../utils/interviewPlan';
 import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { DeleteTicked, useDelete } from './DeleteRecords';
+import EditDetails from './EditDetails';
 import FormUpload from './FormUpload';
 import { EvaluatedBadge, EvaluationSummary, FinalChoice, HeadsSuggest, PanelCard } from './InterviewPanel';
 import { AutoSchedule, SlotEditor } from './InterviewSchedule';
@@ -266,6 +268,7 @@ const TITLES = {
   score: 'Evaluations',
   time: 'Interview time',
   role: 'Position',
+  edit: 'Edit details',
 };
 
 const toDelete = (row) => ({ id: row.candidateId, name: row.customer?.name || row.candidateId, isCandidate: Boolean(row.recruitment) });
@@ -730,6 +733,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                       <td>
                         <strong>{c.name || '—'}</strong>
                         <div>{[c.rollNo, [c.branch, c.year].filter(Boolean).join(' '), c.section && `Sec ${c.section}`].filter(Boolean).join(' · ')}</div>
+                        {row.member?.yearDoubt && <div className="adm-warn">{row.member.yearDoubt}</div>}
                         {c.email && <div>{c.email}</div>}
                         {c.phone && <div className="adm-muted">{c.phone}</div>}
                         {(row.recruitment?.answers || []).filter((a) => a.type === 'select').map((a) => (
@@ -810,6 +814,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                           ) : (
                             <Button size="sm" variant="success" icon={UserPlus} disabled={isBusy} onClick={() => update(row, { ebStatus: 'selected' }, `${c.name} added to Executive Board.`)}>Make EB</Button>
                           ))}
+                          {button('edit', 'Edit details', Pencil)}
                           <Button size="sm" variant="danger" icon={Trash2} disabled={isBusy} onClick={() => del.ask([toDelete(row)])} aria-label={`Delete ${c.name}`}>Delete</Button>
                         </Actions>
                       </td>
@@ -824,6 +829,9 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                             {open === 'score' && <EvaluationSummary ivRow={row} board={board} runIv={runIv} busy={Boolean(busyKey)} />}
                             {open === 'time' && (
                               <SlotEditor row={row} others={interviews} settings={settings} canEmail={canEmail} runIv={runIv} busy={Boolean(busyKey)} emailTimes={emailTimes} onDone={closePanel} />
+                            )}
+                            {open === 'edit' && (
+                              <EditDetails id={row.candidateId} details={{ ...c, year: row.member?.year || c.year }} showToast={showToast} onSaved={() => { closePanel(); load(); }} onCancel={closePanel} />
                             )}
                             {open === 'role' && <RoleEditor ivRow={row} runIv={runIv} busy={Boolean(busyKey)} onDone={closePanel} />}
                           </div>

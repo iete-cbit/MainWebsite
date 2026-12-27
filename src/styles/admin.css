@@ -424,6 +424,11 @@ html:has(.adm-page) {
   color: #ffffff;
 }
 
+.adm-tab .adm-count.is-alert {
+  background-color: var(--color-amber-200);
+  color: var(--color-amber-900);
+}
+
 .adm-filter {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -544,6 +549,23 @@ html:has(.adm-page) {
 }
 
 .adm-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* Small ones that belong together share the last line, however many there are */
+.adm-actions > .adm-actions-line {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+}
+
+.adm-actions-line > .adm-btn {
+  padding: 0 0.25rem;
+}
+
+.adm-actions > :nth-child(odd):has(+ .adm-actions-line) {
   grid-column: 1 / -1;
 }
 
@@ -847,6 +869,20 @@ textarea.adm-input {
   border-top: 1px solid var(--color-slate-100);
 }
 
+/* Room for a note below a row of fields, which takes no space while there is none */
+.adm-only-note .year-note {
+  margin-top: 0;
+}
+
+.adm-only-note:not(:has(.year-note)) {
+  margin-top: -0.875rem;
+}
+
+.adm-edit-details {
+  display: grid;
+  gap: 1rem;
+}
+
 .adm-picker-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -946,6 +982,10 @@ textarea.adm-input {
 
   .adm-wide {
     grid-column: 1 / -1;
+  }
+
+  .adm-span-2 {
+    grid-column: span 2;
   }
 
   .adm-form-actions {
@@ -1368,6 +1408,7 @@ textarea.adm-input {
 
 .adm-hub-ctrl-info {
   display: flex;
+  flex: 1 1 14rem;
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
@@ -1526,12 +1567,55 @@ textarea.adm-input {
 
 /* ---------------- Per-event registration actions & QR Check-In Scanner ---------------- */
 
+/* Equal buttons in straight columns, by the room beside the other parts of the event: the coloured ones
+   get a line each, then share one, and all four of a fest event fit in one line. */
+.adm-item-body > div:has(> .adm-event-reg-bar) {
+  container-type: inline-size;
+}
+
 .adm-event-reg-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
   margin-top: 0.6rem;
+}
+
+.adm-event-reg-bar > .adm-btn {
+  padding: 0 0.25rem;
+}
+
+.adm-event-reg-bar > :not(.adm-btn--secondary) {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 17rem) {
+  .adm-event-reg-bar > .adm-btn--secondary svg {
+    display: none;
+  }
+}
+
+@container (min-width: 22rem) {
+  .adm-event-reg-bar:has(> .adm-btn--primary) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .adm-event-reg-bar:has(> .adm-btn--primary) > .adm-btn {
+    grid-column: span 2;
+  }
+
+  .adm-event-reg-bar:has(> .adm-btn--primary) > :not(.adm-btn--secondary) {
+    grid-column: span 3;
+  }
+}
+
+@container (min-width: 41rem) {
+  .adm-event-reg-bar:not(:has(> .adm-btn--primary)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .adm-event-reg-bar:not(:has(> .adm-btn--primary)) > .adm-btn {
+    grid-column: auto;
+  }
 }
 
 .adm-qr-card {
@@ -2601,3 +2685,96 @@ textarea.adm-input {
 .adm-answers h4 { font-weight: 700; color: var(--color-iete-950); }
 .adm-answers dt { font-weight: 600; color: var(--color-slate-600); }
 .adm-answers dd { margin-top: 0.15rem; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---------------- Feedback after events ---------------- */
+
+.adm-fb-tabs { position: relative; }
+.adm-fb-tabs > .adm-badge { position: absolute; right: 0; top: 0.5rem; }
+.adm-fb-tabs > .adm-tabs { padding-right: 7rem; }
+
+.adm-fb-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0.75rem; }
+.adm-fb-figures > div { display: grid; align-content: start; padding: 1rem 1.25rem; border: 1px solid var(--color-slate-200); border-radius: 1rem; background-color: #ffffff; }
+.adm-fb-figures span { font-size: 0.75rem; color: var(--color-slate-600); }
+.adm-fb-figures strong { font-size: 2rem; line-height: 1.35; color: var(--color-iete-950); }
+
+.adm-fb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; }
+.adm-fb-grid > .adm-card { align-content: start; }
+.adm-fb-grid > .is-wide { grid-column: 1 / -1; }
+.adm-fb-grid .adm-btn { justify-self: start; }
+.adm-fb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.adm-fb-head h3 { font-size: 0.875rem; font-weight: 700; line-height: 1.45; color: var(--color-iete-950); overflow-wrap: anywhere; }
+.adm-fb-head span { flex-shrink: 0; font-size: 0.75rem; font-weight: 600; color: var(--color-slate-600); }
+
+.adm-fb-bars { display: grid; gap: 0.5rem; }
+.adm-fb-bars li { display: grid; grid-template-columns: minmax(3.25rem, max-content) minmax(0, 1fr) 1.75rem; align-items: center; gap: 0.6rem; font-size: 0.75rem; color: var(--color-slate-600); }
+.adm-fb-bars li > span { max-width: 9rem; overflow-wrap: anywhere; }
+.adm-fb-bars i { height: 0.75rem; border-left: 1px solid var(--color-slate-300); }
+.adm-fb-bars b { display: block; height: 100%; border-radius: 0 4px 4px 0; background-color: var(--color-iete-600); }
+.adm-fb-bars strong { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-iete-950); }
+.adm-fb-bars li:hover b { background-color: var(--color-iete-800); }
+
+.adm-fb-texts { display: grid; }
+.adm-fb-texts li { padding: 0.75rem 0; border-top: 1px solid var(--color-slate-100); }
+.adm-fb-texts li:first-child { padding-top: 0; border-top: 0; }
+.adm-fb-texts p { font-size: 0.8125rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; color: var(--color-slate-800); }
+.adm-fb-texts span { font-size: 0.6875rem; color: var(--color-slate-500); }
+
+.adm-fb-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding: 1rem; }
+.adm-fb-answer + .adm-fb-answer { border-top: 1px solid var(--color-slate-100); }
+.adm-fb-who { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.adm-fb-who h3 { font-size: 0.9375rem; font-weight: 700; line-height: 1.5; color: var(--color-iete-950); overflow-wrap: anywhere; }
+.adm-fb-who h3 svg { display: inline; width: 0.9375rem; height: 0.9375rem; vertical-align: -0.125rem; }
+.adm-fb-who p { font-size: 0.75rem; color: var(--color-slate-500); }
+.adm-fb-who .adm-btn { flex-shrink: 0; }
+
+.adm-fb-switch { display: grid; gap: 0.2rem; }
+.adm-fb-switch .adm-muted { padding-left: 1.4375rem; }
+
+@media (max-width: 40rem) {
+  .adm-fb-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-fb-figures > :first-child { grid-column: 1 / -1; }
+}
+
+/* ---------------- The same student twice, side by side ---------------- */
+
+.adm-compares { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.adm-compares-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.6rem 1.5rem; }
+.adm-compares-head > div:first-child { flex: 1 1 18rem; }
+.adm-compares-head h4, .adm-compares-title { font-size: 0.9375rem; font-weight: 700; color: var(--color-iete-950); }
+.adm-compares-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem; }
+.adm-compares-all .adm-btn[aria-pressed='true'], .adm-compare .adm-btn--primary { border-color: var(--color-iete-600); }
+.adm-compares-all .adm-btn[aria-pressed='true'] { background-color: var(--color-iete-100); color: var(--color-iete-700); }
+
+.adm-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1rem; border: 1px solid var(--color-slate-200); border-radius: 0.75rem; background: #fff; font-size: 0.8125rem; line-height: 1.5; }
+.adm-compare.is-open { border-color: #f59e0b; }
+.adm-compare h4 { font-size: 0.875rem; font-weight: 700; color: var(--color-iete-950); }
+.adm-compare h4 span { font-weight: 400; }
+.adm-compare-scroll { overflow-x: auto; container-type: inline-size; }
+.adm-compare table { width: 100%; min-width: calc((var(--people) + 1) * 10.5rem); table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+/* As wide as it takes to make all buttons in the last line equal */
+.adm-compare thead td { width: min(12.75rem, calc((100cqw - var(--people) * 0.75rem) / (var(--people) + 1))); }
+.adm-compare th, .adm-compare td { padding: 0.45rem 0.75rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.adm-compare tbody > tr > * { border-top: 1px solid var(--color-slate-100); }
+.adm-compare thead th { font-weight: 700; color: var(--color-iete-950); }
+.adm-compare thead small { display: block; font-weight: 400; color: var(--color-slate-600); }
+.adm-compare tbody th { padding-left: 0; font-weight: 600; color: var(--color-slate-600); }
+.adm-compare tbody td > div { max-height: 9rem; overflow-y: auto; white-space: pre-line; }
+.adm-compare tfoot td { padding-top: 0.6rem; padding-bottom: 0.75rem; }
+.adm-compare tfoot .adm-btn { width: 100%; max-width: 12rem; }
+.adm-compare tfoot td:first-child { padding-left: 0; }
+.adm-compare .is-chosen { background-color: var(--color-iete-50); }
+.adm-compare thead .is-chosen { border-radius: 0.6rem 0.6rem 0 0; }
+.adm-compare tfoot .is-chosen { border-radius: 0 0 0.6rem 0.6rem; }
+
+@media (max-width: 40rem) {
+  .adm-compares-all { width: 100%; }
+  /* The name of a detail stands above it, so the values get the whole width */
+  .adm-compare table { display: grid; grid-template-columns: repeat(var(--people), minmax(7.5rem, 1fr)); min-width: 0; }
+  .adm-compare :is(thead, tbody, tfoot, tr) { display: contents; }
+  .adm-compare :is(thead, tfoot) td:first-child:empty { display: none; }
+  .adm-compare tbody th { grid-column: 1 / -1; padding: 0.5rem 0 0; }
+  .adm-compare tbody td { border-top: 0; padding-top: 0.15rem; }
+  .adm-compare th, .adm-compare td, .adm-compare tfoot td:first-child { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .adm-compare tfoot td:first-child { grid-column: 1 / -1; order: 1; padding-top: 0; }
+  .adm-compare tfoot .adm-btn { max-width: none; }
+}

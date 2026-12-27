@@ -532,6 +532,26 @@ export async function sendChatEmail(kind, { to, name, message, about, link }) {
   });
 }
 
+/** Asks a participant how an event was. The link opens the form for them, without signing in. */
+export async function sendFeedbackEmail({ to, name, event, link, teamLink }) {
+  if (!brevoConfigured() || !to) return false;
+  const { t } = await siteTexts();
+  const words = { event, name };
+  const opening = t('shared.email.feedbackText', words);
+  const team = 'Were you in a team? Please send this link to your teammates, so that they can answer too:';
+  const privacy = 'The button opens the form for you, so please do not forward this email.';
+  return sendSafe({
+    to,
+    subject: t('shared.email.feedbackSubject', words),
+    textContent: `Hi ${name},\n\n${opening}\n\nGive feedback: ${link}${teamLink ? `\n\n${team} ${teamLink}` : ''}\n\n${privacy}`,
+    htmlContent: emailShell(
+      t('shared.email.feedbackSubject', words),
+      `<p style="font-size:14px;color:#334155;margin:0 0 12px;">Hi <strong>${escapeHtml(name)}</strong>,</p>${typed(opening)}${button('Give feedback', link)}${teamLink ? `<p style="font-size:13px;color:#475569;line-height:1.6;margin:0 0 12px;">${team}<br><a href="${escapeHtml(teamLink)}" style="color:#0304d2;font-weight:600;word-break:break-all;">${escapeHtml(teamLink)}</a></p>` : ''}${small(privacy)}`,
+      t('shared.email.signature')
+    ),
+  });
+}
+
 /** Tells the club that a chat was reported. The messages themselves stay in the admin panel. */
 export async function sendChatReportEmail({ from, about, reason, paused, link }) {
   return sendSafe({

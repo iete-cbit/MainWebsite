@@ -11,6 +11,7 @@ import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } f
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
+import { STUDY_YEARS, withRoll, yearByRoll, yearNow } from '../../src/utils/studyYear.js';
 import { getPublished } from './content.js';
 import {
   getCollegeByCode,
@@ -133,9 +134,10 @@ export function uidOf(email) {
 /**
  * Every email on a record. Someone who proved they own one of them may see the record.
  * `formEmail` is the Google account of an uploaded Google Form answer, when they typed another email.
+ * `otherEmails` are those they signed in with before two records of theirs were put together.
  */
-export const emailsOn = (rec) =>
-  [rec?.customer?.email, rec?.customer?.officialEmail, rec?.customer?.formEmail, rec?.leader?.email].filter(Boolean).map(normalizeEmail);
+export const emailsOn = ({ customer, leader } = {}) =>
+  [customer?.email, customer?.officialEmail, customer?.formEmail, ...(customer?.otherEmails || []), leader?.email].filter(Boolean).map(normalizeEmail);
 
 /** Whoever has this email under Admin → People. */
 async function personByEmail(email) {
@@ -208,6 +210,10 @@ export async function getStudentByEmail(email) {
   if (!clean) return null;
   return (await hget(KINDS.student, clean)) || null;
 }
+
+/** The year a student is in today: what their account says, moved up every college year, or else what the roll number says. */
+export const accountYear = (student) =>
+  STUDY_YEARS[yearNow(student?.year, student?.yearSetAt || student?.createdAt) - 1] || yearByRoll(student?.rollNo);
 
 function studentCollegeNorm(s) {
   if (s?.isCbitStudent || s?.aisheCode === CBIT_AISHE_CODE) return 'CBIT';
@@ -352,8 +358,7 @@ export async function findAccountsByIdentifier(identifier) {
     [...allActive, ...allMembers].filter(
       (m) =>
         isActiveRecord(m) &&
-        (String(m.customer?.email || '').trim().toLowerCase() === lower ||
-          m.customer?.formEmail === lower ||
+        (emailsOn(m).includes(lower) ||
           (rollNorm && normalizeRollNo(m.customer?.rollNo) === rollNorm) ||
           String(m.id || '').trim().toUpperCase() === upper ||
           (m.ieteMemberId && String(m.ieteMemberId).trim().toUpperCase() === upper))
@@ -456,8 +461,7 @@ export async function requestSignupOtp(req, { email: rawEmail, rollNo: rawRoll, 
     throw httpError(400, 'Please enter your full name.');
   }
   const yearClean = String(rawYear || '').trim();
-  const allowedYears = new Set(['1st Year', '2nd Year', '3rd Year', '4th Year']);
-  const year = allowedYears.has(yearClean) ? yearClean : '';
+  const year = STUDY_YEARS.includes(yearClean) ? yearClean : yearByRoll(rollNo);
 
   const existingEmail = await getStudentByEmail(email);
   if (existingEmail) {
@@ -563,6 +567,7 @@ export async function verifySignupOtp(req, { email: rawEmail, code }) {
     collegeVerified: isCbit,
     name: rec.name || '',
     year: rec.year || '',
+    yearSetAt: now,
     isCbitStudent: isCbit,
     status: 'confirmed',
     createdAt: now,
@@ -593,12 +598,13 @@ export async function updateStudentRollNo(session, newRollRaw) {
   const collegeNorm = studentCollegeNorm(existing);
 
   if (existing && oldNorm === rollNoNorm && formatRollNo(existing.rollNo) === rollNo) {
-    return { email, rollNo, rollNoNorm };
+    return { email, rollNo, rollNoNorm, year: accountYear(existing) };
   }
 
   await assertRollNoAvailable(collegeNorm, rollNoNorm, email);
 
   const now = new Date().toISOString();
+  const { year } = withRoll({ rollNo: existing?.rollNo, year: accountYear(existing) }, rollNo);
   const nextRec = {
     ...(existing || {}),
     id: email,
@@ -609,6 +615,8 @@ export async function updateStudentRollNo(session, newRollRaw) {
     college: existing?.college || (existing?.isCbitStudent ? CBIT_FULL_NAME : ''),
     collegeNorm,
     name: existing?.name || '',
+    year,
+    yearSetAt: now,
     isCbitStudent: Boolean(existing?.isCbitStudent),
     status: 'confirmed',
     createdAt: existing?.createdAt || now,
@@ -625,7 +633,51 @@ export async function updateStudentRollNo(session, newRollRaw) {
   });
   await hset(KINDS.student, email, nextRec);
 
-  return { email, rollNo, rollNoNorm };
+  return { email, rollNo, rollNoNorm, year };
+}
+
+const ACCOUNT_DETAILS = ['name', 'phone', 'branch', 'section', 'officialEmail', 'fatherName', 'dob', 'address'];
+
+/**
+ * An admin corrected a student's details. Corrects the same mistake in the account with this email, and
+ * leaves alone what the student wrote differently there. Returns what the admin should know, or ''.
+ */
+export async function correctAccount(email, before, changes) {
+  const student = await getStudentByEmail(email);
+  if (!student) return '';
+  const now = new Date().toISOString();
+  const next = { ...student };
+  const sameMistake = (own, old) => !own || normalizeEmail(own) === normalizeEmail(old);
+  for (const key of ACCOUNT_DETAILS) {
+    if (changes[key] !== undefined && sameMistake(student[key], before[key])) next[key] = changes[key];
+  }
+  if (changes.year && sameMistake(accountYear(student), before.year)) Object.assign(next, { year: changes.year, yearSetAt: now });
+
+  let note = '';
+  const [oldRoll, newRoll] = [normalizeRollNo(student.rollNo), normalizeRollNo(changes.rollNo)];
+  if (newRoll && newRoll !== oldRoll && sameMistake(oldRoll, normalizeRollNo(before.rollNo))) {
+    const college = studentCollegeNorm(student);
+    try {
+      await assertRollNoAvailable(college, newRoll, student.email);
+      await moveRollLock({ email: student.email, oldCollegeNorm: college, oldRollNorm: oldRoll, newCollegeNorm: college, newRollNorm: newRoll, now });
+      Object.assign(next, { rollNo: formatRollNo(changes.rollNo), rollNoNorm: newRoll });
+    } catch (err) {
+      if (err.status !== 409) throw err;
+      note = 'Another student account already uses this roll number, so their own account keeps the old one.';
+    }
+  }
+  if (JSON.stringify(next) !== JSON.stringify(student)) await hset(KINDS.student, student.email, { ...next, updatedAt: now });
+  return note;
+}
+
+/** Changes only the year of study, for the forms that notice it is wrong. */
+export async function updateStudentYear(session, year) {
+  if (!STUDY_YEARS.includes(year)) throw httpError(400, 'Choose your year of study.');
+  const existing = await getStudentByEmail(session?.email);
+  if (!existing) throw httpError(404, 'Please sign up first.');
+  const now = new Date().toISOString();
+  await hset(KINDS.student, existing.email, { ...existing, year, yearSetAt: now, updatedAt: now });
+  return { year };
 }
 
 export async function updateStudentCbitStatus(session, isCbitStudent) {
@@ -903,6 +955,7 @@ export async function updateStudentProfile(session, fields = {}) {
     officialEmail,
     branch: cleanStr(fields.branch, 40),
     year: cleanStr(fields.year, 24),
+    yearSetAt: now,
     section: cleanStr(fields.section, 20).toUpperCase(),
     fatherName: cleanStr(fields.fatherName, 100),
     dob: cleanStr(fields.dob, 20),

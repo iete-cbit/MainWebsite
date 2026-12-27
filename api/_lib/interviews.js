@@ -25,6 +25,8 @@ import {
 } from '../../src/utils/interviewPanel.js';
 import { busyTimes, isAhead, minutesOf, planInterviews, timeOfDay } from '../../src/utils/interviewPlan.js';
 import { DEFAULT_QUESTIONS } from '../../src/utils/recruitment.js';
+import { rollOf } from '../../src/utils/duplicates.js';
+import { currentStudyYear, yearByRoll, yearDoubt, yearName } from '../../src/utils/studyYear.js';
 import { normalizeCustomFields } from '../../src/utils/dhyuthi.js';
 
 const EVALUATIONS = 'records:evaluation';
@@ -220,6 +222,7 @@ export function safeCustomer(c = {}) {
     email: clean(c.email, 120).toLowerCase(),
     officialEmail: clean(c.officialEmail, 120).toLowerCase(),
     ...(c.formEmail && { formEmail: clean(c.formEmail, 120).toLowerCase() }),
+    ...(c.otherEmails?.length && { otherEmails: c.otherEmails }),
     phone: clean(c.phone, 20),
     year: clean(c.year, 20),
     branch: clean(c.branch, 30),
@@ -278,7 +281,11 @@ export async function loadBoard(settings, waiting = []) {
         unsaved: true,
       }),
       recruitment: { submittedAt: form.submittedAt, answers: form.answers || [] },
-      member: { id: form.candidateId, planName: form.planName || '', acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '' },
+      member: {
+        id: form.candidateId, planName: form.planName || '', acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '',
+        year: yearName(app ? currentStudyYear(app) : 0) || form.customer?.year || '', // the year they are in today
+        yearDoubt: app ? yearDoubt(app) : '',
+      },
     });
   }
   for (const rec of mine.values()) {
@@ -568,15 +575,22 @@ export async function deleteEvaluation(settings, input) {
  * that stops halfway leaves them in the list and can be pressed again.
  */
 export async function deleteRecruitmentOf(candidateId, round = '') {
-  const collections = [EVALUATIONS, KINDS.interview, KINDS.recruitment];
-  const found = await Promise.all(collections.map((c) => hfind(c, 'candidateId', candidateId)));
   let deleted = 0;
-  for (const [i, records] of found.entries()) {
+  for (const [collection, records] of await recruitmentOf(candidateId)) {
     const mine = records.filter((r) => !round || r.round === round);
-    await Promise.all(mine.map((r) => hdel(collections[i], r.id)));
+    await Promise.all(mine.map((r) => hdel(collection, r.id)));
     deleted += mine.length;
   }
   return deleted > 0;
+}
+
+const recruitmentOf = (candidateId) =>
+  Promise.all([EVALUATIONS, KINDS.interview, KINDS.recruitment].map(async (c) => [c, await hfind(c, 'candidateId', candidateId)]));
+
+/** How much of someone's recruitment is saved, in all rounds: { marks, interviews, forms } */
+export async function recruitmentRecordsOf(candidateId) {
+  const [marks, interviews, forms] = (await recruitmentOf(candidateId)).map(([, records]) => records.length);
+  return { marks, interviews, forms };
 }
 
 export async function deleteCandidates(settings, ids) {
@@ -630,7 +644,7 @@ export async function addManualMember(settings, body = {}) {
     email: clean(body.email, 120).toLowerCase(),
     officialEmail: '',
     phone: clean(body.phone, 20),
-    year: clean(body.year, 20),
+    year: clean(body.year, 20) || yearByRoll(body.rollNo),
     branch: clean(body.branch, 30),
     section: '',
     wing: '',
@@ -638,10 +652,11 @@ export async function addManualMember(settings, body = {}) {
   if (!customer.name) throw httpError(400, 'Enter their name.');
   if (!isEmail(customer.email)) throw httpError(400, 'Enter the email they sign in to the website with.');
   const rows = await loadBoard(settings);
-  const known = rows.find((r) => [r.customer?.email, r.customer?.officialEmail].includes(customer.email));
+  const roll = rollOf(customer.rollNo);
+  const known = rows.find((r) => ownsRow(r, customer.email) || (roll && rollOf(r.customer?.rollNo) === roll));
   // Someone added by hand earlier who left the board can come back
   if (known && (known.source !== 'manual' || known.ebStatus === 'selected')) {
-    throw httpError(400, 'This email is already on the interview board. Mark them as Executive Board there.');
+    throw httpError(400, `${known.customer?.name || 'Someone'} is already on the interview board with this email or roll number. Mark them as Executive Board there.`);
   }
   needsFreeSeat(settings, rows);
   const key = roundKey(settings.round);
@@ -703,7 +718,7 @@ export async function studentInterview(email) {
 /** Keeps an interview record in step when a membership's email or HQ decision changes. */
 export async function syncInterviewWithMembership(
   appId,
-  { email, rejected = false, rejectionReason = '', restored = false } = {}
+  { rejected = false, rejectionReason = '', restored = false } = {}
 ) {
   if (!appId) return null;
   const settings = await getSettings();
@@ -711,13 +726,6 @@ export async function syncInterviewWithMembership(
   const rec = await hget(KINDS.interview, id);
   if (!rec) return null;
   let dirty = false;
-  if (email !== undefined) {
-    const nextEmail = clean(email, 120).toLowerCase();
-    if (nextEmail && rec.customer?.email !== nextEmail) {
-      rec.customer = { ...rec.customer, email: nextEmail };
-      dirty = true;
-    }
-  }
   if (rejected) {
     if (rec.ebStatus !== 'not_selected') {
       rec.ebStatus = 'not_selected';

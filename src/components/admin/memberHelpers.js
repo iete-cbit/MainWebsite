@@ -68,6 +68,8 @@ export function matchesQuery(row, q) {
     c.rollNo,
     c.email,
     c.officialEmail,
+    c.formEmail,
+    ...(c.otherEmails || []),
     c.phone,
     c.branch,
     c.year,

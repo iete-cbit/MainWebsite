@@ -22,7 +22,9 @@ import {
   planMatchesYear,
   normalizeStudyYear,
 } from '../utils/pricing';
+import { STUDY_YEARS, withRoll } from '../utils/studyYear';
 import ScrollRevealText from '../components/ScrollRevealText';
+import YearNote from '../components/YearNote';
 import SiteIcon from '../components/SiteIcon';
 import PageSections from '../components/blocks/PageSections';
 
@@ -160,9 +162,26 @@ export default function MembershipPage({ onOpenSimulator }) {
   const navigate = useNavigate();
   const { membershipPlans } = siteData;
 
-  const studentYear = normalizeStudyYear(
-    student?.studentAccount?.year || student?.profile?.year || ''
-  );
+  const [form, setForm] = useState({
+    email: '',
+    sscName: '',
+    officialEmail: '',
+    rollNo: '',
+    fatherName: '',
+    dob: '',
+    address: '',
+    phone: '',
+    year: '',
+    branch: 'ECE',
+    section: '',
+    aadharName: '',
+    aadharNumber: '',
+    wing: '',
+    tshirtSize: '',
+  });
+
+  // The year decides the plan. It starts as the one on their account and can be corrected in the form.
+  const studentYear = form.year || normalizeStudyYear(student?.profile?.year);
   const matchingPlans =
     student?.authed && studentYear
       ? membershipPlans.filter((p) => planMatchesYear(p, studentYear))
@@ -178,8 +197,7 @@ export default function MembershipPage({ onOpenSimulator }) {
     visiblePlans[0] ||
     membershipPlans[0];
 
-  const [yearPick, setYearPick] = useState('2nd Year');
-  const [yearBusy, setYearBusy] = useState(false);
+  const [yearPick, setYearPick] = useState('');
 
   useEffect(() => {
     if (visiblePlans.length > 0 && !visiblePlans.some((p) => p.id === selectedPlanId)) {
@@ -187,23 +205,6 @@ export default function MembershipPage({ onOpenSimulator }) {
     }
   }, [visiblePlans, selectedPlanId]);
 
-  const [form, setForm] = useState({
-    email: '',
-    sscName: '',
-    officialEmail: '',
-    rollNo: '',
-    fatherName: '',
-    dob: '',
-    address: '',
-    phone: '',
-    year: '2nd Year',
-    branch: 'ECE',
-    section: '',
-    aadharName: '',
-    aadharNumber: '',
-    wing: '',
-    tshirtSize: '',
-  });
   const [photos, setPhotos] = useState({
     passport: { ...EMPTY_PHOTO },
     aadhaarFront: { ...EMPTY_PHOTO },
@@ -211,7 +212,7 @@ export default function MembershipPage({ onOpenSimulator }) {
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [receipt, setReceipt] = useState(() => {
+  const [savedReceipt, setReceipt] = useState(() => {
     try {
       const saved = localStorage.getItem('cbit_iete_membership');
       return saved ? JSON.parse(saved) : null;
@@ -219,12 +220,16 @@ export default function MembershipPage({ onOpenSimulator }) {
       return null;
     }
   });
+  // The browser may belong to several students, so only the receipt of the one signed in is shown
+  const receipt = student.memberships?.some((m) => m.id === savedReceipt?.isfId) ? savedReceipt : null;
+  const isMember = student.membershipState === 'active';
+  const hasApplied = isMember || student.membershipState === 'pending_hq';
 
   useEffect(() => {
-    if (receipt) {
-      localStorage.setItem('cbit_iete_membership', JSON.stringify(receipt));
+    if (savedReceipt) {
+      localStorage.setItem('cbit_iete_membership', JSON.stringify(savedReceipt));
     }
-  }, [receipt]);
+  }, [savedReceipt]);
 
   // Auto-fill from saved Student Portal profile
   useEffect(() => {
@@ -241,40 +246,11 @@ export default function MembershipPage({ onOpenSimulator }) {
       dob: prev.dob || p.dob || '',
       address: prev.address || p.address || '',
       phone: prev.phone || p.phone || '',
-      year: p.year || prev.year,
+      year: prev.year || normalizeStudyYear(p.year),
       branch: p.branch || prev.branch,
       section: prev.section || p.section || '',
     }));
   }, [student]);
-
-  const handleSaveYear = async (e) => {
-    e.preventDefault();
-    setError('');
-    setYearBusy(true);
-    try {
-      await api('/api/member?action=update-profile', {
-        method: 'POST',
-        body: {
-          name: student?.profile?.name || '',
-          phone: student?.profile?.phone || '',
-          college: student?.profile?.college || '',
-          aisheCode: student?.profile?.aisheCode || '',
-          officialEmail: student?.profile?.officialEmail || '',
-          branch: student?.profile?.branch || '',
-          section: student?.profile?.section || '',
-          fatherName: student?.profile?.fatherName || '',
-          dob: student?.profile?.dob || '',
-          address: student?.profile?.address || '',
-          year: yearPick,
-        },
-      });
-      notifyStudentAuthChange();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setYearBusy(false);
-    }
-  };
 
   const needsTshirt = planIncludesTshirt(selectedPlan);
   const planBasePrice = Math.max(0, Number(selectedPlan?.price) || 0);
@@ -374,6 +350,7 @@ export default function MembershipPage({ onOpenSimulator }) {
           planId: selectedPlan.id,
           customer: {
             ...form,
+            year: studentYear,
             name: form.sscName.trim(),
             aadharNumber: aadharDigits,
           },
@@ -499,6 +476,8 @@ export default function MembershipPage({ onOpenSimulator }) {
             <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
               {receipt
                 ? 'Application Confirmed'
+                : hasApplied
+                ? isMember ? 'Your Membership' : 'Your Application'
                 : !student.authed
                 ? t('membership.apply.title')
                 : student.isCbitStudent && studentYear && matchingPlans.length > 0
@@ -627,58 +606,61 @@ export default function MembershipPage({ onOpenSimulator }) {
                       Track Status <ArrowRight size={14} />
                     </Link>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      localStorage.removeItem('cbit_iete_membership');
-                      setReceipt(null);
-                    }}
-                    style={{
-                      background: 'none',
-                      border: 0,
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      color: '#64748b',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Enroll Another
-                  </button>
                 </div>
               </div>
             </div>
-          ) : !studentYear ? (
-            <form onSubmit={handleSaveYear} className="mem-gate-card">
-              <h3 className="mem-gate-title">Select Your Year of Study</h3>
-              <p className="mem-gate-text">We&apos;ll show the plan for your year.</p>
-              {error && <div className="mem-alert mem-alert-error">{error}</div>}
-              <select
-                value={yearPick}
-                onChange={(e) => setYearPick(e.target.value)}
-                className="mem-input"
-                style={{ marginBottom: '1rem' }}
-              >
-                <option value="1st Year">1st Year</option>
-                <option value="2nd Year">2nd Year</option>
-                <option value="3rd Year">3rd Year</option>
-                <option value="4th Year">4th Year</option>
-              </select>
-              <button type="submit" disabled={yearBusy} className="mem-btn mem-btn-primary" style={{ width: '100%' }}>
-                {yearBusy ? 'Saving...' : 'Continue'}
-              </button>
-            </form>
-          ) : matchingPlans.length === 0 ? (
+          ) : hasApplied ? (
             <div className="mem-gate-card">
-              <h3 className="mem-gate-title">Open for 2nd–4th Year</h3>
+              <div className="mem-gate-icon">
+                <UserCheck size={24} />
+              </div>
+              <h3 className="mem-gate-title">{isMember ? 'You are already a member' : 'You have already applied'}</h3>
               <p className="mem-gate-text">
-                Your account is currently set to <strong>{studentYear}</strong>.
+                {isMember
+                  ? 'Your membership card and validity are in the Student Portal.'
+                  : 'Your application was received, so there is no need to apply again. Its status is in the Student Portal.'}
               </p>
               <div className="mem-gate-actions">
-                <Link to="/portal" className="mem-btn mem-btn-primary">
-                  Update Year in Profile <ArrowRight size={16} />
+                <Link to="/login" className="mem-btn mem-btn-primary">
+                  {isMember ? 'See My Membership' : 'Track Status'} <ArrowRight size={16} />
                 </Link>
               </div>
             </div>
+          ) : !studentYear || matchingPlans.length === 0 ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setForm({ ...form, year: yearPick || studentYear });
+                setYearPick('');
+              }}
+              className="mem-gate-card"
+            >
+              <h3 className="mem-gate-title">{studentYear ? 'Open for 2nd–4th Year' : 'Select Your Year of Study'}</h3>
+              <p className="mem-gate-text">
+                {studentYear ? `There is no membership plan for ${studentYear} students. Is this your year?` : "We'll show the plan for your year."}
+              </p>
+              <div style={{ marginBottom: '1rem' }}>
+                <select
+                  required
+                  aria-label="Year of study"
+                  value={yearPick || studentYear}
+                  onChange={(e) => setYearPick(e.target.value)}
+                  className="mem-input"
+                >
+                  <option value="">Select year</option>
+                  {STUDY_YEARS.map((y) => <option key={y}>{y}</option>)}
+                </select>
+                <YearNote rollNo={form.rollNo} year={yearPick || studentYear} isCbit onUse={setYearPick} />
+              </div>
+              <button
+                type="submit"
+                disabled={!membershipPlans.some((p) => planMatchesYear(p, yearPick || studentYear))}
+                className="mem-btn mem-btn-primary"
+                style={{ width: '100%' }}
+              >
+                Continue
+              </button>
+            </form>
           ) : (
             <div className="mem-workspace">
               {/* Left Sticky Selected Plan Summary */}
@@ -709,10 +691,6 @@ export default function MembershipPage({ onOpenSimulator }) {
                         <span className="mem-step-dot">3</span> Required Photos
                       </li>
                     </ul>
-                    <div className="mem-summary-link">
-                      <span>Wrong year?</span>
-                      <Link to="/portal">Update in profile →</Link>
-                    </div>
                   </div>
                 </div>
               </aside>
@@ -800,7 +778,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                           required
                           placeholder="160124735042"
                           value={form.rollNo}
-                          onChange={(e) => setForm({ ...form, rollNo: e.target.value.toUpperCase() })}
+                          onChange={(e) => setForm(withRoll({ ...form, year: studentYear }, e.target.value.toUpperCase()))}
                           className="mem-input"
                         />
                       </div>
@@ -831,15 +809,11 @@ export default function MembershipPage({ onOpenSimulator }) {
                       <div>
                         <label className="mem-label">Year of Study *</label>
                         <select
-                          value={studentYear || form.year}
-                          disabled={Boolean(studentYear)}
+                          value={studentYear}
                           onChange={(e) => setForm({ ...form, year: e.target.value })}
                           className="mem-input"
                         >
-                          <option>1st Year</option>
-                          <option>2nd Year</option>
-                          <option>3rd Year</option>
-                          <option>4th Year</option>
+                          {STUDY_YEARS.map((y) => <option key={y}>{y}</option>)}
                         </select>
                       </div>
                       <div>
@@ -868,6 +842,8 @@ export default function MembershipPage({ onOpenSimulator }) {
                         />
                       </div>
                     </div>
+
+                    <YearNote rollNo={form.rollNo} year={studentYear} isCbit onUse={(year) => setForm({ ...form, year })} />
 
                     <div>
                       <label className="mem-label">Residential Address *</label>

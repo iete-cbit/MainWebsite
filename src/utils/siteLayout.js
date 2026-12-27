@@ -4,7 +4,7 @@ import { makeText } from './siteText.js';
 
 /** Addresses the website itself uses, so an admin's own page cannot take them. */
 export const RESERVED_ADDRESSES = new Set([
-  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'e', 'eb-recruitment', 'events', 'fest-registrations', 'gallery',
+  'about', 'admin', 'api', 'assets', 'chat-with-a-student', 'chats', 'e', 'eb-recruitment', 'events', 'feedback', 'fest-registrations', 'gallery',
   'healthz', 'images', 'interview', 'login', 'member-login', 'membership', 'merch', 'my-details', 'my-membership', 'next-steps',
   'portal', 'projects', 'student-login', 'team-head', 'vault',
 ]);
@@ -132,6 +132,16 @@ export function pageMeta(content, pathname) {
     if (event) {
       return { title: withName(event.title), text: event.summary || event.description || meta.text, image: event.images?.[0] || meta.image };
     }
+  }
+  if (parts[0] === 'feedback') {
+    let id = parts[1] || '';
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // not one of ours
+    }
+    const name = eventById(content, id)?.event.title;
+    return { ...meta, title: withName(name ? `Feedback: ${name}` : 'Feedback'), text: name ? `How was ${name}? Tell us in a minute.` : meta.text };
   }
   if (parts[0] === 'interview') return { ...meta, title: withName('Interview') };
   if (parts[0] === 'eb-recruitment') return { ...meta, title: withName('Executive Board recruitment') };

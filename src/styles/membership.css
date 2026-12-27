@@ -521,27 +521,6 @@
   flex-shrink: 0;
 }
 
-.mem-summary-link {
-  padding-top: 0.85rem;
-  border-top: 1px solid #f1f5f9;
-  font-size: 0.76rem;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.mem-summary-link a {
-  color: var(--color-iete-600);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.mem-summary-link a:hover {
-  text-decoration: underline;
-}
-
 .mem-form-card {
   background-color: #ffffff;
   border: 1px solid #d5daf0;

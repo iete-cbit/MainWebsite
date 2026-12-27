@@ -24,6 +24,8 @@ import {
   updateStudentCbitStatus,
   updateStudentCollege,
   updateStudentProfile,
+  updateStudentYear,
+  accountYear,
   getStudentByEmail,
   emailsOn,
   uidOf,
@@ -32,6 +34,7 @@ import {
 } from './_lib/memberAuth.js';
 import { studentInterview } from './_lib/interviews.js';
 import { recruitmentStatus } from './_lib/recruitment.js';
+import { feedbackFor, hasCertificate } from './_lib/feedback.js';
 import { clearChatCookie } from './_lib/chat.js';
 import { clearPanelCookie } from './_lib/panel.js';
 import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
@@ -39,6 +42,7 @@ import { resolveNextSteps } from './_lib/nextSteps.js';
 import { interviewPanel } from '../src/utils/interviewPanel.js';
 import { detailsStatus } from '../src/utils/people.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../src/utils/collegeValidation.js';
+import { STUDY_YEARS, currentStudyYear } from '../src/utils/studyYear.js';
 
 function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
   const validity = computeMembershipValidity(rec, planObj);
@@ -72,7 +76,7 @@ function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
       address: rec.customer?.address || '',
       branch: rec.customer?.branch || '',
       section: rec.customer?.section || '',
-      year: rec.customer?.year || '',
+      year: STUDY_YEARS[currentStudyYear(rec) - 1] || rec.customer?.year || '',
       email: rec.customer?.email || '',
       phone: rec.customer?.phone || '',
       aadharName: rec.customer?.aadharName || '',
@@ -150,6 +154,12 @@ export default route(async (req, res) => {
       { ok: true, ...updated },
       { 'Set-Cookie': createMemberCookie(req, { email: updated.email, rollNo: updated.rollNo }) }
     );
+  }
+
+  if (action === 'update-year' && req.method === 'POST') {
+    const session = requireMember(req);
+    const { year } = await readBody(req);
+    return sendJson(res, 200, { ok: true, ...(await updateStudentYear(session, year)) });
   }
 
   if (action === 'update-profile' && req.method === 'POST') {
@@ -283,6 +293,7 @@ export default route(async (req, res) => {
       .filter(isMine)
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
+    const feedback = await feedbackFor(myAllFest, content);
     const festRegistrations = myAllFest
       .filter((f) => isPaidStatus(f.status))
       .map((f) => {
@@ -290,7 +301,7 @@ export default route(async (req, res) => {
         const leaderRoll = String(f.leader?.rollNo || f.customer?.rollNo || '').trim().toUpperCase();
         const certTitle = String(f.certificateTitle || '').trim();
         const certUrl = safeExternalUrl(f.certificateUrl || '');
-        const certIssued = Boolean(f.certificateIssued || certUrl || f.checkedIn);
+        const { eventId: feedbackId = '', sent = false, locked = false } = feedback.get(f.id) || {};
         return {
           id: f.id,
           eventId: f.eventId || '',
@@ -315,9 +326,13 @@ export default route(async (req, res) => {
           whatsappLink: safeExternalUrl(f.whatsappLink || evt?.whatsappLink || ''),
           eventInstructions: String(evt?.instructions || '').trim(),
           specialNotes: String(f.specialNotes || '').trim(),
-          certificateIssued: certIssued,
+          // Locked: it opens once they gave feedback
+          certificateIssued: hasCertificate(f) && !locked,
+          certificateLocked: locked,
           certificateTitle: certTitle,
-          certificateUrl: certUrl,
+          certificateUrl: locked ? '' : certUrl,
+          // Set while they can give feedback on this event
+          feedback: feedbackId && { eventId: feedbackId, sent },
           qrPayload: `CBIT-IETE:FEST:${f.id}:${leaderRoll}`,
           paymentId: f.paymentId || '',
           paymentMode: f.paymentMode || 'live',
@@ -354,7 +369,7 @@ export default route(async (req, res) => {
       college: studentAccount?.college || latestFest?.college || '',
       officialEmail: studentAccount?.officialEmail || '',
       branch: studentAccount?.branch || '',
-      year: studentAccount?.year || '',
+      year: accountYear(studentAccount),
       section: studentAccount?.section || '',
       fatherName: studentAccount?.fatherName || '',
       dob: studentAccount?.dob || '',
@@ -387,7 +402,7 @@ export default route(async (req, res) => {
       collegeVerified,
       officialEmail: studentAccount?.officialEmail || baseProfile.officialEmail || '',
       branch: studentAccount?.branch || baseProfile.branch || '',
-      year: studentAccount?.year || baseProfile.year || '',
+      year: accountYear(studentAccount) || baseProfile.year || '',
       section: studentAccount?.section || baseProfile.section || '',
       fatherName: studentAccount?.fatherName || baseProfile.fatherName || '',
       dob: studentAccount?.dob || baseProfile.dob || '',
@@ -437,7 +452,7 @@ export default route(async (req, res) => {
     ].sort((a, b) => String(b.issuedAt || '').localeCompare(String(a.issuedAt || '')));
 
     const pendingCertificates = festRegistrations
-      .filter((f) => !f.certificateIssued)
+      .filter((f) => !f.certificateIssued && !f.certificateLocked)
       .map((f) => ({ id: f.id, eventName: f.eventName, eventDate: f.eventDate }));
 
     // Build unified Payment History across Membership, Fest Events & Merch (including pending/cancelled attempts)
