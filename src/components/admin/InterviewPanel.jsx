@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { ClipboardCheck, Copy, KeyRound, Mail, Pencil, Trash2, UsersRound } from 'lucide-react';
 import { api } from '../../utils/api';
-import { TEAMS, headsToEvaluate, marksOf, maxOf, teamName, votesFor } from '../../utils/interviewPanel';
+import { CARDS, SHARED, TEAMS, cardName, marksOf, maxOf, openScorecards, sharedCardWith, votesFor } from '../../utils/interviewPanel';
 import { Badge, Button, Field, FormActions } from './AdminUI';
 
 /**
- * The interview panel in Admin → EB recruitment: who is on it, what the heads said, and what the admin
- * makes of it.
+ * The interview panel in Admin → EB recruitment: who is on it, what they said on their scorecards, and
+ * what the admin makes of it.
  */
 
 export function PanelCard({ board, showToast, setPlace }) {
   const { panel = [], email } = board;
   const [busy, setBusy] = useState('');
   const [links, setLinks] = useState(false);
-  const others = panel.filter((p) => !p.isHead);
+  const { others, holder } = sharedCardWith(panel, board.settings.moderators);
   const noEmail = panel.filter((p) => !p.email).length;
 
   const link = async (person, how) => {
@@ -63,7 +63,7 @@ export function PanelCard({ board, showToast, setPlace }) {
       <p className="adm-head-text">
         {links
           ? 'Only for someone who cannot get the login code by email. Each link signs in that one person and works for 30 days. A new link switches off the old one.'
-          : 'Nobody needs a link. Everyone here signs in on the website\'s login page with their email from People. Team heads then get their own dashboard, with the form of their team.'}
+          : 'Nobody needs a link. Everyone here signs in on the website\'s login page with their email from People. Team heads then get their own dashboard, with the scorecard of their team.'}
       </p>
       {!email && <p className="adm-warn">Emails are not set up on this server, so login codes cannot be sent. Until they are, use the sign-in links.</p>}
       {noEmail > 0 && (
@@ -73,7 +73,7 @@ export function PanelCard({ board, showToast, setPlace }) {
       )}
       <div className="adm-pnl">
         <div>
-          <h4 className="adm-section-title">Team heads: join and evaluate</h4>
+          <h4 className="adm-section-title">Team heads: a scorecard each</h4>
           <ul className="adm-pnl-list">
             {TEAMS.map((team) => {
               const heads = panel.filter((p) => p.teamId === team.id);
@@ -88,7 +88,8 @@ export function PanelCard({ board, showToast, setPlace }) {
           </ul>
         </div>
         <div>
-          <h4 className="adm-section-title">Other members: join and ask questions</h4>
+          <h4 className="adm-section-title">Other members: one scorecard together</h4>
+          {others.length > 1 && <p className="adm-muted">{holder.name} fills it in at first, and can hand it to another one of them during the call. The rest see it live.</p>}
           <ul className="adm-pnl-list">
             {others.map(row)}
             {!others.length && <li className="adm-muted">Nobody yet. Add them to the Core Committee under People.</li>}
@@ -102,7 +103,7 @@ export function PanelCard({ board, showToast, setPlace }) {
 /** 'Technical (4), Design (1)' */
 const inWords = (votes) => votes.map((v) => `${v.choice} (${v.votes})`).join(', ');
 
-/** The marks, team and position of one head, to correct them or to fill them in for that head. */
+/** The marks, team and position on one scorecard, to correct them or to fill them in for the panel. */
 function EvaluationEditor({ card, teams, positions, busy, onSave, onCancel }) {
   const [form, setForm] = useState({ marks: card.marks || {}, team: card.best || '', position: card.position || '', comment: card.comment || '' });
   const choice = (key, list) => ({
@@ -135,38 +136,40 @@ function EvaluationEditor({ card, teams, positions, busy, onSave, onCancel }) {
   );
 }
 
-/** Every head's own form for one candidate, side by side. The admin can correct, fill in or delete each of them. */
+/** Every scorecard of one candidate, side by side. The admin can correct, fill in or delete each of them. */
 export function EvaluationSummary({ ivRow, board, runIv, busy }) {
   const { settings, panel = [], teams = [] } = board;
   const [editing, setEditing] = useState('');
   const sheets = ivRow.evaluations || [];
   // Scores from before every team had its own form
   const older = sheets.length ? [] : Object.values(ivRow.scores || {});
-  const place = (id) => TEAMS.findIndex((t) => t.id === id);
+  const place = (id) => CARDS.findIndex((c) => c.id === id);
   const cards = [
-    ...sheets.map((e) => ({ ...e, key: e.id, evaluationId: e.id, team: teamName(e.forTeam), best: e.team, order: place(e.forTeam) })),
+    ...sheets.map((e) => ({ ...e, key: e.id, evaluationId: e.id, team: cardName(e.forTeam), best: e.team, order: place(e.forTeam) })),
     ...older.map((e) => ({ ...e, key: e.by, team: 'Earlier score', form: settings.criteria, order: 0 })),
-    ...headsToEvaluate(panel, sheets).map((p) => ({ key: p.id, personId: p.id, team: p.team, by: p.name, form: settings.forms[p.teamId], order: place(p.teamId) })),
+    ...openScorecards(panel, sheets).map(({ id: card, name, people }) => ({
+      key: card, personId: card === SHARED.id ? sharedCardWith(panel, settings.moderators).holder.id : people[0].id, team: name, by: people.map((p) => p.name).join(', '), form: settings.forms[card], order: place(card),
+    })),
   ].sort((a, b) => a.order - b.order);
   const id = ivRow.candidateId;
 
   const save = async (card, form) => {
-    const out = await runIv(ivRow.id, 'evaluation', { ...form, id, evaluationId: card.evaluationId, personId: card.personId }, `Evaluation of the ${card.team} Head saved.`);
+    const out = await runIv(ivRow.id, 'evaluation', { ...form, id, evaluationId: card.evaluationId, personId: card.personId }, `${card.team} scorecard saved.`);
     if (out) setEditing('');
   };
   const remove = (card) =>
-    window.confirm(`Delete the evaluation ${card.by} gave ${ivRow.customer?.name || 'this candidate'}? The marks cannot be brought back, but they can evaluate again.`) &&
-    runIv(ivRow.id, 'delete-evaluation', { id, evaluationId: card.evaluationId }, `Evaluation of the ${card.team} Head deleted.`);
+    window.confirm(`Delete the ${card.team} scorecard of ${ivRow.customer?.name || 'this candidate'}, saved by ${card.by}? The marks cannot be brought back, but they can be filled in again.`) &&
+    runIv(ivRow.id, 'delete-evaluation', { id, evaluationId: card.evaluationId }, `${card.team} scorecard deleted.`);
 
   return (
     <div className="adm-evs">
       <p className="adm-muted">Interview ID {ivRow.id}</p>
       {ivRow.score !== null && (
         <p>
-          Average <strong>{ivRow.score} / 100</strong> from {sheets.length + older.length} {sheets.length + older.length === 1 ? 'evaluation' : 'evaluations'}.
+          Average <strong>{ivRow.score} / 100</strong> from {sheets.length + older.length} {sheets.length + older.length === 1 ? 'scorecard' : 'scorecards'}. Each one counts the same.
         </p>
       )}
-      <HeadsSuggest evaluations={sheets} />
+      <PanelSuggests evaluations={sheets} />
       <div className="adm-evs-grid">
         {cards.map((c) => (
           <article key={c.key} className={c.marks ? '' : 'is-waiting'}>
@@ -186,11 +189,11 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
                     {c.comment && <p>&ldquo;{c.comment}&rdquo;</p>}
                     {c.byAdmin && <p className="adm-muted">Changed by the admin</p>}
                   </>
-                ) : <p className="adm-muted">Not evaluated yet</p>}
+                ) : <p className="adm-muted">Not filled in yet</p>}
                 {(c.evaluationId || (c.personId && ivRow.status !== 'skipped')) && (
                   <div className="adm-pnl-buttons">
-                    <Button size="sm" icon={Pencil} disabled={busy} onClick={() => setEditing(c.key)} aria-label={`${c.marks ? 'Edit' : 'Fill in'} the ${c.team} Head's evaluation`}>{c.marks ? 'Edit' : 'Fill in'}</Button>
-                    {c.evaluationId && <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => remove(c)} aria-label={`Delete the ${c.team} Head's evaluation`}>Delete</Button>}
+                    <Button size="sm" icon={Pencil} disabled={busy} onClick={() => setEditing(c.key)} aria-label={`${c.marks ? 'Edit' : 'Fill in'} the ${c.team} scorecard`}>{c.marks ? 'Edit' : 'Fill in'}</Button>
+                    {c.evaluationId && <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => remove(c)} aria-label={`Delete the ${c.team} scorecard`}>Delete</Button>}
                   </div>
                 )}
               </>
@@ -202,11 +205,11 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
   );
 }
 
-/** The teams and positions the heads recommended, with how many of them did. */
-export function HeadsSuggest({ evaluations }) {
+/** The teams and positions on the scorecards, with how many chose them. */
+export function PanelSuggests({ evaluations }) {
   const [teams, positions] = ['team', 'position'].map((field) => votesFor(field, evaluations));
   if (!teams.length) return null;
-  return <div className="adm-muted">Heads suggest: {inWords(teams)}{positions.length > 0 && <>. Position: {inWords(positions)}</>}</div>;
+  return <div className="adm-muted">The panel suggests: {inWords(teams)}{positions.length > 0 && <>. Position: {inWords(positions)}</>}</div>;
 }
 
 const OTHER = '__other__';
@@ -235,8 +238,8 @@ export function FinalChoice({ ivRow, teams, positions, name, busy, onChange, onT
   );
 }
 
-export function EvaluatedBadge({ ivRow, heads }) {
+export function EvaluatedBadge({ ivRow, all }) {
   const n = new Set((ivRow.evaluations || []).map((e) => e.forTeam)).size;
   if (!n) return null;
-  return <Badge tone={n >= heads ? 'ok' : 'wait'} icon={n >= heads ? ClipboardCheck : UsersRound}>{n} of {Math.max(n, heads)} heads</Badge>;
+  return <Badge tone={n >= all ? 'ok' : 'wait'} icon={n >= all ? ClipboardCheck : UsersRound}>{n} of {Math.max(n, all)} scorecards</Badge>;
 }

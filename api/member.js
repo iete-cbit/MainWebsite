@@ -6,6 +6,8 @@
  *                      `panel` for team heads and other interview panel members, `meetings` for those
  *                      whose group has online meetings, and `recruitment`: whether they may fill in
  *                      the Executive Board recruitment form
+ *                      While a difference is still to pay (dues.js) it only sends `due`
+ *   POST update-rollno, update-year, update-profile – also correct the membership in the admin panel
  *   POST logout      – clears `iete_member` cookie
  */
 import { route, sendJson, readBody, httpError, getQuery, clean } from './_lib/http.js';
@@ -21,18 +23,17 @@ import {
   verifyMemberOtp,
   requestSignupOtp,
   verifySignupOtp,
-  updateStudentRollNo,
   updateStudentCbitStatus,
   updateStudentCollege,
-  updateStudentProfile,
-  updateStudentYear,
   accountYear,
   getStudentByEmail,
   emailsOn,
   uidOf,
   computeMembershipValidity,
+  dueOf,
   safeExternalUrl,
 } from './_lib/memberAuth.js';
+import { catchUp, changeOwnProfile, changeOwnRoll, changeOwnYear, outdated, requireOpenPortal } from './_lib/dues.js';
 import { studentInterview } from './_lib/interviews.js';
 import { recruitmentStatus } from './_lib/recruitment.js';
 import { feedbackFor, hasCertificate } from './_lib/feedback.js';
@@ -126,7 +127,7 @@ export default route(async (req, res) => {
   if (action === 'update-rollno' && req.method === 'POST') {
     const session = requireMember(req);
     const body = await readBody(req);
-    const updated = await updateStudentRollNo(session, clean(body.rollNo, 30));
+    const updated = await changeOwnRoll(session, clean(body.rollNo, 30));
     return sendJson(
       res,
       200,
@@ -136,14 +137,14 @@ export default route(async (req, res) => {
   }
 
   if (action === 'update-cbit' && req.method === 'POST') {
-    const session = requireMember(req);
+    const session = await requireOpenPortal(req);
     const body = await readBody(req);
     const updated = await updateStudentCbitStatus(session, Boolean(body.isCbitStudent));
     return sendJson(res, 200, { ok: true, ...updated });
   }
 
   if (action === 'update-college' && req.method === 'POST') {
-    const session = requireMember(req);
+    const session = await requireOpenPortal(req);
     const body = await readBody(req);
     const updated = await updateStudentCollege(session, {
       college: clean(body.college, 140),
@@ -159,15 +160,15 @@ export default route(async (req, res) => {
   }
 
   if (action === 'update-year' && req.method === 'POST') {
-    const session = requireMember(req);
+    const session = await requireOpenPortal(req);
     const { year } = await readBody(req);
-    return sendJson(res, 200, { ok: true, ...(await updateStudentYear(session, year)) });
+    return sendJson(res, 200, { ok: true, ...(await changeOwnYear(session, year)) });
   }
 
   if (action === 'update-profile' && req.method === 'POST') {
-    const session = requireMember(req);
+    const session = await requireOpenPortal(req);
     const body = await readBody(req);
-    const saved = await updateStudentProfile(session, body);
+    const saved = await changeOwnProfile(session, body);
     return sendJson(res, 200, { ok: true, student: saved });
   }
 
@@ -200,7 +201,7 @@ export default route(async (req, res) => {
   }
 
   if (action === 'next-steps' && req.method === 'GET') {
-    const session = requireMember(req);
+    const session = await requireOpenPortal(req);
     const { kind, id, eventId } = getQuery(req);
     if (!['fest', 'membership', 'merch'].includes(kind)) {
       throw httpError(400, 'Invalid record kind.');
@@ -227,16 +228,18 @@ export default route(async (req, res) => {
     const session = getMemberSession(req);
     if (!session) return sendJson(res, 200, { authed: false });
 
-    const [{ content }, studentAccount, allActiveMembers, allMembers, allFest, allMerch, interview, recruitment] = await Promise.all([
+    const readMembership = () => Promise.all([hgetall(KINDS.activeMember), hgetall(KINDS.membership), recruitmentStatus(session.email)]);
+    const [{ content }, studentAccount, before, allFest, allMerch, allTopups, interview] = await Promise.all([
       getPublished(),
       getStudentByEmail(session.email),
-      hgetall(KINDS.activeMember),
-      hgetall(KINDS.membership),
+      readMembership(),
       hgetall(KINDS.fest),
       hgetall(KINDS.merch),
+      hgetall(KINDS.topup),
       studentInterview(session.email),
-      recruitmentStatus(session.email),
     ]);
+    const isChanged = await catchUp(studentAccount, [...before[1], ...before[0]]);
+    const [allActiveMembers, allMembers, recruitment] = isChanged ? await readMembership() : before;
     const isMe = (p) => p.email && uidOf(p.email) === uidOf(session.email);
     const panelMember = interviewPanel(content).find(isMe) || null;
     const person = content.directory.find((p) => (panelMember ? p.id === panelMember.id : isMe(p)));
@@ -252,6 +255,27 @@ export default route(async (req, res) => {
     // any roll number at sign-up, and the other emails on a record were typed by whoever filled in
     // the form, so neither may be used to pull in further records.
     const isMine = (rec) => emailsOn(rec).includes(session.email);
+
+    // Something is still to pay: nothing of the portal is sent, only what to pay
+    const owed = [...allMembers, ...allActiveMembers].find((m) => dueOf(m) && isMine(m));
+    if (owed) {
+      const name = studentAccount?.name || owed.customer?.sscName || owed.customer?.name || '';
+      const { amount, paid, price, year, planName } = owed.due;
+      return sendJson(res, 200, {
+        authed: true,
+        panel,
+        details,
+        meetings,
+        due: { amount, paid, price, year, planName, paidPlan: owed.planName || '', rollNo: owed.customer?.rollNo || '' },
+        membershipState: 'dues',
+        isMember: true,
+        hasActiveMembership: false,
+        isCbitStudent: Boolean(studentAccount?.isCbitStudent),
+        hasAccount: Boolean(studentAccount),
+        studentAccount: { email: session.email, rollNo: currentRollNo, name },
+        profile: { email: session.email, rollNo: currentRollNo, name },
+      });
+    }
 
     const myAllMembers = allMembers
       .filter(isMine)
@@ -460,14 +484,29 @@ export default route(async (req, res) => {
       .map((f) => ({ id: f.id, eventName: f.eventName, eventDate: f.eventDate }));
 
     // Build unified Payment History across Membership, Fest Events & Merch (including pending/cancelled attempts)
+    const topupsOf = (m) => (m.topups || []).reduce((sum, t) => sum + Number(t.amount || 0), 0);
     const payments = [
+      ...allTopups.filter(isMine).map((t) => ({
+        id: t.id,
+        category: 'membership',
+        categoryLabel: 'Membership',
+        title: `Difference for the ${t.year} plan`,
+        subtitle: t.planName || '',
+        amount: Number(t.amount || 0),
+        subtotal: null,
+        discount: null,
+        status: t.status || 'pending',
+        paymentId: t.paymentId || '',
+        paymentMode: t.paymentMode || 'live',
+        createdAt: t.paidAt || t.createdAt || '',
+      })),
       ...myAllMembers.map((m) => ({
         id: m.id,
         category: 'membership',
         categoryLabel: 'Membership',
         title: m.planName || 'IETE-ISF Membership',
         subtitle: [m.customer?.wing, m.customer?.year].filter(Boolean).join(' · ') || 'Student Forum Membership',
-        amount: Number(m.amount || 0),
+        amount: Number(m.amount || 0) - topupsOf(m), // the rest has its own line
         subtotal: null,
         discount: null,
         status: m.status || 'pending',
@@ -558,6 +597,7 @@ export default route(async (req, res) => {
       recruitment,
       isExecutiveBoard: interview?.result === 'selected',
       activeMembership: primary,
+      outdated: primary && outdated([...allMembers, ...allActiveMembers].find((m) => m.id === primary.id), studentAccount),
       memberships,
       festRegistrations,
       merchOrders,

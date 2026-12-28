@@ -251,7 +251,7 @@ export default function App() {
                         </div>
                       }
                     >
-                      <MemberPortalPage cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />
+                      <MemberPortalPage cartCount={cartCount} onOpenCart={() => setCartOpen(true)} onOpenSimulator={setRazorpaySession} />
                     </Suspense>
                   }
                 />

@@ -34,6 +34,7 @@ import {
   clearSessionCookie,
 } from './_lib/auth.js';
 import { deleteRecords } from './_lib/deleteRecords.js';
+import { settleByAdmin } from './_lib/dues.js';
 import { storageMode, mediaMode, hgetall } from './_lib/store.js';
 import { collectionFor, getRecord, saveRecord, markPaid } from './_lib/records.js';
 import { paymentMode, webhookConfigured, findCapturedPayment } from './_lib/razorpay.js';
@@ -67,7 +68,7 @@ import {
   acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
-import { roomForAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
+import { rearrangeAsAdmin, roomForAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
 import { personIdOf, setStatus } from './_lib/statuses.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
@@ -274,6 +275,7 @@ export default route(async (req, res) => {
     let out = null;
     if (job === 'settings') await saveInterviewSettings(body.settings || {});
     else if (job === 'schedule') await (Array.isArray(body.ids) ? scheduleMany : scheduleOne)(settings, body);
+    else if (job === 'rearrange') await rearrangeAsAdmin(settings, body);
     else if (job === 'status') await setStatusAsAdmin(settings, body);
     else if (job === 'update') await updateRow(settings, body);
     else if (job === 'evaluation') await saveEvaluationAsAdmin(settings, body);
@@ -458,6 +460,7 @@ export default route(async (req, res) => {
 
   if (action === 'add-member') return sendJson(res, 200, await addMember(body));
   if (action === 'edit-student') return sendJson(res, 200, await editStudent(body));
+  if (action === 'settle-due') return sendJson(res, 200, await settleByAdmin(body));
   if (action === 'merge-members') return sendJson(res, 200, await mergeMembers(body));
   if (action === 'keep-apart') return sendJson(res, 200, await keepApart(body));
 

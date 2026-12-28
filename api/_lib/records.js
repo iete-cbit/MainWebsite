@@ -17,6 +17,7 @@ export const KINDS = {
   recruitment: 'records:recruitment',
   feedback: 'records:feedback',
   meeting: 'records:meeting',
+  topup: 'records:topup',
 };
 
 export function collectionFor(kind) {
@@ -80,6 +81,8 @@ export async function markPaid(rec, { paymentId, mode }) {
     if (!rec.hqStatus) rec.hqStatus = 'applied';
     if (!rec.appliedAt) rec.appliedAt = rec.paidAt;
   }
+  // The membership first: if that fails, this one is still pending and can be confirmed again
+  if (rec.kind === 'topup') await (await import('./dues.js')).settleTopup(rec);
   const saved = await saveRecord(rec);
   await sendRecordConfirmationEmails(saved);
   return saved;

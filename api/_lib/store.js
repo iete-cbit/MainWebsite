@@ -449,7 +449,7 @@ export async function findRecordByOrderId(orderId) {
     return rows?.[0]?.data ?? null;
   }
 
-  for (const coll of ['records:merch', 'records:membership', 'records:fest']) {
+  for (const coll of ['records:merch', 'records:membership', 'records:fest', 'records:topup']) {
     const list = await hgetall(coll);
     const match = list.find((r) => r.razorpayOrderId === target);
     if (match) return match;

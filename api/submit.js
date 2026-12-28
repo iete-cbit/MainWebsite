@@ -79,6 +79,8 @@ export default route(async (req, res) => {
       const msg =
         status.state === 'pending_hq'
           ? `Your membership application is awaiting approval. You can ${actionText} once it is active.`
+          : status.state === 'dues'
+          ? `Please pay the rest of your membership fee in the Student Portal first. Then you can ${actionText}.`
           : status.state === 'expired'
           ? `Your membership has expired. Renew your membership to ${actionText}.`
           : `An active IETE membership is required to ${actionText}.`;

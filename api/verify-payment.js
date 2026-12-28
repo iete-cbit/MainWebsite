@@ -22,7 +22,7 @@ const CANCELLED = 'This was cancelled. Please ask at the IETE desk.';
 export default route(async (req, res) => {
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
   const body = await readBody(req);
-  if (!['merch', 'membership', 'fest'].includes(body.kind)) throw httpError(400, 'Unknown checkout type.');
+  if (!['merch', 'membership', 'fest', 'topup'].includes(body.kind)) throw httpError(400, 'Unknown checkout type.');
 
   const record = await getRecord(body.kind, body.recordId);
 

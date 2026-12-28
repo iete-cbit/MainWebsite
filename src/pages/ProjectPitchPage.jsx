@@ -366,6 +366,8 @@ export default function ProjectPitchPage() {
                 ? 'Membership pending approval'
                 : membershipState === 'expired'
                 ? 'Membership expired'
+                : membershipState === 'dues'
+                ? 'Membership fee not complete'
                 : 'Active membership required'}
             </h2>
             <p className="pp-gate-text">
@@ -375,12 +377,14 @@ export default function ProjectPitchPage() {
                 ? 'Renew your membership to join a wing or pitch a project.'
                 : membershipState === 'rejected'
                 ? 'Your previous application was not approved. Please apply again.'
+                : membershipState === 'dues'
+                ? 'Please pay the rest of your membership fee in the Student Portal first.'
                 : 'Only active CBIT IETE members can join a wing or pitch a project.'}
             </p>
             <div className="pp-gate-actions">
-              {membershipState === 'pending_hq' ? (
+              {membershipState === 'pending_hq' || membershipState === 'dues' ? (
                 <Link to="/portal" className="pp-btn pp-btn-primary">
-                  View Membership Status
+                  {membershipState === 'dues' ? 'Pay the Rest' : 'View Membership Status'}
                 </Link>
               ) : (
                 <Link to="/membership" className="pp-btn pp-btn-primary">

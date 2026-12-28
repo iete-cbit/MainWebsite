@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  ArrowUpDown,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -28,16 +29,17 @@ import {
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
-import { TEAMS, headsToEvaluate, marksOf, officialForm, votesFor, waitClosesAt } from '../../utils/interviewPanel';
+import { CARDS, marksOf, officialForm, openScorecards, scorecards, votesFor, waitClosesAt } from '../../utils/interviewPanel';
 import { isAhead } from '../../utils/interviewPlan';
 import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import EditDetails from './EditDetails';
 import FormUpload from './FormUpload';
-import { EvaluatedBadge, EvaluationSummary, FinalChoice, HeadsSuggest, PanelCard } from './InterviewPanel';
+import { EvaluatedBadge, EvaluationSummary, FinalChoice, PanelCard, PanelSuggests } from './InterviewPanel';
 import InterviewRoomCard, { useInterviewRoom } from './InterviewRoomCard';
 import { AutoSchedule, SlotEditor } from './InterviewSchedule';
+import RearrangeTimes from './RearrangeTimes';
 import { StatusSelect, StatusTicked } from './Status';
 import { fmtSlot, fmtTime, fmtShortDate, toCsv, matchesQuery } from './memberHelpers';
 
@@ -63,7 +65,7 @@ const ivChoices = (status) => (status === 'waiting'
 
 function RoundSettings({ settings, runIv, busy, onClose }) {
   const [form, setForm] = useState({ ...settings, positions: settings.positions.join('\n') });
-  const [team, setTeam] = useState(TEAMS[0]);
+  const [team, setTeam] = useState(CARDS[0]);
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
   const questions = form.forms[team.id];
   const setQuestions = (list) => setForm({ ...form, forms: { ...form.forms, [team.id]: list } });
@@ -106,7 +108,7 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
         <Field label="Executive Board seats" type="number" min="1" max="200" {...set('ebSeats')} note="Nobody can be added once all of them are taken." />
         <Field label="Minutes per interview" type="number" min="5" max="120" {...set('minutes')} />
         <Field label="Minutes between interviews" type="number" min="0" max="60" {...set('gap')} note="For the panel to decide the marks and the position." />
-        <Field label="Positions on the Executive Board" rows={6} {...set('positions')} note="One on each line. The heads choose from these after an interview, and you do in Ranking &amp; EB." />
+        <Field label="Positions on the Executive Board" rows={6} {...set('positions')} note="One on each line. The panel chooses from these on the scorecards, and you do in Ranking &amp; EB." />
         <Field
           label="Video call server"
           {...set('callServer')}
@@ -127,10 +129,10 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
           fields={form.recruitment.questions}
           onChange={(questions) => setForm({ ...form, recruitment: { ...form.recruitment, questions } })}
         />
-        <div className="adm-section-title adm-wide">Evaluation forms</div>
-        <p className="adm-wide adm-muted">Each team head sees only the form of their own team. Evaluations already saved keep the questions they were given on.</p>
+        <div className="adm-section-title adm-wide">Scorecards</div>
+        <p className="adm-wide adm-muted">Each team head sees only the scorecard of their own team. The Core Committee one is filled in by all other panel members together. Scorecards already saved keep the questions they were given on.</p>
         <div className="adm-wide">
-          <Tabs label="Team" value={team.id} onChange={(id) => setTeam(TEAMS.find((t) => t.id === id))} items={TEAMS.map((t) => ({ id: t.id, label: t.name }))} />
+          <Tabs label="Scorecard" value={team.id} onChange={(id) => setTeam(CARDS.find((t) => t.id === id))} items={CARDS.map((t) => ({ id: t.id, label: t.name }))} />
         </div>
         <div className="adm-wide adm-iv-criteria" key={team.id}>
           {questions.map((c, i) => (
@@ -141,7 +143,7 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
                 onChange={(e) => setQuestion(i, { label: e.target.value })}
                 aria-label={`${team.name} question ${i + 1}`}
                 maxLength={80}
-                placeholder="What the head scores"
+                placeholder="What is scored"
               />
               <input
                 className="adm-input"
@@ -169,7 +171,7 @@ function RoundSettings({ settings, runIv, busy, onClose }) {
               Add question
             </Button>
             {!isOfficial && <Button size="sm" onClick={() => setQuestions(official)}>Back to the official form</Button>}
-            <strong>{team.name} form: {total} marks in all</strong>
+            <strong>{team.name} scorecard: {total} marks in all</strong>
           </div>
         </div>
       </div>
@@ -276,7 +278,7 @@ function AddEbMember({ positions, runIv, busy, onClose }) {
 
 const TITLES = {
   form: 'Recruitment form',
-  score: 'Evaluations',
+  score: 'Scorecards',
   time: 'Interview time',
   role: 'Position',
   edit: 'Edit details',
@@ -307,6 +309,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const [topCard, setTopCard] = useState(''); // '' | 'settings' | 'add-eb'
   const [seatsDraft, setSeatsDraft] = useState(25);
   const [mailing, setMailing] = useState(''); // how far the emails are
+  const [rearranging, setRearranging] = useState(false);
 
   const show = (data) => {
     setBoard(data);
@@ -383,11 +386,28 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
     if (email) await emailTimes(plan.ids);
   };
 
+  // On the tab that knows who is in the interview room
+  const openRearranging = () => {
+    setTab('interviews');
+    closePanel();
+    setRearranging(true);
+  };
+  const rearrange = async (times, email) => {
+    const n = times.length;
+    const data = await runIv('rearrange', 'rearrange', { times }, `${n === 1 ? '1 new time' : `${n} new times`} saved.`);
+    if (!data) return;
+    setPicked(new Set());
+    setRearranging(false);
+    const ids = new Set(times.map((t) => t.id));
+    const toTell = data.candidates.filter((r) => ids.has(r.candidateId) && !r.notifiedAt && isAhead(r, data.settings.minutes));
+    if (email && toTell.length) await emailTimes(toTell.map((r) => r.candidateId));
+  };
+
   const settings = board?.settings;
   const published = Boolean(settings?.resultsPublished);
   const formOpen = settings?.recruitment.open !== false;
   const canEmail = Boolean(board?.email);
-  const headCount = new Set((board?.panel || []).filter((p) => p.isHead).map((p) => p.teamId)).size;
+  const cardCount = scorecards(board?.panel || []).length;
 
   /* ---------------- Who is in which view */
   const everyone = useMemo(() => board?.candidates || [], [board]);
@@ -413,11 +433,11 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
       return;
     }
     const told = to === '' ? rows.filter((r) => r.notifiedAt).length : 0;
-    const open = to === 'done' ? rows.filter((r) => headsToEvaluate(board.panel || [], r.evaluations).length).length : 0;
+    const open = to === 'done' ? rows.filter((r) => openScorecards(board.panel || [], r.evaluations).length).length : 0;
     const question = [
       inside && `${inside.customer?.name} is in the interview room now and leaves the call.`,
       to === '' && rows.some((r) => r.slotAt) && `${one ? 'The interview time is' : 'Their interview times are'} taken away.${told ? ` ${one ? 'They were' : `${told} of them were`} told the old time by email, and get a new email when you set another time.` : ''}`,
-      open > 0 && (one ? 'Not every head has saved an evaluation. Afterwards only you can add marks, under Evaluations.' : `${open} of them are not evaluated by every head yet. Afterwards only you can add marks, under Evaluations.`),
+      open > 0 && (one ? 'Not every scorecard is saved. Afterwards only you can add marks, under Scorecards.' : `${open} of them do not have every scorecard yet. Afterwards only you can add marks, under Scorecards.`),
     ].filter(Boolean).join(' ');
     if (question && !window.confirm(`Change ${name} to "${IV_CHOICES.find(([id]) => id === to)[1]}"? ${question}`)) return;
     saveStatus(rows, { status: to }, `${name}: ${IV_CHOICES.find(([id]) => id === to)[1]}.`);
@@ -449,7 +469,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const showsTimes = tab === 'interviews' && (ivSub === 'all' || ivSub === 'scheduled');
   const mailTo = ticked.length ? ticked.filter(ahead) : toEmail;
 
-  const unfinished = ranked.filter((r) => headsToEvaluate(board?.panel || [], r.evaluations).length > 0).length;
+  const unfinished = ranked.filter((r) => openScorecards(board?.panel || [], r.evaluations).length > 0).length;
   const toFill = onBoard.filter((r) => r.evaluations?.length && !(r.team && r.ebRole)).length;
   const seats = settings?.ebSeats || 25;
   const seatN = Math.max(1, Number(seatsDraft) || seats);
@@ -462,7 +482,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
   const exportCsv = () => {
     // Every question anybody answered, and every team's questions: the form as it is now, and any older one
     const asked = [...new Map(candidates.flatMap((r) => r.recruitment.answers).map((a) => [a.id, a.label])).entries()];
-    const sheets = TEAMS.map((t) => {
+    const sheets = CARDS.map((t) => {
       const used = everyone.flatMap((x) => (x.evaluations || []).filter((e) => e.forTeam === t.id).flatMap((e) => e.form));
       return { ...t, questions: [...new Map([...used, ...(settings?.forms[t.id] || [])].map((q) => [q.id, q])).values()] };
     });
@@ -470,8 +490,8 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
       'Name', 'Roll No', 'Email', 'Phone', 'Year', 'Branch', 'Section', 'Membership ID', 'Plan',
       'Recruitment form sent', ...asked.map(([, label]) => label),
       'Interview ID', 'Interview Time (IST)', 'Interview Status', 'Score /100', 'Rank', 'Executive Board', 'Final position',
-      'Final team', 'Teams recommended', 'Positions recommended', 'Heads who evaluated', ...sheets.flatMap((t) => [
-        `${t.name} head`, ...t.questions.map((q) => `${t.name}: ${q.label} /${q.max}`), `${t.name}: total`, `${t.name}: best team`, `${t.name}: position`, `${t.name}: comments`,
+      'Final team', 'Teams recommended', 'Positions recommended', 'Scorecards saved', ...sheets.flatMap((t) => [
+        `${t.name}: saved by`, ...t.questions.map((q) => `${t.name}: ${q.label} /${q.max}`), `${t.name}: total`, `${t.name}: best team`, `${t.name}: position`, `${t.name}: comments`,
       ]),
     ]];
     const suggested = (field, r) => votesFor(field, r.evaluations).map((v) => `${v.choice}: ${v.votes}`).join('; ');
@@ -503,16 +523,32 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
     return 'No interviews in this view.';
   };
 
+  if (rearranging && board) {
+    return (
+      <RearrangeTimes
+        rows={candidates}
+        inRoom={room?.active?.interviewId}
+        ticked={picked}
+        settings={settings}
+        canEmail={canEmail}
+        busy={Boolean(busyKey)}
+        onSave={rearrange}
+        onClose={() => setRearranging(false)}
+      />
+    );
+  }
+
   return (
     <>
       <PageHeader
         title="EB Recruitment"
-        text="Accepted members in their second year who sent the recruitment form. Read their answers, set interview times, see what the team heads said, and choose the Executive Board."
+        text="Accepted members in their second year who sent the recruitment form. Read their answers, set interview times, see what the panel said, and choose the Executive Board."
       >
         <Button icon={RefreshCw} spin={loading} onClick={load}>Refresh</Button>
         <Button icon={Download} disabled={!board} onClick={exportCsv}>Export CSV</Button>
         <Button icon={Upload} disabled={!board} onClick={() => setTopCard(topCard === 'upload' ? '' : 'upload')}>Upload form answers</Button>
         <Button icon={Settings2} disabled={!board} onClick={() => setTopCard(topCard === 'settings' ? '' : 'settings')}>Settings</Button>
+        <Button variant="primary" icon={ArrowUpDown} disabled={!candidates.length || Boolean(busyKey)} onClick={openRearranging}>Rearrange times</Button>
       </PageHeader>
 
       <div className="adm-hub-controls">
@@ -631,7 +667,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                   icon={Trophy}
                   disabled={!topN || busyKey === 'top'}
                   onClick={() =>
-                    window.confirm(`${unfinished ? `Not every head has evaluated everyone yet (${unfinished} left). ` : ''}Put the ${topN} highest scores on the Executive Board and mark everyone else who was scored as not selected?`) &&
+                    window.confirm(`${unfinished ? `Some scorecards are still missing (for ${unfinished} of them). ` : ''}Put the ${topN} highest scores on the Executive Board and mark everyone else who was scored as not selected?`) &&
                     runIv('top', 'select-top', { seats: seatN }, (d) => `${d.selected} selected for the Executive Board.`)
                   }
                 >
@@ -642,7 +678,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                   disabled={!toFill || busyKey === 'teams'}
                   onClick={() =>
                     runIv('teams', 'assign-teams', {}, (d) =>
-                      `${d.placed} got the team and position most heads chose.${d.undecided ? ` ${d.undecided} had a tie or no answer: choose by hand.` : ''}`
+                      `${d.placed} got the team and position with the most votes on the scorecards.${d.undecided ? ` ${d.undecided} had a tie or no answer: choose by hand.` : ''}`
                     )
                   }
                 >
@@ -661,7 +697,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
             )}
             {unfinished > 0 && (
               <p className="adm-warn">
-                {unfinished} of {ranked.length} ranked candidates {unfinished === 1 ? 'is' : 'are'} not yet evaluated by all {headCount} heads, so the order can still change.
+                {unfinished} of {ranked.length} ranked candidates {unfinished === 1 ? 'does' : 'do'} not have all {cardCount} scorecards yet, so the order can still change.
               </p>
             )}
             {hasTie && (
@@ -689,6 +725,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
           {tab === 'eb'
             ? <StatusTicked count={ticked.length} choices={EB_CHOICES} disabled={Boolean(busyKey)} onPick={(to) => setBoardStatus(ticked, to)} />
             : <StatusTicked count={ticked.length} choices={IV_CHOICES.filter(([id]) => !(tab === 'to_schedule' && (id === '' || id === 'scheduled')))} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />}
+          {showsTimes && <Button size="sm" icon={ArrowUpDown} disabled={!ticked.length || Boolean(busyKey)} onClick={openRearranging}>Rearrange times ({ticked.length})</Button>}
           {showsTimes && (
             <Button
               size="sm" icon={Send} disabled={!mailTo.length || Boolean(busyKey) || !canEmail}
@@ -765,7 +802,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                           <div key={a.id} className="adm-muted">{a.label} <strong>{a.value}</strong></div>
                         ))}
                         {tab === 'eb'
-                          ? <HeadsSuggest evaluations={row.evaluations} />
+                          ? <PanelSuggests evaluations={row.evaluations} />
                           : isEb && (row.team || row.ebRole) && <div className="adm-ok">{[row.team && `${row.team} team`, row.ebRole].filter(Boolean).join(' · ')}</div>}
                       </td>
 
@@ -779,7 +816,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                             {tab === 'eb' && isCandidate && (st ? <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge> : <Badge>To schedule</Badge>)}
                             {tab !== 'eb' && isEb && <Badge tone="ok" icon={Award}>EB</Badge>}
                             {tab !== 'eb' && row.ebStatus === 'not_selected' && <Badge>Not selected</Badge>}
-                            {isCandidate && <EvaluatedBadge ivRow={row} heads={headCount} />}
+                            {isCandidate && <EvaluatedBadge ivRow={row} all={cardCount} />}
                           </div>
                           {tab === 'all' && row.slotAt && <div className="adm-muted">{fmtSlot(row.slotAt)}</div>}
                           {tab === 'interviews' && ahead(row) && canEmail && (
@@ -803,7 +840,7 @@ export function RecruitmentAdmin({ showToast, setPlace }) {
                         <Actions>
                           {isCandidate && button('form', 'Full form', FileText)}
                           {isCandidate && tab !== 'eb' && button('time', row.slotAt ? 'Change time' : 'Set time', Clock)}
-                          {isCandidate && tab !== 'to_schedule' && (row.slotAt || row.score !== null) && button('score', 'Evaluations', Star)}
+                          {isCandidate && tab !== 'to_schedule' && (row.slotAt || row.score !== null) && button('score', 'Scorecards', Star)}
                           {tab === 'interviews' && ahead(row) && canEmail && (
                             <Button
                               size="sm"

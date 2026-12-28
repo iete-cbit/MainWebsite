@@ -10,6 +10,7 @@ import { clean, httpError, inGroups, isEmail, makeId } from './http.js';
 import { sendMembershipDecisionEmail, sendRecordConfirmationEmails } from './brevo.js';
 import { getPublished } from './content.js';
 import { deleteMember } from './deleteRecords.js';
+import { dueNote, setDue } from './dues.js';
 import { recruitmentRecordsOf, safeCustomer, syncInterviewWithMembership } from './interviews.js';
 import { computeMembershipValidity, correctAccount, emailsOn } from './memberAuth.js';
 import { KINDS, getRecord, saveRecord } from './records.js';
@@ -80,6 +81,8 @@ export function activeCopyOf(rec) {
     amount: Number(rec.amount || 0),
     customer,
     ...(rec.yearSetAt && { yearSetAt: rec.yearSetAt }),
+    ...(rec.due && { due: rec.due }),
+    ...(rec.rollNoBefore && { rollNoBefore: rec.rollNoBefore, rollNoChangedAt: rec.rollNoChangedAt }),
     cardIssued: Boolean(rec.cardIssued),
     certificateIssued: Boolean(rec.certificateIssued),
     certificateTitle: rec.certificateTitle || '',
@@ -317,14 +320,16 @@ export async function addMember(body) {
 }
 
 /** The application, or the active membership of someone who has none. */
-const getMember = async (id) =>
+export const getMember = async (id) =>
   (await hget(KINDS.membership, id)) || (await hget(KINDS.activeMember, id)) || (await hfind(KINDS.activeMember, 'applicationId', id))[0] || null;
 
 /** Google Form answers get their plan and fee from the year, so those follow a corrected year until HQ accepted them. */
 export function planForYear(rec, plans) {
   if (rec.source !== 'google_form' || rec.paymentMode === 'live' || rec.hqStatus === 'accepted') return;
   const plan = plans.find((p) => planMatchesYear(p, rec.customer.year));
-  if (plan) Object.assign(rec, { planId: plan.id, planName: plan.name, amount: Number(plan.price) || 0 });
+  if (!plan) return;
+  Object.assign(rec, { planId: plan.id, planName: plan.name, amount: Number(plan.price) || 0 });
+  if (rec.due?.planId === plan.id) delete rec.due;
 }
 
 /**
@@ -368,14 +373,16 @@ export async function editStudent(body) {
     rememberAs(rec, [before]); // so that an uploaded sheet with the old roll number does not add them again
     if (changes.year) {
       rec.yearSetAt = now;
-      planForYear(rec, (await getPublished()).content.membershipPlans || []);
+      const plans = (await getPublished()).content.membershipPlans || [];
+      planForYear(rec, plans);
+      setDue(rec, plans);
     }
     record = await saveMembership(rec, { yearToo: Boolean(changes.year) });
   } else {
     [record] = await Promise.all(interviews.map((row) => saveRecord({ ...row, customer: put(row.customer) })));
   }
   const notes = await Promise.all([...emails].map((email) => correctAccount(email, before, changes)));
-  return { record, note: notes.filter(Boolean).join(' ') };
+  return { record, note: [changes.year && rec ? dueNote(rec) : '', ...notes].filter(Boolean).join(' ') };
 }
 
 /* ------------------------------------------------------------------ Two records of one student */
@@ -436,6 +443,11 @@ export async function mergeMembers({ keep, remove }) {
       Object.assign(kept, Object.fromEntries(['hqStatus', 'processingAt', 'acceptedAt', 'expiresAt', 'rejectedAt', 'rejectionReason'].map((key) => [key, rec[key] || ''])));
     }
     const paid = rec.amount > 0 && `Also paid ₹${rec.amount} on ${dateText(rec.paidAt || rec.createdAt)} (${rec.paymentId || rec.paymentMode || 'no payment ID'}).`;
+    // The other payment was for the right plan, so nothing is left to pay
+    if (kept.due && !rec.due && rec.planId === kept.due.planId) {
+      Object.assign(kept, { planId: rec.planId, planName: rec.planName, amount: Number(rec.amount) || 0 });
+      delete kept.due;
+    }
     kept.adminNote = clean([kept.adminNote, rec.adminNote, paid, `Put together with ${rec.id}.`].filter(Boolean).join(' '), 500);
   }
   if (kept.kind === 'membership') kept.hqStatus ||= 'applied';

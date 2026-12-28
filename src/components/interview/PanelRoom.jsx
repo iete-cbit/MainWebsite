@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { CandidateCard } from './candidateParts';
-import Evaluation from './Evaluation';
+import Evaluation, { EmptyCard } from './Evaluation';
 import InterviewRoom, { TimeLeft } from './InterviewRoom';
 import Lobby, { savedChoice } from './Lobby';
 import ModeratorDesk from './ModeratorDesk';
+import SharedCard from './SharedCard';
 import { post, report } from './useRoom';
 
 /** Help for a call that does not open. Only a moderator can move everyone to a new one. */
 function CallHelp({ moderator }) {
   const [problem, setProblem] = useState('');
   const renew = () =>
-    window.confirm('Open a new call? Everyone in the room, also the candidate, moves to it by themself. Marks are not lost.') &&
+    window.confirm('Open a new call? Everyone in the room, also the candidate, moves to it automatically. Marks are not lost.') &&
     post('new-call').catch((err) => setProblem(err.message));
   return (
     <>
@@ -28,11 +28,13 @@ function CallHelp({ moderator }) {
 }
 
 /**
- * The interview room for the panel. They join once and stay: candidates come and go, and what is shown
+ * The interview room for the panel. They join once and stay: candidates come and go, and the scorecard
  * beside the video follows the candidate who is in the room, while the video itself is never touched.
+ * It can be filled in from the moment they are let in until the moderator finishes the interview.
  */
 export default function PanelRoom({ home, room, problem, onLeave }) {
   const { person, form, teams, positions } = home;
+  const [tab, setTab] = useState('desk'); // moderators: 'desk' | 'card'
   // After a refresh the browser may block the sound until something is pressed, so not then
   const [choice, setChoice] = useState(useLocation().state?.join === true && navigator.userActivation?.hasBeenActive !== false ? savedChoice : null);
 
@@ -53,21 +55,22 @@ export default function PanelRoom({ home, room, problem, onLeave }) {
 
   const { active, moderator, call } = room;
   const isIn = active?.state === 'in';
-  const side = ({ people, remove }) => (
+  const about = { person, questions: form, teams, positions, mine: room.mine };
+  const key = active?.interviewId || 'nobody';
+  const card = !person.isHead
+    ? <SharedCard key={key} candidate={active} shared={room.shared} {...about} />
+    : active ? <Evaluation key={key} candidate={active} {...about} /> : <EmptyCard {...about} />;
+  // A moderator has two things to do. Both stay in the page, so nothing that is typed gets lost.
+  const side = ({ people, remove }) => (moderator ? (
     <>
-      {moderator && <ModeratorDesk room={room} people={people} remove={remove} />}
-      {isIn && person.isHead && (
-        <Evaluation key={active.interviewId} candidate={active} person={person} questions={form} teams={teams} positions={positions} mine={room.mine} />
-      )}
-      {isIn && !person.isHead && <CandidateCard key={active.interviewId} candidate={active} open={!moderator} />}
-      {!isIn && !moderator && (
-        <div className="ivr-nobody" role="status">
-          <h2>{active ? `${active.name} is coming in` : 'No candidate in the room'}</h2>
-          <p>{person.isHead ? 'Your evaluation form opens here by itself as soon as the candidate has joined.' : 'The candidate\'s details appear here by themself as soon as they have joined.'}</p>
-        </div>
-      )}
+      <div className="ivr-side-tabs" role="group" aria-label="Show">
+        <button type="button" className={tab === 'desk' ? 'is-on' : ''} aria-pressed={tab === 'desk'} onClick={() => setTab('desk')}>Candidates</button>
+        <button type="button" className={tab === 'card' ? 'is-on' : ''} aria-pressed={tab === 'card'} onClick={() => setTab('card')}>Scorecard{active && !room.mine && <small> not saved</small>}</button>
+      </div>
+      <div hidden={tab !== 'desk'}><ModeratorDesk room={room} people={people} remove={remove} /></div>
+      <div hidden={tab !== 'card'}>{card}</div>
     </>
-  );
+  ) : card);
   return (
     <InterviewRoom
       key={`${call.server}/${call.room}`}
@@ -76,11 +79,11 @@ export default function PanelRoom({ home, room, problem, onLeave }) {
       lock={{ key: call.key, keeper: true, out: room.out }}
       onJoined={(jid) => report('here', { jid })}
       onLeave={onLeave}
-      title={isIn ? `Interview: ${active.name}` : 'Interview room'}
-      status={isIn ? <TimeLeft slotAt={active.joinedAt} minutes={active.minutes} /> : <span>{active ? `${active.name} is coming in` : 'No candidate in the room'}</span>}
+      title={active ? `Interview: ${active.name}` : 'Interview room'}
+      status={isIn ? <TimeLeft slotAt={active.joinedAt} minutes={active.minutes} /> : <span>{!active ? 'No candidate in the room' : active.state === 'left' ? 'The candidate has left the call' : 'Coming in...'}</span>}
       leaveLabel="Leave the interview room"
       side={side}
-      sideLabel={moderator ? 'Candidates' : person.isHead ? 'Evaluate' : 'Candidate'}
+      sideLabel={moderator ? 'Candidates' : 'Scorecard'}
       help={<CallHelp moderator={moderator} />}
       offline={Boolean(problem) && !problem.status}
       stacked

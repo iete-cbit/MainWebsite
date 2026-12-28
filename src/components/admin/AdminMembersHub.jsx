@@ -19,7 +19,7 @@ import {
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { membershipDetails, rollOf } from '../../utils/duplicates';
-import { STUDY_YEARS, currentStudyYear, withRoll, yearDoubt, yearName } from '../../utils/studyYear';
+import { STUDY_YEARS, currentStudyYear, rollYear, withRoll, yearDoubt, yearName } from '../../utils/studyYear';
 import { useSiteData } from '../../context/SiteDataContext';
 import YearNote from '../YearNote';
 import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
@@ -98,7 +98,7 @@ function DecideMany({ view, rows, picked, setPicked, canEmail, busy, onDecide, c
 
   const unpaid = view === 'pending' || view === 'cancelled';
   const ticked = rows.filter((r) => picked.has(r.id));
-  const from = ticked.length ? ticked : view === 'all' ? rows.filter(waiting) : rows;
+  const from = ticked.length ? ticked : view === 'all' || view === 'due' ? rows.filter(waiting) : rows;
   const targets = (to) => from.filter((r) => r.isPaid && r.hqStatus !== to);
   // Accepted members are rejected one by one, or by ticking them under All paid
   const shown = unpaid ? [] : DECISIONS.filter((d) => d.to !== view && !(view === 'accepted' && d.to === 'rejected'));
@@ -114,7 +114,7 @@ function DecideMany({ view, rows, picked, setPicked, canEmail, busy, onDecide, c
 
   const hint = unpaid
     ? 'Tick applications to change or delete them'
-    : view === 'all'
+    : view === 'all' || view === 'due'
       ? 'Nobody ticked: the buttons are for everyone who still waits'
       : 'Nobody ticked: the buttons are for everyone in this list';
 
@@ -273,7 +273,7 @@ function Details({ row, busy, onEdit, onDeleteAadhaar, onClose }) {
           ['Official email', c.officialEmail],
           ['Wing', c.wing],
           ['Plan', app.planName],
-          ['Amount and payment', [rupees(app.amount), app.paymentId].filter(Boolean).join(' · ')],
+          ['Amount and payment', [rupees(app.amount), app.paymentId, ...(app.topups || []).map((t) => `then ${rupees(t.amount)} ${t.paymentId}`)].filter(Boolean).join(' · ')],
           ['Applied on', fmtShortDate(row.appliedAt)],
           ...(c.tshirtSize ? [['T-shirt size', c.tshirtSize]] : []),
           ...(c.formEmail ? [['Google account of the form', c.formEmail]] : []),
@@ -347,6 +347,22 @@ function Details({ row, busy, onEdit, onDeleteAadhaar, onClose }) {
   );
 }
 
+/** The student paid for a cheaper plan than the one of their year. */
+function DuePanel({ row, busy, onSettle, onDone }) {
+  const due = dueOfRow(row);
+  return (
+    <>
+      <p>
+        They paid {rupees(due.paid)}, but the plan for {due.year} costs {rupees(due.price)}. They can pay the remaining {rupees(due.amount)} in the student portal, which stays locked until then.
+      </p>
+      <FormActions onCancel={onDone} cancelLabel="Close">
+        <Button disabled={busy} onClick={() => onSettle('waive')}>They need not pay it</Button>
+        <Button variant="success" icon={Check} disabled={busy} onClick={() => onSettle('paid')}>Paid at the desk</Button>
+      </FormActions>
+    </>
+  );
+}
+
 function CertificateEditor({ row, busy, onSave, onDone }) {
   const [draft, setDraft] = useState({
     certificateTitle: row.app?.certificateTitle || row.active?.certificateTitle || '',
@@ -377,11 +393,18 @@ const some = (...ids) => STATUS.filter(([id]) => ids.includes(id));
 const statusesOf = (row) => choicesFor(row.app, row.isPaid ? STATUS : some('pending', 'applied', 'cancelled'));
 const STOPS = 'Their membership stops, and they leave EB recruitment and the Executive Board until you accept them again.';
 
+/** What a student still has to pay after their year was corrected (api/_lib/dues.js). Their portal is locked until then. */
+const dueOfRow = (r) => (r.isPaid && r.hqStatus !== 'rejected' && (r.app || r.active).due) || null;
+
+/** They changed to the roll number of a later year, which has a cheaper plan. */
+const isLaterYear = ({ customer, rollNoBefore }) => rollYear(rollNoBefore) > 0 && rollYear(customer?.rollNo) > rollYear(rollNoBefore);
+
 const APPLICATION_VIEWS = [
   { id: 'all', label: 'All paid', has: (r) => r.isPaid },
   { id: 'applied', label: 'New', has: (r) => r.isPaid && r.hqStatus === 'applied' },
   { id: 'in_process', label: 'In process', has: (r) => r.isPaid && r.hqStatus === 'in_process' },
   { id: 'accepted', label: 'Accepted', has: (r) => r.hqStatus === 'accepted' },
+  { id: 'due', label: 'Extra to pay', has: (r) => Boolean(dueOfRow(r)), alert: true },
   { id: 'rejected', label: 'Rejected', has: (r) => r.hqStatus === 'rejected' },
   { id: 'pending', label: 'Payment pending', has: (r) => r.app.status === 'pending' },
   { id: 'cancelled', label: 'Cancelled', has: (r) => r.app.status === 'cancelled' },
@@ -394,6 +417,7 @@ const TITLES = {
   edit: 'Edit details',
   cert: 'Membership certificate',
   hqId: 'IETE HQ member ID',
+  due: 'Extra payment',
 };
 
 const toDelete = (row) => ({ id: row.id, name: row.customer.sscName || row.customer.name || row.id, pending: row.app?.status === 'pending' });
@@ -488,7 +512,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
   const maybeTwice = new Set(found.twice.flatMap((g) => g.items.map((r) => r.id)));
   const paidRolls = useMemo(() => liveRolls(all), [all]);
   const views = [
-    ...APPLICATION_VIEWS.map((v) => ({ ...v, count: applications.filter(v.has).length })),
+    ...APPLICATION_VIEWS.map((v) => ({ ...v, count: applications.filter(v.has).length })).filter((v) => v.id !== 'due' || v.count || place.view === 'due'),
     { id: 'duplicates', label: 'Duplicates', count: found.twice.length + found.shared.length, alert: true },
   ];
   const inDuplicates = !isActive && place.view === 'duplicates';
@@ -611,6 +635,19 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
         appStore.replace(res.record);
       },
       uploaded ? 'Aadhaar details removed from the website.' : 'Aadhaar photos deleted from Google Drive.'
+    );
+  };
+
+  const settleDue = (row, how) => {
+    const { amount, planName } = dueOfRow(row);
+    const name = toDelete(row).name;
+    if (!window.confirm(how === 'paid'
+      ? `Did you get the ${rupees(amount)} from ${name}? Their membership changes to ${planName} and their student portal opens.`
+      : `Let ${name} off the ${rupees(amount)}? They keep the plan they paid for and their student portal opens.`)) return;
+    runAction(
+      row.id,
+      async () => detailsSaved((await api('/api/admin?action=settle-due', { method: 'POST', body: { id: row.id, how } })).record),
+      how === 'paid' ? `${name} has paid everything.` : `${name} need not pay more.`
     );
   };
 
@@ -759,6 +796,9 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                         <strong>{c.sscName || c.name || '—'}</strong>
                         <div>{[c.rollNo, [c.branch, yearText(row)].filter(Boolean).join(' '), c.section && `Sec ${c.section}`].filter(Boolean).join(' · ')}</div>
                         {yearDoubt(row.app || row.active) && <div className="adm-warn">{yearDoubt(row.app || row.active)}</div>}
+                        {(row.app || row.active).rollNoBefore && (
+                          <div className={isLaterYear(row.app || row.active) ? 'adm-warn' : 'adm-muted'}>Changed their roll number on {fmtShortDate((row.app || row.active).rollNoChangedAt)}, before: {(row.app || row.active).rollNoBefore}</div>
+                        )}
                         {c.email && <div>{c.email}</div>}
                         {c.phone && <div className="adm-muted">{c.phone}</div>}
                         {c.wing && <div className="adm-muted">Wing: {c.wing}</div>}
@@ -794,6 +834,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                               {row.hqStatus === 'accepted' && row.acceptedAt && <div className="adm-muted">Accepted {fmtShortDate(row.acceptedAt)}</div>}
                             </>
                           )}
+                          {dueOfRow(row) && <div className="adm-warn">{rupees(dueOfRow(row).amount)} extra to pay. Portal locked.</div>}
                         </div>
                       </td>
                       <td>
@@ -803,6 +844,7 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                             <Button size="sm" variant="wait" icon={Hourglass} disabled={isBusy} onClick={() => setStatus([row], 'in_process')}>In Process</Button>
                           )}
                           {!isActive && row.isPaid && row.hqStatus !== 'rejected' && button('reject', 'Reject Membership', { variant: 'danger', icon: X })}
+                          {dueOfRow(row) && button('due', 'Extra Payment')}
                           {isActive && row.app && button('cert', 'Certificate')}
                           {isActive && row.app && button('hqId', 'HQ ID')}
                           {!isActive && row.app.status === 'pending' && row.app.razorpayOrderId && (
@@ -846,6 +888,9 @@ function MembersScreen({ section, place, setPlace, showToast, session }) {
                             )}
                             {open === 'edit' && (
                               <EditDetails id={row.id} details={membershipDetails(row.app || row.active)} full showToast={showToast} onSaved={detailsSaved} onCancel={closePanel} />
+                            )}
+                            {open === 'due' && dueOfRow(row) && (
+                              <DuePanel row={row} busy={isBusy} onDone={closePanel} onSettle={(how) => settleDue(row, how)} />
                             )}
                             {open === 'cert' && (
                               <CertificateEditor row={row} busy={isBusy} onDone={closePanel} onSave={async (draft) => { if (await update(row, draft, 'Certificate details saved.')) closePanel(); }} />

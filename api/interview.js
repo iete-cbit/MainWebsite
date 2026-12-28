@@ -1,10 +1,10 @@
 /**
  * /api/interview?action=...  Interview panel (_lib/panel.js) and interview room (_lib/interviewRoom.js)
  *   GET  home                 the panel member's dashboard
- *   GET  room | draft         the room as it is now (answers once it changed), what a head typed so far
+ *   GET  room | draft         the room as it is now (answers once it changed), what was typed on a scorecard so far
  *   POST wait | leave | in    the candidate: waiting room, closed the page, is in the call
- *   POST here | evaluate | draft                     the panel
- *   POST admit | finish | back | new-call            its moderators
+ *   POST here | evaluate | draft | hand-over         the panel
+ *   POST admit | let-leave | finish | back | new-call   its moderators
  *   POST link | logout                               (signing in is part of /api/member)
  */
 import { route, sendJson, readBody, httpError, getQuery } from './_lib/http.js';
@@ -13,8 +13,8 @@ import * as room from './_lib/interviewRoom.js';
 
 const SIGN_IN = { link: panel.panelUseLink, logout: panel.panelSignOut };
 const CHANGE = {
-  leave: room.leaveWaitingRoom, in: room.candidateJoined, here: room.panelJoined, evaluate: room.evaluate, draft: room.keepDraft,
-  admit: room.admit, finish: room.finish, back: room.sendBack, 'new-call': room.renewCall,
+  leave: room.leaveWaitingRoom, in: room.candidateJoined, here: room.panelJoined, evaluate: room.evaluate, draft: room.keepDraft, 'hand-over': room.handOver,
+  admit: room.admit, 'let-leave': room.letLeave, finish: room.finish, back: room.sendBack, 'new-call': room.renewCall,
 };
 
 export default route(async (req, res) => {

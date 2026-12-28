@@ -12,7 +12,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Today while the start time is still ahead, else tomorrow. */
 const firstDay = (time) => toIstInput(Date.now() + (timeOfDay(Date.now()) < time ? 0 : DAY_MS)).slice(0, 10);
 
-function problemWith({ start, minutes, gap, time, until, offDays }) {
+/** What is wrong with a plan for many interviews, or ''. */
+export function problemWith({ start, minutes, gap, time, until, offDays }) {
   if (!start) return 'Pick the first day and the time of the first interview.';
   if (!(minutes >= 5 && minutes <= 120)) return 'An interview can take 5 to 120 minutes.';
   if (!(gap >= 0 && gap <= 60)) return 'There can be 0 to 60 minutes in between.';

@@ -87,14 +87,18 @@
 /* ---------------- Beside the video in the interview room ---------------- */
 
 .ivr-who { display: grid; gap: 0.35rem; }
-.ivr-side > .ivr-who, .ivr-nobody, .ivr-desk { padding: 1rem; }
+.ivr-desk { padding: 1rem; }
+.ivr-side-tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--color-slate-200); background: #fff; }
+.ivr-side-tabs button { min-height: 2.9rem; padding: 0 0.5rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--color-slate-600); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.ivr-side-tabs button.is-on { border-color: var(--color-iete-600); color: var(--color-iete-950); }
+.ivr-side-tabs button:focus-visible { outline-offset: -3px; }
+.ivr-side-tabs small { font-weight: 400; color: var(--color-amber-900); }
 .ivr-who p, .ivr-nobody p { font-size: 0.8125rem; color: var(--color-slate-600); }
 .ivr-who .ivr-text { justify-self: start; font-size: 0.875rem; }
 .ivr-who .ivr-text svg { width: 1rem; height: 1rem; }
 .ivr-who .ivr-answers { grid-template-columns: minmax(0, 1fr); padding: 0.75rem; border-radius: 0.6rem; background: var(--color-iete-50); font-size: 0.8125rem; }
 .ivr-nobody { display: grid; gap: 0.35rem; }
 .ivr-desk { display: grid; gap: 1.25rem; }
-.ivr-desk + :is(.ivr-eval, .ivr-who) { border-top: 1px solid var(--color-slate-200); }
 .ivr-desk > section { display: grid; gap: 0.6rem; }
 .ivr-desk > section + section { padding-top: 1.1rem; border-top: 1px solid var(--color-slate-200); }
 .ivr-desk h3 { font-size: 0.9375rem; font-weight: 700; }
@@ -127,6 +131,16 @@
 .ivr-eval small { font-weight: 400; color: var(--color-slate-600); font-size: 0.8125rem; }
 .ivr-mark { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; align-items: center; gap: 0.75rem; font-size: 0.875rem; font-weight: 600; }
 .ivr-mark small { display: block; }
+.ivr-fields { display: contents; }
+.ivr-app .ivr-fields:disabled :is(input:not([type='radio']), select, textarea) { background: var(--color-slate-50); color: var(--color-iete-950); opacity: 1; cursor: default; }
+.ivr-fields:disabled .ivr-teams label { cursor: default; }
+.ivr-pen { display: grid; gap: 0.6rem; padding: 0.75rem; border-radius: 0.65rem; background: var(--color-slate-50); font-size: 0.875rem; }
+.ivr-pen.is-mine { background: var(--color-iete-50); }
+.ivr-pen p { display: flex; gap: 0.5rem; }
+.ivr-pen p svg { width: 1.1rem; height: 1.1rem; flex: none; margin-top: 0.15rem; color: var(--color-iete-600); }
+.ivr-pen ul { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.ivr-pen li .ivr-btn { justify-content: flex-start; padding: 0.35rem 0.9rem; text-align: left; white-space: normal; }
+.ivr-pen li small { display: block; }
 .ivr-teams { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
 .ivr-teams legend { margin-bottom: 0.4rem; font-size: 0.875rem; font-weight: 600; }
 .ivr-teams label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid var(--color-slate-300); border-radius: 2rem; font-size: 0.875rem; cursor: pointer; }

@@ -1,9 +1,10 @@
 /**
  * Who sits on the interview panel, read from Admin → People. Nothing is set up twice: everyone in
- * the Core Committee is on the panel, and those whose post is "... Head" of one of the five teams
- * evaluate, each on their own team's form.
+ * the Core Committee is on the panel. Those whose post is "... Head" of one of the five teams evaluate
+ * on their own team's scorecard, and all the others share one scorecard.
  * Used by the server (which decides what each person may do) and by the screens.
  */
+import { dayNumber } from './interviewPlan.js';
 
 const PANEL_GROUP = 'core committee';
 export const inCoreCommittee = (person) => String(person?.roleType || '').trim().toLowerCase() === PANEL_GROUP;
@@ -72,8 +73,24 @@ export const TEAMS = [
   },
 ];
 
+/** The scorecard that everyone on the panel who is not a team head fills in together. */
+export const SHARED = {
+  id: 'panel',
+  name: 'Core Committee',
+  form: [
+    'Communication & Confidence',
+    'Commitment & Availability',
+    'Teamwork & Leadership',
+    'Interest in IETE & New Ideas',
+    'Overall Suitability for the Executive Board',
+  ],
+};
+
+/** All scorecards of an interview, and whose each one is. */
+export const CARDS = [...TEAMS, SHARED];
+
 export const TEAM_NAMES = TEAMS.map((t) => t.name);
-export const teamName = (id) => TEAMS.find((t) => t.id === id)?.name || '';
+export const cardName = (id) => CARDS.find((c) => c.id === id)?.name || '';
 
 /** Posts on the Executive Board that the heads choose from, unless the admin changes the list. */
 export const DEFAULT_POSITIONS = [
@@ -99,7 +116,7 @@ function groupLedBy(title) {
   return team.replace(/\s+team$/i, '').trim();
 }
 
-/** Everyone on the panel: heads first. `teamId` is the team whose form they fill in, '' for the others. */
+/** Everyone on the panel: heads first. `teamId` is the team they lead, '' for the others, and `cardId` the scorecard they fill in. */
 export function interviewPanel(content) {
   return (content?.directory || [])
     .filter((p) => inCoreCommittee(p) && p.name)
@@ -109,6 +126,7 @@ export function interviewPanel(content) {
       return {
         id: p.id, name: p.name, title: p.title || 'Panel member', email: String(p.email || '').trim(),
         teamId: team ? team.id : '', team: team ? team.name : '', isHead: Boolean(team),
+        cardId: (team || SHARED).id, card: (team || SHARED).name,
       };
     })
     .sort((a, b) => b.isHead - a.isHead);
@@ -122,20 +140,54 @@ export function interviewPanel(content) {
 export function moderatorsOf(panel, chosen) {
   const picked = panel.filter((p) => chosen?.includes(p.id));
   if (picked.length) return picked;
-  const chairs = panel.filter((p) => /^(vice[\s-]*)?chair/i.test(p.title));
+  const chairs = panel.filter(isChair);
   const others = chairs.length ? chairs : panel.filter((p) => !p.isHead);
   return others.length ? others : panel;
 }
 
-/** Candidates can enter the waiting room this many minutes before their time, and this long after it if the panel runs late. */
-export const WAIT_EARLY = 10;
-export const WAIT_LATE = 6 * 60;
-export const waitOpensAt = (slotAt) => new Date(slotAt).getTime() - WAIT_EARLY * 60000;
+const isChair = (p) => /^(vice[\s-]*)?chair/i.test(p.title);
+
+/** Only one person writes on the shared scorecard at a time. After this long it is back with the first of its keepers. */
+const PEN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Who writes on the shared scorecard now, the `holder`. At first it is the Chairperson, or else the Vice
+ * Chairperson. They can hand it to any of the `others`. The `keepers` can also take it back, for when the
+ * holder loses the connection: the two chairs, and moderators who are not heads.
+ * given: { to, at }, the last time it was handed on
+ */
+export function sharedCardWith(panel, chosen, given) {
+  const others = panel.filter((p) => !p.isHead);
+  const rank = (p) => (/^chair/i.test(p.title) ? 0 : isChair(p) ? 1 : 2);
+  const moderators = moderatorsOf(panel, chosen);
+  const able = others.filter((p) => isChair(p) || moderators.includes(p)).sort((a, b) => rank(a) - rank(b));
+  const keepers = able.length ? able : others;
+  const now = given && Date.now() - given.at < PEN_MS && others.find((p) => p.id === given.to);
+  return { holder: now || keepers[0] || null, keepers, others };
+}
+
+/**
+ * The waiting room opens for everyone when the first interview of that day starts, and for the first ones
+ * a little before their own time. It stays open for hours after their time, as the panel may run late.
+ */
+const WAIT_EARLY = 10;
+const WAIT_LATE = 6 * 60;
+export function waitOpensAt(slotAt, rows) {
+  const own = new Date(slotAt).getTime();
+  const sameDay = rows
+    .filter((r) => r.slotAt && r.status !== 'skipped' && dayNumber(r.slotAt) === dayNumber(own))
+    .map((r) => new Date(r.slotAt).getTime());
+  return Math.min(own - WAIT_EARLY * 60000, ...sameDay);
+}
 export const waitClosesAt = (slotAt, minutes) => new Date(slotAt).getTime() + (minutes + WAIT_LATE) * 60000;
 
-/** The heads whose team has not evaluated this candidate yet. */
-export const headsToEvaluate = (panel, evaluations) =>
-  panel.filter((p) => p.isHead && !(evaluations || []).some((e) => e.forTeam === p.teamId));
+/** The scorecards every candidate gets: one for each team with a head, and the shared one. [{ id, name, people }] */
+export const scorecards = (panel) =>
+  CARDS.map((c) => ({ id: c.id, name: c.name, people: panel.filter((p) => p.cardId === c.id) })).filter((c) => c.people.length);
+
+/** Those of them that are not saved yet for this candidate. */
+export const openScorecards = (panel, evaluations) =>
+  scorecards(panel).filter((c) => !(evaluations || []).some((e) => e.forTeam === c.id));
 
 /**
  * Where an interview stands: 'pending' (no time yet), 'scheduled', 'waiting' (in the waiting room),
@@ -149,14 +201,14 @@ export function stageOf({ id, slotAt, status }, room) {
   return room?.queue?.some((q) => q.id === id && q.here) ? 'waiting' : 'scheduled';
 }
 
-/** What the heads chose, a 'team' or a 'position', by how many chose it: [{ choice, votes }], most first. */
+/** What the scorecards say, a 'team' or a 'position', by how many chose it: [{ choice, votes }], most first. */
 export function votesFor(field, evaluations) {
   const votes = new Map();
   for (const e of evaluations || []) if (e[field]) votes.set(e[field], (votes.get(e[field]) || 0) + 1);
   return [...votes].map(([choice, count]) => ({ choice, votes: count })).sort((a, b) => b.votes - a.votes || a.choice.localeCompare(b.choice));
 }
 
-/** The team or position most heads chose, or '' when two have the same number. */
+/** The team or position with the most votes, or '' when two have the same number. */
 export function topChoice(field, evaluations) {
   const [first, second] = votesFor(field, evaluations);
   return first && first.votes !== second?.votes ? first.choice : '';

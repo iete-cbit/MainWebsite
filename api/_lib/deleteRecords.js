@@ -29,6 +29,8 @@ export async function deleteMember(id, { keepFiles = new Set() } = {}) {
   await Promise.all([...new Set([id, ...copies.map((m) => m.id)])].map((copy) => hdel(KINDS.activeMember, copy)));
   // Uploaded Google Form answers only have links: those photos stay in the Drive folder of the form
   const filesLeft = await deleteFiles(Object.values(app?.kyc || {}).filter((f) => f?.fileId && !keepFiles.has(f.fileId)), deleteKycFile);
+  const topups = await hfind(KINDS.topup, 'membershipId', id);
+  await Promise.all(topups.map((t) => hdel(KINDS.topup, t.id)));
   await hdel(KINDS.membership, id);
   return { filesLeft };
 }

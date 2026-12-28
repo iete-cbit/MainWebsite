@@ -22,7 +22,7 @@ import {
   planMatchesYear,
   normalizeStudyYear,
 } from '../utils/pricing';
-import { STUDY_YEARS, withRoll } from '../utils/studyYear';
+import { STUDY_YEARS, rollMismatch, withRoll } from '../utils/studyYear';
 import TextBlock from '../components/TextBlock';
 import YearNote from '../components/YearNote';
 import SiteIcon from '../components/SiteIcon';
@@ -223,7 +223,8 @@ export default function MembershipPage({ onOpenSimulator }) {
   // The browser may belong to several students, so only the receipt of the one signed in is shown
   const receipt = student.memberships?.some((m) => m.id === savedReceipt?.isfId) ? savedReceipt : null;
   const isMember = student.membershipState === 'active';
-  const hasApplied = isMember || student.membershipState === 'pending_hq';
+  const owes = student.membershipState === 'dues';
+  const hasApplied = isMember || owes || student.membershipState === 'pending_hq';
 
   useEffect(() => {
     if (savedReceipt) {
@@ -323,6 +324,11 @@ export default function MembershipPage({ onOpenSimulator }) {
       !form.aadharName.trim()
     ) {
       setError('Please fill in all required membership application fields.');
+      return;
+    }
+    const mismatch = rollMismatch({ rollNo: form.rollNo, year: studentYear });
+    if (mismatch) {
+      setError(mismatch);
       return;
     }
     if (needsTshirt && !form.tshirtSize) {
@@ -614,15 +620,17 @@ export default function MembershipPage({ onOpenSimulator }) {
               <div className="mem-gate-icon">
                 <UserCheck size={24} />
               </div>
-              <h3 className="mem-gate-title">{isMember ? 'You are already a member' : 'You have already applied'}</h3>
+              <h3 className="mem-gate-title">{isMember ? 'You are already a member' : owes ? 'Part of your fee is left to pay' : 'You have already applied'}</h3>
               <p className="mem-gate-text">
                 {isMember
                   ? 'Your membership card and validity are in the Student Portal.'
+                  : owes
+                  ? 'You can pay the rest in the Student Portal.'
                   : 'Your application was received, so there is no need to apply again. Its status is in the Student Portal.'}
               </p>
               <div className="mem-gate-actions">
                 <Link to="/login" className="mem-btn mem-btn-primary">
-                  {isMember ? 'See My Membership' : 'Track Status'} <ArrowRight size={16} />
+                  {isMember ? 'See My Membership' : owes ? 'Pay the Rest' : 'Track Status'} <ArrowRight size={16} />
                 </Link>
               </div>
             </div>
@@ -712,8 +720,6 @@ export default function MembershipPage({ onOpenSimulator }) {
                       : `Online applications are currently closed. Please visit the IETE desk at the ${siteData.siteDetails.desk}.`}
                   </div>
                 )}
-
-                {error && <div className="mem-alert mem-alert-error">{error}</div>}
 
                 <form onSubmit={handleCheckout} className="mem-form">
                   {/* Group 1: Personal & SSC Details */}
@@ -843,7 +849,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                       </div>
                     </div>
 
-                    <YearNote rollNo={form.rollNo} year={studentYear} isCbit onUse={(year) => setForm({ ...form, year })} />
+                    <YearNote rollNo={form.rollNo} year={studentYear} isCbit hint="You can pay once they match." onUse={(year) => setForm({ ...form, year })} />
 
                     <div>
                       <label className="mem-label">Residential Address *</label>
@@ -952,6 +958,8 @@ export default function MembershipPage({ onOpenSimulator }) {
                     </div>
                   </div>
 
+                  {/* Next to the button: the form is long, and its top is out of sight here */}
+                  {error && <div className="mem-alert mem-alert-error" role="alert">{error}</div>}
                   <div className="mem-submit-wrap">
                     <button
                       type="submit"

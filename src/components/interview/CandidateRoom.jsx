@@ -121,7 +121,7 @@ export default function CandidateRoom({ id }) {
   if (here) {
     return (
       <Message title="You are in the waiting room" back={false}>
-        <p>Your time is {time}. The panel lets candidates in one after the other, so it can take a little longer.</p>
+        <p>Your time is {time}. The panel lets candidates in one after the other, so you may go in a little earlier or later.</p>
         <p className="ivr-waiting"><Loader2 className="animate-spin" aria-hidden="true" /> {problem ? 'Connecting again...' : state === 'admitted' ? 'Opening the interview...' : 'Waiting for the panel to let you in'}</p>
         <p className="ivr-small">Keep this page open. You go in by yourself, and your camera and microphone start then.</p>
         <button type="button" className="ivr-text" onClick={stepOut}>Back to the camera check</button>

@@ -11,7 +11,7 @@ import { getJSON, setJSON, del, hget, hset, hgetall, incrWithTtl, getCounter } f
 import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
-import { STUDY_YEARS, withRoll, yearByRoll, yearNow } from '../../src/utils/studyYear.js';
+import { STUDY_YEARS, rollMismatch, rollYear, withRoll, yearByRoll, yearNow } from '../../src/utils/studyYear.js';
 import { getPublished } from './content.js';
 import {
   getCollegeByCode,
@@ -400,6 +400,12 @@ export async function findAccountsByIdentifier(identifier) {
   return { memberships, fest, merch, primary, email, rollNo, name };
 }
 
+/** What is still to pay for a membership (dues.js), or null. It only counts for one that is valid or waits for IETE HQ. */
+export function dueOf(rec) {
+  if (!rec?.due || !['paid', 'confirmed'].includes(rec.status) || rec.hqStatus === 'rejected') return null;
+  return rec.hqStatus === 'accepted' && computeMembershipValidity(rec).isExpired ? null : rec.due;
+}
+
 /** Calculates start date, expiry date, duration label, and days left for a membership record. */
 export function computeMembershipValidity(rec, planObj) {
   const takenIso = rec.acceptedAt || rec.activatedAt || rec.paidAt || rec.createdAt || new Date().toISOString();
@@ -604,7 +610,9 @@ export async function updateStudentRollNo(session, newRollRaw) {
   await assertRollNoAvailable(collegeNorm, rollNoNorm, email);
 
   const now = new Date().toISOString();
-  const { year } = withRoll({ rollNo: existing?.rollNo, year: accountYear(existing) }, rollNo);
+  // At CBIT the year follows a roll number with another joining year
+  const isOther = existing?.isCbitStudent && rollYear(existing.rollNo) !== rollYear(rollNo);
+  const year = (isOther && yearByRoll(rollNo)) || withRoll({ rollNo: existing?.rollNo, year: accountYear(existing) }, rollNo).year;
   const nextRec = {
     ...(existing || {}),
     id: email,
@@ -670,11 +678,19 @@ export async function correctAccount(email, before, changes) {
   return note;
 }
 
+/** A CBIT student cannot choose a year their roll number does not agree with. One an admin set stays. */
+function refuseWrongYear(student, year, isCbit = student?.isCbitStudent) {
+  if (!isCbit || !year || year === accountYear(student) || !rollYear(student?.rollNo)) return;
+  const wrong = rollMismatch({ rollNo: student.rollNo, year });
+  if (wrong) throw httpError(400, wrong);
+}
+
 /** Changes only the year of study, for the forms that notice it is wrong. */
 export async function updateStudentYear(session, year) {
   if (!STUDY_YEARS.includes(year)) throw httpError(400, 'Choose your year of study.');
   const existing = await getStudentByEmail(session?.email);
   if (!existing) throw httpError(404, 'Please sign up first.');
+  refuseWrongYear(existing, year);
   const now = new Date().toISOString();
   await hset(KINDS.student, existing.email, { ...existing, year, yearSetAt: now, updatedAt: now });
   return { year };
@@ -927,6 +943,8 @@ export async function updateStudentProfile(session, fields = {}) {
     isCbit = nextAisheCode === CBIT_AISHE_CODE;
   }
 
+  refuseWrongYear(existing, cleanStr(fields.year, 24), isCbit);
+
   const nextCollegeNorm = isCbit
     ? 'CBIT'
     : nextAisheCode || normalizeCollege(nextCollege, false);
@@ -1099,6 +1117,9 @@ export async function getActiveMembershipStatus(email, planMap = null) {
 
   const isPaid = (s) => s === 'paid' || s === 'confirmed';
   const isMine = (rec) => emailsOn(rec).includes(cleanEmail);
+
+  const owed = [...allMembers, ...allActive].find((m) => dueOf(m) && isMine(m));
+  if (owed) return { active: false, state: 'dues', membership: owed, validity: null };
 
   const acceptedRecords = [
     ...allActive.filter((m) => isPaid(m?.status) && isMine(m)),

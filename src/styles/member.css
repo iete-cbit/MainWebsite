@@ -2258,3 +2258,50 @@
   margin: 0;
   padding: 0 1.75rem 1.5rem;
 }
+
+/* ------------------------------------------------------------------ Something left to pay */
+
+.mp-due-sum {
+  display: grid;
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.mp-due-sum > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.86rem;
+  color: #334155;
+}
+
+.mp-due-sum dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mp-due-sum .is-total {
+  border-top: 1px solid #e2e8f0;
+  background-color: var(--color-iete-50);
+  color: var(--color-iete-950);
+  font-weight: 700;
+}
+
+.mp-due-sum .is-total dd {
+  font-weight: 800;
+}
+
+.mp-due-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+}
+
+.mp-auth-head > svg {
+  flex-shrink: 0;
+}

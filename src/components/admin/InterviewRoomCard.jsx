@@ -6,7 +6,7 @@ import { useAddress } from './QrCodes';
 import { fmtTime } from './memberHelpers';
 
 const LOOK_EVERY = 5000;
-// The list is big, and five heads often save within a minute
+// The list is big, and the scorecards are often saved within a minute
 const TELL_EVERY = 15000;
 
 /**
@@ -28,7 +28,7 @@ export function useInterviewRoom(on, onChange, list) {
       const next = await api('/api/admin?action=interview-room').catch(() => null);
       if (!current || !next) return;
       const { active } = next;
-      const now = active ? `${active.interviewId} ${active.heads.filter((h) => h.saved).map((h) => h.team)}` : 'nobody';
+      const now = active ? `${active.interviewId} ${active.cards.filter((c) => c.saved).map((c) => c.team)}` : 'nobody';
       if (!before.current) before.current = now;
       else if (before.current !== now && Date.now() - told.current > TELL_EVERY) {
         told.current = Date.now();
@@ -113,10 +113,10 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
             <h4 className="adm-section-title">In progress</h4>
             {active ? (
               <>
-                <p><strong>{active.name}</strong> <span className="adm-muted">{active.state === 'in' ? `since ${fmtTime(active.joinedAt)}` : 'is coming in'}</span></p>
+                <p><strong>{active.name}</strong> <span className="adm-muted">{active.state === 'in' ? `since ${fmtTime(active.joinedAt)}` : active.state === 'left' ? 'has left, the panel decides the scores' : 'is coming in'}</span></p>
                 <div className="adm-badges">
-                  {active.heads.map((h) => (
-                    <Badge key={h.team} tone={h.saved ? 'ok' : 'wait'} icon={h.saved ? CheckCircle2 : CircleDashed}>{h.team} {h.saved ? 'saved' : 'not saved'}</Badge>
+                  {active.cards.map((c) => (
+                    <Badge key={c.team} tone={c.saved ? 'ok' : 'wait'} icon={c.saved ? CheckCircle2 : CircleDashed}>{c.team} {c.saved ? 'saved' : 'not saved'}</Badge>
                   ))}
                 </div>
                 <p className="adm-muted">Interview ID {active.interviewId}</p>

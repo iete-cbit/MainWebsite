@@ -3,16 +3,18 @@
  *
  * Candidates never get a link to it. They wait on a page of this website, without any connection to the
  * call, until a moderator admits them. Only then does the server tell their page where the call is and
- * its password. There is at most one candidate in the room, the `active` one, and only their interview
- * can be evaluated. When the moderator finishes it, the candidate's page leaves the call and the
- * password changes, while the panel stays where it is.
+ * its password. There is at most one candidate in the room, the `active` one, and only their scorecards
+ * are open, from the moment they are admitted until the moderator finishes the interview. Then the
+ * candidate's page leaves the call and the password changes, while the panel stays where it is. The
+ * moderator can also let the candidate leave first, so that the panel can talk about the scores.
  *
  * The room is one value, `interview-room:<round>`, that is only ever changed through changeRoom, so two
  * moderators who press Admit at the same moment cannot let in two people:
  *   id        the Meeting ID, the same for the whole round. Each candidate has an Interview ID of their
  *             own (the id of their `interview` record), and every evaluation is saved under that.
  *   room, key where the call is on the video server, and its password
- *   active    { interviewId, candidateId, name, visit, state: 'admitted' | 'in', joinedAt, jid } or null
+ *   active    { interviewId, candidateId, name, visit, state: 'admitted' | 'in' | 'left', joinedAt, jid } or null
+ *   pen       { to: personId, at }: who the shared scorecard was handed to (see sharedCardWith)
  *   panel     { personId: [who they are in the call] }, to notice anybody who does not belong there
  *   out       those in the call who must leave it
  */
@@ -23,15 +25,17 @@ import { KINDS } from './records.js';
 import { provenEmails } from './chat.js';
 import { remember, touch, whenChanged } from './live.js';
 import {
-  DRAFTS, WAITING, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, ownsRow, roundKey, saveEvaluation,
-  setStatuses, startInterview,
+  DRAFTS, WAITING, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, owesFee, ownsRow, rearrange, roundKey, saveEvaluation,
+  setStatuses, sharedId, startInterview,
 } from './interviews.js';
-import { aboutCandidate, evaluationView, whoIs } from './panel.js';
+import { aboutCandidate, evaluationView, ownEvaluation, whoIs } from './panel.js';
 import { getRecentContent } from './content.js';
-import { headsToEvaluate, interviewPanel, moderatorsOf, teamName, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
+import { SHARED, interviewPanel, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
 
 // The page of a waiting candidate asks again every 20 seconds at most
 const HERE_MS = 45 * 1000;
+// Moderators see who is expected within this time
+const AHEAD_MS = 12 * 60 * 60 * 1000;
 const secret = () => crypto.randomBytes(9).toString('base64url');
 const roomKey = (key) => `interview-room:${key}`;
 const isHere = (wait) => Boolean(wait) && Date.now() - wait.seenAt < HERE_MS;
@@ -109,12 +113,11 @@ const look = remember('room', 2000, async () => {
   const settings = await getSettings();
   const key = roundKey(settings.round);
   const room = (await getJSON(roomKey(key))) || (await changeRoom(settings, (r) => r));
-  const [rows, waits] = await Promise.all([rowsOf(key, `${room.active?.interviewId} ${room.active?.state}`), hfind(WAITING, 'round', key)]);
-  return {
-    settings, room, rows,
-    waits: new Map(waits.map((w) => [w.id, w])),
-    evaluations: room.active ? await evaluationsOf(room.active.interviewId) : [],
-  };
+  const now = room.active?.interviewId;
+  const [rows, waits, evaluations, draft] = await Promise.all([
+    rowsOf(key, `${now} ${room.active?.state}`), hfind(WAITING, 'round', key), now ? evaluationsOf(now) : [], now ? hget(DRAFTS, sharedId(now)) : null,
+  ]);
+  return { settings, room, rows, waits: new Map(waits.map((w) => [w.id, w])), evaluations, draft };
 });
 
 const callOf = ({ settings, room }) => ({ server: settings.callServer, room: room.room, key: room.key });
@@ -124,23 +127,26 @@ const summary = (row, settings) => ({
   slotAt: row.slotAt || '', minutes: row.minutes || settings.minutes,
 });
 
-/** For every team with a head: whether the evaluation of the candidate in the room is saved. */
-function headsOf(panel, evaluations) {
-  const heads = panel.filter((p) => p.isHead);
-  return [...new Set(heads.map((p) => p.teamId))].map((teamId) => ({
-    team: teamName(teamId),
-    name: heads.filter((p) => p.teamId === teamId).map((p) => p.name).join(', '),
-    saved: evaluations.some((e) => e.forTeam === teamId),
+const holderOf = (panel, settings, room) => sharedCardWith(panel, settings.moderators, room.pen);
+
+/** Every scorecard: whose it is, and whether it is saved for the candidate in the room. */
+function cardsOf({ settings, room, evaluations }, panel) {
+  const open = openScorecards(panel, evaluations);
+  return scorecards(panel).map((card) => ({
+    team: card.name,
+    name: card.id === SHARED.id ? holderOf(panel, settings, room).holder.name : card.people.map((p) => p.name).join(', '),
+    saved: !open.some((c) => c.id === card.id),
   }));
 }
 
-function activeOf({ settings, room, rows, waits, evaluations }, panel) {
+function activeOf(now, panel) {
+  const { settings, room, rows, waits } = now;
   if (!room.active) return null;
   const { interviewId, candidateId, name, visit, state, joinedAt = '' } = room.active;
   const row = rows.get(interviewId);
   return {
     ...(row ? summary(row, settings) : { id: candidateId, interviewId, name, about: 'This candidate was deleted in the admin panel.', slotAt: '', minutes: settings.minutes }),
-    visit, state, joinedAt, here: isHere(waits.get(interviewId)), heads: headsOf(panel, evaluations),
+    visit, state, joinedAt, here: isHere(waits.get(interviewId)), cards: cardsOf(now, panel),
   };
 }
 
@@ -150,7 +156,7 @@ function queueOf({ settings, room, rows, waits }) {
   const due = [...rows.values()]
     .filter((r) => r.slotAt && r.status === 'scheduled' && r.id !== room.active?.interviewId)
     .map((r) => ({ ...summary(r, settings), here: isHere(waits.get(r.id)) }))
-    .filter((q) => q.here || (now < waitClosesAt(q.slotAt, q.minutes) && now > waitOpensAt(q.slotAt) - 12 * 60 * 60000))
+    .filter((q) => q.here || (now < waitClosesAt(q.slotAt, q.minutes) && now > new Date(q.slotAt).getTime() - AHEAD_MS))
     .sort((a, b) => a.slotAt.localeCompare(b.slotAt));
   const absent = due.filter((q) => !q.here).slice(0, 6);
   return due.filter((q) => q.here || absent.includes(q));
@@ -158,16 +164,31 @@ function queueOf({ settings, room, rows, waits }) {
 
 const isModerator = (person, panel, settings) => moderatorsOf(panel, settings.moderators).some((p) => p.id === person.id);
 
+const draftView = (d) => ({ marks: d.marks, comment: d.comment, team: d.team, position: d.position, at: d.at });
+
+/** The shared scorecard, for those who share it: who writes on it now, and what they have typed since it was saved. */
+function sharedCard({ settings, room, evaluations, draft }, panel, person) {
+  const { holder, keepers, others } = holderOf(panel, settings, room);
+  const saved = evaluations.find((e) => e.forTeam === SHARED.id);
+  const who = ({ id, name, title }) => ({ id, name, title });
+  return {
+    holder: who(holder),
+    others: others.filter((p) => p.id !== holder.id).map(who),
+    canTake: holder.id !== person.id && keepers.some((p) => p.id === person.id),
+    draft: draft && !(saved && Date.parse(saved.updatedAt) >= draft.at) ? draftView(draft) : null,
+  };
+}
+
 function panelView(now, panel, person) {
   const moderator = isModerator(person, panel, now.settings);
-  const { heads, ...active } = activeOf(now, panel) || {};
-  const own = person.isHead && now.evaluations.find((e) => e.personId === person.id && e.forTeam === person.teamId);
+  const { cards, ...active } = activeOf(now, panel) || {};
   return {
     meetingId: now.room.id,
     call: callOf(now),
     out: now.room.out,
-    active: now.room.active && { ...active, answers: now.rows.get(active.interviewId)?.answers || [], ...(moderator && { heads }) },
-    mine: own ? evaluationView(own) : null,
+    active: now.room.active && { ...active, answers: now.rows.get(active.interviewId)?.answers || [], ...(moderator && { cards }) },
+    mine: ownEvaluation(now.evaluations, person),
+    ...(!person.isHead && { shared: sharedCard(now, panel, person) }),
     moderator,
     ...(moderator && { queue: queueOf(now), known: [...Object.values(now.room.panel).flat(), now.room.active?.jid].filter(Boolean) }),
   };
@@ -214,11 +235,13 @@ function candidateView(now, interviewId, here) {
   if (!row) return { state: 'none' };
   const { name, slotAt, minutes } = summary(row, settings);
   const about = { name, slotAt, minutes };
-  if (room.active?.interviewId === interviewId) return { ...about, state: 'admitted', ...(here && { visit: room.active.visit, call: callOf(now) }) };
-  if (row.status === 'done') return { ...about, state: 'finished' };
+  const { active } = room;
+  if (active?.interviewId === interviewId && active.state !== 'left') return { ...about, state: 'admitted', ...(here && { visit: active.visit, call: callOf(now) }) };
+  if (active?.interviewId === interviewId || row.status === 'done') return { ...about, state: 'finished' };
   if (row.status === 'no_show') return { ...about, state: 'missed' };
   if (!slotAt || row.status !== 'scheduled') return { state: 'none' };
-  if (Date.now() < waitOpensAt(slotAt)) return { ...about, state: 'early', opensAt: new Date(waitOpensAt(slotAt)).toISOString() };
+  const opens = waitOpensAt(slotAt, [...rows.values()]);
+  if (Date.now() < opens) return { ...about, state: 'early', opensAt: new Date(opens).toISOString() };
   if (Date.now() > waitClosesAt(slotAt, minutes)) return { ...about, state: 'over' };
   return { ...about, state: here ? 'waiting' : 'open' };
 }
@@ -230,6 +253,10 @@ function candidateView(now, interviewId, here) {
 export async function waitingRoom(req, res, { id, here, page, seen }) {
   const { row } = await ownInterview(req, id);
   const inside = here === true;
+  // Whoever is in the room already stays there
+  if ((await look()).room.active?.interviewId !== row.id && (await owesFee(row.candidateId))) {
+    throw httpError(403, 'Please pay the rest of your membership fee in the Student Portal first. You can join your interview after that.');
+  }
   if (inside && ['open', 'admitted'].includes(candidateView(await look(), row.id, false).state)) {
     const before = await hget(WAITING, row.id);
     const known = isHere(before);
@@ -256,12 +283,12 @@ export async function leaveWaitingRoom(req, { id, page }) {
 
 const inCall = (jid) => (/^[\w-]{4,60}$/.test(String(jid || '')) ? String(jid) : '');
 
-/** The admitted candidate is in the call. From now on theirs is the interview that is evaluated. */
+/** The admitted candidate is in the call. */
 export async function candidateJoined(req, { id, visit, jid }) {
   const { settings, row } = await ownInterview(req, id);
   const me = inCall(jid);
   const admitted = (room) => {
-    if (room?.active?.interviewId !== row.id || room.active.visit !== visit) throw httpError(409, 'The panel has not let you in yet.');
+    if (room?.active?.interviewId !== row.id || room.active.visit !== visit || room.active.state === 'left') throw httpError(409, 'The panel has not let you in yet.');
     return room.active;
   };
   admitted(await readRoom(settings));
@@ -307,7 +334,7 @@ export async function panelJoined(req, { jid }) {
   return { ok: true };
 }
 
-/** Lets one candidate from the waiting room into the call. */
+/** Lets one candidate from the waiting room into the call. From now on theirs are the scorecards that are open. */
 export async function admit(req, { id }) {
   const { person, settings } = await moderator(req);
   return inTurn(async () => {
@@ -323,6 +350,7 @@ export async function admit(req, { id }) {
         active: { interviewId: row.id, candidateId: row.candidateId, name, visit: secret(), state: 'admitted', admittedAt: new Date().toISOString(), admittedBy: person.name },
       };
     });
+    if (!row.startedAt) await startInterview(row);
     return { ok: true };
   });
 }
@@ -332,15 +360,26 @@ function mustBeActive(room, interviewId) {
   return room.active;
 }
 
-/** The interview is over: every head has saved an evaluation, the candidate leaves and the panel stays. */
+/** The candidate can go, and the panel talks about the scores without them. All scorecards stay open until Finish. */
+export async function letLeave(req, { interviewId }) {
+  const { settings } = await moderator(req);
+  await inTurn(() => changeRoom(settings, (room) => {
+    const active = mustBeActive(room, interviewId);
+    if (active.state !== 'in') throw httpError(409, `${active.name} is not in the call.`);
+    return { ...withoutCandidate(room), active: { ...active, state: 'left', jid: '' } };
+  }));
+  return { ok: true };
+}
+
+/** The interview is over: every scorecard is saved, the candidate leaves and the panel stays. */
 export async function finish(req, { interviewId }) {
   const { person, panel, settings } = await moderator(req);
   return inTurn(async () => {
     const active = mustBeActive(await readRoom(settings), interviewId);
-    if (active.state !== 'in') throw httpError(409, `${active.name} has not joined yet, so there is nothing to finish.`);
+    if (active.state === 'admitted') throw httpError(409, `${active.name} has not joined yet, so there is nothing to finish.`);
     const row = await getCandidate(settings, active.candidateId);
-    const missing = [...new Set(headsToEvaluate(panel, row.evaluations).map((p) => p.team))];
-    if (missing.length) throw httpError(409, `Not saved yet: ${missing.join(', ')}. Every head has to save their evaluation first.`);
+    const missing = openScorecards(panel, row.evaluations).map((c) => c.name);
+    if (missing.length) throw httpError(409, `Not saved yet: ${missing.join(', ')}. Every scorecard has to be saved first.`);
     await finishInterview(row, person.name);
     await changeRoom(settings, (room) => {
       mustBeActive(room, interviewId);
@@ -368,6 +407,10 @@ export function setStatusAsAdmin(settings, body) {
   });
 }
 
+/** The admin gives many interviews other times. Whoever is in the room keeps theirs. */
+export const rearrangeAsAdmin = (settings, body) =>
+  inTurn(async () => rearrange(settings, body, (await readRoom(settings))?.active?.interviewId));
+
 /** For a candidate who never came in, or lost the connection: back to the waiting room. Saved marks stay. */
 export async function sendBack(req, { interviewId }) {
   const { settings } = await moderator(req);
@@ -387,50 +430,76 @@ export async function renewCall(req) {
 
 /* ------------------------------------------------------------------ Evaluations */
 
-async function head(req) {
-  const me = await panelMember(req);
-  if (!me.person.isHead) throw httpError(403, 'Only the team heads can evaluate candidates.');
-  return me;
-}
-
-/** Marks are only taken for the candidate who is in the room at this moment. */
-async function openInterview(settings, interviewId) {
-  const { active } = (await readRoom(settings)) || {};
+/**
+ * Marks are only taken for the candidate whose interview is going on at this moment, and on the shared
+ * scorecard only from the one person who has it.
+ */
+async function openInterview({ person, panel, settings }, interviewId) {
+  const room = await readRoom(settings);
+  const active = room?.active;
   if (!active || active.interviewId !== String(interviewId || '')) {
     throw httpError(409, `This interview is not open for marks${active ? `, because ${active.name} is in the room now` : ''}. Nothing was changed.`);
   }
-  if (active.state !== 'in') throw httpError(409, `${active.name} has not joined yet. You can evaluate as soon as they are in the room.`);
+  if (!person.isHead) {
+    const { holder } = holderOf(panel, settings, room);
+    if (holder.id !== person.id) throw httpError(403, `${holder.name} is filling in this scorecard now. Only one person can at a time, and they can hand it to you.`);
+  }
   return active;
 }
 
-/** One head's evaluation of the candidate in the room. Who is signed in decides whose it is, and on which form. */
+/** The scorecard of the candidate in the room. Who is signed in decides which one it is. */
 export async function evaluate(req, body) {
-  const { person, settings } = await head(req);
+  const me = await panelMember(req);
+  const { person, settings } = me;
   return inTurn(async () => {
-    const active = await openInterview(settings, body.interviewId);
+    const active = await openInterview(me, body.interviewId);
     const saved = await saveEvaluation(settings, person, { ...body, id: active.candidateId });
     await hdel(DRAFTS, saved.id);
     return { mine: evaluationView(saved) };
   });
 }
 
-/** What a head has typed so far, so it is still there after a crash or on another device. */
+/** What was typed so far, so it is still there after a crash or on another device. Those who share a scorecard see it at once. */
 export async function keepDraft(req, body) {
-  const { person, settings } = await head(req);
-  const active = await openInterview(settings, body.interviewId);
-  const marks = Object.fromEntries(
-    settings.forms[person.teamId].map((q) => [q.id, clean(body.marks?.[q.id], 6)]).filter(([, mark]) => mark !== '')
-  );
-  const id = evaluationId({ id: active.interviewId }, person);
-  await hset(DRAFTS, id, {
-    id, kind: 'evaluation_draft', interviewId: active.interviewId, candidateId: active.candidateId, round: roundKey(settings.round),
-    marks, comment: clean(body.comment, 600), team: clean(body.team, 60), position: clean(body.position, 60), at: Date.now(),
-  });
+  const me = await panelMember(req);
+  const { person, settings } = me;
+  const keep = async () => {
+    const active = await openInterview(me, body.interviewId);
+    const marks = Object.fromEntries(
+      settings.forms[person.cardId].map((q) => [q.id, clean(body.marks?.[q.id], 6)]).filter(([, mark]) => mark !== '')
+    );
+    const id = evaluationId({ id: active.interviewId }, person);
+    await hset(DRAFTS, id, {
+      id, kind: 'evaluation_draft', interviewId: active.interviewId, candidateId: active.candidateId, round: roundKey(settings.round),
+      marks, comment: clean(body.comment, 600), team: clean(body.team, 60), position: clean(body.position, 60), at: Date.now(),
+    });
+  };
+  if (person.isHead) await keep();
+  else {
+    // In turn, so that nothing arrives after the scorecard was handed on
+    await inTurn(keep);
+    touch();
+  }
   return { ok: true };
 }
 
 export async function readDraft(req, interviewId) {
-  const { person } = await head(req);
+  const { person } = await panelMember(req);
   const draft = await hget(DRAFTS, evaluationId({ id: clean(interviewId, 160) }, person));
-  return { draft: draft && { marks: draft.marks, comment: draft.comment, team: draft.team, position: draft.position, at: draft.at } };
+  return { draft: draft && draftView(draft) };
+}
+
+/** Hands the shared scorecard to someone else. Only whoever has it can, but its keepers can take it back. */
+export async function handOver(req, { to }) {
+  const { person, panel, settings } = await panelMember(req);
+  await inTurn(() => changeRoom(settings, (room) => {
+    const { holder, keepers, others } = holderOf(panel, settings, room);
+    const next = others.find((p) => p.id === to);
+    if (!next) throw httpError(400, 'Choose someone on the panel who is not a team head.');
+    if (holder.id !== person.id && !(next.id === person.id && keepers.some((p) => p.id === person.id))) {
+      throw httpError(403, `Only ${holder.name} can hand over the scorecard now.`);
+    }
+    return { ...room, pen: { to: next.id, at: Date.now() } };
+  }));
+  return { ok: true };
 }

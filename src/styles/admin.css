@@ -2640,6 +2640,7 @@ textarea.adm-input {
 
 .adm-pnl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 0.5rem 2rem; }
 .adm-pnl-list { margin: 0; padding: 0; list-style: none; }
+.adm-pnl .adm-section-title + .adm-muted { padding-bottom: 0.6rem; }
 .adm-pnl-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--color-slate-100); }
 .adm-pnl-list li > div:first-child { display: grid; min-width: 0; }
 .adm-pnl-buttons { display: flex; flex: none; flex-wrap: wrap; gap: 0.4rem; }
@@ -2864,4 +2865,34 @@ textarea.adm-input {
   .adm-hub-bulk-btns > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+}
+
+/* ---------------- Rearranging interview times ---------------- */
+
+.adm-rr { scroll-margin-top: 4.5rem; }
+.adm-rr-many, .adm-rr-start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; font-size: 0.8125rem; }
+.adm-rr-start { gap: 0.5rem; }
+.adm-rr-start .adm-input { width: 9.5rem; }
+.adm-rr-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1rem; align-items: start; font-size: 0.8125rem; }
+.adm-rr-days section { border: 1px solid var(--color-slate-200); border-radius: 0.75rem; overflow: hidden; }
+.adm-rr-days header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.75rem; background-color: var(--color-slate-50); }
+.adm-rr-days ul { margin: 0; padding: 0; list-style: none; }
+.adm-rr-days section > .adm-muted { padding: 0.75rem; }
+.adm-rr-days li { display: grid; grid-template-columns: 1rem 4.25rem minmax(0, 1fr) 5.25rem; align-items: center; gap: 0.6rem; min-height: 3.1rem; padding: 0.4rem 0.75rem; border-top: 1px solid var(--color-slate-200); background-color: #fff; }
+.adm-rr-days li > div { min-width: 0; overflow-wrap: anywhere; }
+.adm-rr-days li small { display: block; color: var(--color-slate-600); }
+.adm-rr-days li[draggable='true'] { cursor: grab; }
+.adm-rr-days li .adm-btn { width: 100%; }
+.adm-rr-days .is-free { color: var(--color-slate-600); background-color: transparent; }
+.adm-rr-days .is-changed small { color: var(--color-amber-900); font-weight: 600; }
+.adm-rr-days .is-moving, .adm-rr-days .is-over { background-color: var(--color-iete-50); box-shadow: inset 0 0 0 2px var(--color-iete-600); }
+.adm-rr-days .adm-rr-more { padding: 0.75rem; border-style: dashed; overflow: visible; }
+.adm-rr-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin: 0 -1.25rem -1.25rem; padding: 0.85rem 1.25rem; border-top: 1px solid var(--color-slate-200); border-radius: 0 0 1rem 1rem; background-color: #fff; font-size: 0.875rem; }
+.adm-rr-bar > p { flex: 1 1 14rem; }
+.adm-rr-buttons { display: grid; grid-template-columns: repeat(2, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+@media (max-width: 40rem) {
+  .adm-rr-start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .adm-rr-start > :is(span, .adm-btn) { grid-column: 1 / -1; }
+  .adm-rr-start .adm-input { width: 100%; }
+  .adm-rr-buttons { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

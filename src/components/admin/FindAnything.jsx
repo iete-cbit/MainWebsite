@@ -32,7 +32,7 @@ const SCREENS = [
   ['Students who are here twice', 'duplicate duplicates double same student twice merge records', { tab: 'members', view: 'duplicates' }],
   ['Upload form answers from Excel', 'upload excel sheet spreadsheet google form answers csv xlsx import membership', { tab: 'members' }],
   ['Active members, HQ cards and certificates', 'member id card issued certificate import csv expiry delete remove', { tab: 'active-members' }],
-  ['Interviews and Executive Board selection', 'eb recruitment form interview time schedule automatic all minutes email panel head evaluation score marks edit rank seats team position role post skip delete publish results room waiting room moderator admit finish meeting link', { tab: 'recruitment' }],
+  ['Interviews and Executive Board selection', 'eb recruitment form interview time schedule rearrange swap move change order automatic all minutes email panel head evaluation scorecard shared core committee score marks edit rank seats team position role post skip delete publish results room waiting room moderator admit finish meeting link', { tab: 'recruitment' }],
   ['Feedback after events', 'feedback review rating stars survey opinion participants questions answers results certificate after event email', { tab: 'feedback' }],
   ['Core Committee meetings', 'meeting meetings schedule online video call cc core committee reminder email join link share guest invite outsider cancel', { tab: 'meetings' }],
   ['Chat invitations', 'chat student invite invitation email message', { tab: 'chats' }],

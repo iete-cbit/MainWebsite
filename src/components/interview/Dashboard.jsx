@@ -30,8 +30,8 @@ function Row({ interview: i, stage, main, person }) {
           <strong>{i.name}</strong>
           <p>{i.about}</p>
           {stage === 'missed' && <p>Did not join</p>}
-          {i.mine && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> You gave {i.mine.got} / {i.mine.max}, best for {i.mine.team}{i.mine.position && ` as ${i.mine.position}`}{i.mine.byAdmin && ' (changed by the recruitment team)'}</p>}
-          {person.isHead && stage === 'ongoing' && !i.mine && <p className="ivr-todo">Your evaluation is not saved yet</p>}
+          {i.mine && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {person.isHead ? 'You' : 'You all'} gave {i.mine.got} / {i.mine.max}, best for {i.mine.team}{i.mine.position && ` as ${i.mine.position}`}{i.mine.byAdmin && ' (changed by the recruitment team)'}</p>}
+          {stage === 'ongoing' && !i.mine && <p className="ivr-todo">{person.isHead ? 'Your scorecard' : 'The shared scorecard'} is not saved yet</p>}
         </div>
         <div className="ivr-row-buttons">
           {i.answers.length > 0 && (
@@ -53,8 +53,8 @@ function RoomCard({ room, person }) {
   const does = moderator
     ? 'You are a moderator: you let candidates in from the waiting room and finish each interview.'
     : person.isHead
-      ? 'The evaluation form of your team opens by itself for the candidate who is in the room.'
-      : 'You can ask questions in every interview. The five team heads give the scores.';
+      ? 'The scorecard of your team is open during each interview, from the moment the candidate is let in.'
+      : 'You ask questions, and fill in one scorecard together with the other Core Committee members.';
   return (
     <section className="ivr-room">
       <div>

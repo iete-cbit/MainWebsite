@@ -12,6 +12,7 @@ import {
   LogOut,
   Download,
   CheckCircle2,
+  CircleAlert,
   Ticket,
   ShoppingBag,
   Loader2,
@@ -30,7 +31,7 @@ import {
   Star,
   UserRound,
 } from 'lucide-react';
-import { waitClosesAt, waitOpensAt } from '../utils/interviewPanel';
+import { waitClosesAt } from '../utils/interviewPanel';
 import { api } from '../utils/api';
 import { notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { turnOffDevice } from '../utils/chatAlerts';
@@ -41,6 +42,7 @@ import CollegePicker from '../components/CollegePicker';
 import TextBlock from '../components/TextBlock';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import SiteLogo from '../components/SiteLogo';
+import DuePaymentCard from '../components/DuePaymentCard';
 import YearNote from '../components/YearNote';
 import { JoinButton, MeetingState, meetingNote, nowAndLater, useMeetings } from '../components/meetings/meetingParts';
 import { meetingDay, meetingTime, startOf } from '../utils/meetings';
@@ -1049,7 +1051,7 @@ function CollegeNameGateCard({ email, rollNo, onSaved, onLogout }) {
 
 /* ------------------------------------------------------------------ Inline Roll Number & CBIT Account Controls */
 
-function AccountDetailsFields({ account, onUpdated }) {
+function AccountDetailsFields({ account, outdated, onUpdated }) {
   const [editing, setEditing] = useState(false);
   const [rollInput, setRollInput] = useState(account.rollNo || '');
   const [busy, setBusy] = useState(false);
@@ -1061,11 +1063,15 @@ function AccountDetailsFields({ account, onUpdated }) {
     setRollInput(account.rollNo || '');
   }, [account.rollNo]);
 
-  const handleSave = async (e) => {
+  const saveRoll = async (e) => {
     e.preventDefault();
+    await sendRoll(rollInput);
+  };
+
+  const sendRoll = async (rollNo) => {
     setError('');
     setSuccess('');
-    if (!rollInput.trim()) {
+    if (!rollNo.trim()) {
       setError('Please enter your new roll number.');
       return;
     }
@@ -1073,7 +1079,7 @@ function AccountDetailsFields({ account, onUpdated }) {
     try {
       const res = await api('/api/member?action=update-rollno', {
         method: 'POST',
-        body: { rollNo: rollInput.trim() },
+        body: { rollNo: rollNo.trim() },
       });
       notifyStudentAuthChange();
       await onUpdated();
@@ -1086,7 +1092,6 @@ function AccountDetailsFields({ account, onUpdated }) {
     }
   };
 
-  // The year follows the roll number, unless the student chose another year themselves
   const study = { rollNo: rollInput, year: editing ? withRoll(account, rollInput).year : account.year, isCbit: account.isCbitStudent };
   const saveYear = async (year) => {
     setError('');
@@ -1150,7 +1155,7 @@ function AccountDetailsFields({ account, onUpdated }) {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSave} className="mp-roll-form mp-no-print" style={{ marginTop: '0.25rem' }}>
+          <form onSubmit={saveRoll} className="mp-roll-form mp-no-print" style={{ marginTop: '0.25rem' }}>
             <input
               type="text"
               required
@@ -1177,6 +1182,13 @@ function AccountDetailsFields({ account, onUpdated }) {
           </form>
         )}
         {editing ? <YearNote {...study} /> : account.hasAccount && !busy && rollYearNote(study)?.use && <YearNote {...study} onUse={saveYear} />}
+        {!editing && outdated && (
+          <div className="year-note" role="status">
+            <CircleAlert aria-hidden="true" />
+            <span>Your membership still says {[outdated.rollNo, outdated.year].filter(Boolean).join(', ')}.</span>
+            <button type="button" disabled={busy} onClick={() => sendRoll(account.rollNo)}>Correct it</button>
+          </div>
+        )}
         {error && <div className="mp-alert mp-alert-error" style={{ marginTop: '0.45rem' }}>{error}</div>}
         {success && <div className="mp-alert mp-alert-ok" style={{ marginTop: '0.45rem' }}>{success}</div>}
       </div>
@@ -1433,7 +1445,7 @@ function PanelCard({ panel }) {
       <p className="mp-iv-text">
         {panel.isHead
           ? 'Join the interview room once for all interviews, and evaluate each candidate on the form of your team.'
-          : `You are on the interview panel as ${panel.title}. Join the interview room once for all interviews.`}
+          : `You are on the interview panel as ${panel.title}. Join the interview room once for all interviews, and fill in one scorecard together with the other Core Committee members.`}
       </p>
       <Link to={panel.page} className="mp-btn mp-btn-primary">
         {panel.isHead ? 'Open my dashboard' : 'Open the interviews'} <ArrowRight size={15} />
@@ -1562,7 +1574,7 @@ function InterviewCard({ interview }) {
     );
   }
 
-  const opens = waitOpensAt(slotAt);
+  const opens = new Date(interview.opensAt).getTime();
   const closes = waitClosesAt(slotAt, minutes);
   const canJoin = Boolean(joinUrl) && now >= opens && now <= closes;
 
@@ -1594,6 +1606,7 @@ function InterviewCard({ interview }) {
           <ul className="mp-iv-tips">
             <li>Use a phone or laptop with a camera and microphone, from a quiet place.</li>
             <li>The waiting room opens in a new tab. Allow the camera and microphone when your browser asks.</li>
+            <li>You can enter the waiting room once the first interview of that day starts. Be there 10 minutes before your time at the latest.</li>
             <li>The panel lets candidates in one after the other. Keep the page open: you go in by yourself.</li>
             <li>If your connection drops, stay on the page: it brings you back by itself.</li>
           </ul>
@@ -1612,7 +1625,7 @@ function InterviewCard({ interview }) {
   );
 }
 
-export default function MemberPortalPage({ cartCount, onOpenCart }) {
+export default function MemberPortalPage({ cartCount, onOpenCart, onOpenSimulator }) {
   const { desk } = useSiteData().siteData.siteDetails;
   const t = useText();
   const navigate = useNavigate();
@@ -1622,6 +1635,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
 
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [paidNote, setPaidNote] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [previewCert, setPreviewCert] = useState(null);
 
@@ -1710,6 +1724,24 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
     );
   }
 
+  if (data.due) {
+    return (
+      <div className="mp-page">
+        <DuePaymentCard
+          key={`${data.due.rollNo}-${data.due.amount}`}
+          due={data.due}
+          onOpenSimulator={onOpenSimulator}
+          onChanged={async (message) => {
+            notifyStudentAuthChange();
+            setPaidNote(message);
+            await loadMember();
+          }}
+          onLogout={handleLogout}
+        />
+      </div>
+    );
+  }
+
   if (data.needsCollege) {
     return (
       <div className="mp-page">
@@ -1783,6 +1815,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
       </section>
 
       <div className="mp-container mp-main">
+        {paidNote && <div className="mp-alert mp-alert-ok mp-no-print" role="status">{paidNote}</div>}
         {/* Clean Section Filter Tabs */}
         <div className="mp-tabs mp-no-print">
           <button
@@ -2016,6 +2049,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
           </h2>
           <div className="mp-details-grid">
             <AccountDetailsFields
+              outdated={data.outdated}
               account={data.studentAccount || { email: p.email, rollNo: p.rollNo, isCbitStudent: data.isCbitStudent }}
               onUpdated={loadMember}
             />
@@ -2404,6 +2438,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
             </h2>
             <div className="mp-details-grid">
               <AccountDetailsFields
+                outdated={data.outdated}
                 account={data.studentAccount || { email: p.email, rollNo: p.rollNo, isCbitStudent: data.isCbitStudent }}
                 onUpdated={loadMember}
               />

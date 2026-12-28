@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { api } from '../../utils/api';
-import { marksOf, maxOf } from '../../utils/interviewPanel';
 import { CandidateCard } from './candidateParts';
+import ScoreFields, { NoCandidate, fieldsOf } from './ScoreFields';
 import { post } from './useRoom';
 
 const DRAFTS = 'iv-draft-';
@@ -29,11 +29,20 @@ function writeDraft(key, value) {
   }
 }
 
-const fields = (from) => ({ marks: from?.marks || {}, comment: from?.comment || '', team: from?.team || '', position: from?.position || '' });
 const newerThan = (draft, mine) => Boolean(draft) && draft.at > (mine ? Date.parse(mine.at) : 0);
 
+/** A head's scorecard before anybody is in the room. */
+export function EmptyCard({ person, questions, teams, positions }) {
+  return (
+    <div className="ivr-eval">
+      <NoCandidate />
+      <ScoreFields title={`${person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={fieldsOf()} />
+    </div>
+  );
+}
+
 /**
- * A head's evaluation of the candidate in the room, on their own team's form. What is typed is kept in
+ * A head's scorecard for the candidate in the room, on their own team's form. What is typed is kept in
  * this browser and on the server, so it is still there after a refresh, a crash or on another device.
  * Use it with the Interview ID as its key: marks must never move on to the next candidate.
  */
@@ -44,7 +53,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
     const draft = readDraft(key);
     return newerThan(draft, mine) ? draft : null;
   });
-  const [form, setForm] = useState(() => fields(start || mine));
+  const [form, setForm] = useState(() => fieldsOf(start || mine));
   const [changed, setChanged] = useState(Boolean(start));
   const [saved, setSaved] = useState(mine);
   const [busy, setBusy] = useState(false);
@@ -58,7 +67,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
     api(`/api/interview?action=draft&interviewId=${encodeURIComponent(interviewId)}`)
       .then(({ draft }) => {
         if (typed.current || !newerThan(draft, mine) || (start && start.at >= draft.at)) return;
-        setForm(fields(draft));
+        setForm(fieldsOf(draft));
         setChanged(true);
       })
       .catch(() => {});
@@ -68,7 +77,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
   // Saved on another device, or corrected in the admin panel
   useEffect(() => {
     setSaved(mine);
-    if (!typed.current && mine && !changed) setForm(fields(mine));
+    if (!typed.current && mine && !changed) setForm(fieldsOf(mine));
   }, [mine?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (change) => {
@@ -112,45 +121,12 @@ export default function Evaluation({ candidate, person, questions, teams, positi
   return (
     <form className="ivr-eval" onSubmit={save}>
       <CandidateCard candidate={candidate} />
-      <div className="ivr-eval-head">
-        <h3>{person.team} team evaluation</h3>
-        <strong aria-live="polite">{marksOf(questions, form.marks)}<small> / {maxOf(questions)}</small></strong>
-      </div>
-      {questions.map((c) => (
-        <label key={c.id} className="ivr-mark">
-          <span>{c.label} <small>out of {c.max}</small></span>
-          <input
-            type="number" min="0" max={c.max} step="0.5" required inputMode="decimal"
-            value={form.marks[c.id] ?? ''}
-            onChange={(e) => set({ marks: { ...form.marks, [c.id]: e.target.value } })}
-          />
-        </label>
-      ))}
-      <fieldset className="ivr-teams">
-        <legend>Best team for this candidate</legend>
-        {teams.map((team) => (
-          <label key={team} className={form.team === team ? 'is-on' : ''}>
-            <input type="radio" name="team" value={team} checked={form.team === team} onChange={() => set({ team })} />
-            {team}
-          </label>
-        ))}
-      </fieldset>
-      <label className="ivr-comment">
-        <span>Position that suits them best</span>
-        <select required value={form.position || ''} onChange={(e) => set({ position: e.target.value })}>
-          <option value="">Choose</option>
-          {(!saved?.position || positions.includes(saved.position) ? positions : [saved.position, ...positions]).map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
-      </label>
-      <label className="ivr-comment">
-        <span>Comments (optional)</span>
-        <textarea rows={3} maxLength={600} value={form.comment} onChange={(e) => set({ comment: e.target.value })} />
-      </label>
+      <ScoreFields title={`${person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={form} onChange={set} />
       {problem && <p className="ivr-problem" role="alert">{problem}</p>}
       {saved && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {saved.byAdmin ? 'Changed by the recruitment team in the admin panel.' : 'Saved.'} You can change it until the interview is finished.</p>}
       {saved && changed && !problem && <p className="ivr-todo">Your changes are not saved yet.</p>}
       <button type="submit" className="ivr-btn is-main is-wide" disabled={busy || (Boolean(saved) && !changed)}>
-        {busy ? 'Saving...' : saved ? 'Update my evaluation' : 'Save my evaluation'}
+        {busy ? 'Saving...' : saved ? 'Update my scorecard' : 'Save my scorecard'}
       </button>
       <p className="ivr-small">Only you and the recruitment team in the admin panel can see this. They choose the final team and position.</p>
     </form>

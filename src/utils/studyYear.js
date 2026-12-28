@@ -3,8 +3,9 @@
  *
  * A CBIT roll number says when its owner joined: 1601 YY BBB RRR. YY is the year of joining (24 is the
  * college year 2024–25), BBB the branch, and RRR the number in the branch, starting from 001.
- * It is a hint, not proof: someone may repeat a year. So a year chosen by hand stays, and the forms
- * only point out that the two do not match.
+ * The membership form and the student portal refuse a year that does not match it, because the year
+ * decides the price. Someone may really be in another year, such as after repeating one: an admin can
+ * set that (`yearSure`), so the admin's screens only point it out.
  */
 
 export const STUDY_YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
@@ -59,6 +60,12 @@ export function currentStudyYear(membership, now = Date.now()) {
   return yearNow(yearName(then), membership.yearSetAt || membership.appliedAt || membership.paidAt || membership.createdAt, now);
 }
 
+/** Which year a member was in when they applied. It decides the plan. */
+export function yearWhenApplied(membership, now = Date.now()) {
+  const applied = membership?.appliedAt || membership?.paidAt || membership?.createdAt || now;
+  return currentStudyYear(membership, now) - (collegeYear(now) - collegeYear(applied));
+}
+
 /**
  * For the admin's lists: what the roll number says about the year, when the membership says something
  * else and no admin has confirmed it (`yearSure`). Otherwise ''.
@@ -91,6 +98,13 @@ export function rollYearNote({ rollNo, year, at, isCbit = false, about = 'you' }
   if (now > STUDY_YEARS.length) return { text: `${start}, so ${own ? 'you' : 'they'} should have finished by now. Please check it.` };
   if (!year || yearIn(year) === now) return null;
   return { text: `${start}, so ${own ? 'you are' : 'they are'} in ${yearName(now)} now, not ${yearName(yearIn(year)) || year}.`, use: yearName(now) };
+}
+
+/** Why a CBIT student cannot go on with this roll number and year, or ''. */
+export function rollMismatch(study) {
+  const note = rollYearNote({ ...study, isCbit: true });
+  if (note?.use) return `${note.text} Please correct the one that is wrong. If both are right, ask at the IETE desk.`;
+  return note?.text || (joinedIn(study.rollNo) ? '' : 'A CBIT roll number has 12 digits, like 160124735042. Please check it.');
 }
 
 /**

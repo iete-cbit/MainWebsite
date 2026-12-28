@@ -25,8 +25,9 @@ import {
 import { formatEventDate } from '../src/utils/eventDetails.js';
 import { makeText } from '../src/utils/siteText.js';
 import {
-  accountYear, getActiveMembershipStatus, getMemberSession, getStudentByEmail, normalizeEmail, normalizeRollNo, updateStudentYear,
+  accountYear, getActiveMembershipStatus, getMemberSession, getStudentByEmail, normalizeEmail, normalizeRollNo, updateStudentRollNo, updateStudentYear,
 } from './_lib/memberAuth.js';
+import { buildTopup } from './_lib/dues.js';
 import { keepEmails, refuseSecondApplication } from './_lib/memberships.js';
 import {
   priceMerch,
@@ -37,6 +38,7 @@ import {
   normalizeStudyYear,
   PricingError,
 } from '../src/utils/pricing.js';
+import { rollMismatch } from '../src/utils/studyYear.js';
 
 function requireFields(obj, fields) {
   for (const [key, label] of fields) {
@@ -176,6 +178,9 @@ async function buildMembership(body, content, { session, student } = {}) {
 
   if (!isEmail(email)) throw httpError(400, 'Please enter a valid personal email address.');
   if (!isEmail(officialEmail)) throw httpError(400, 'Please enter a valid official email address.');
+  // The year decides the price, so it has to be the one the roll number says
+  const mismatch = rollMismatch({ rollNo, year });
+  if (mismatch) throw httpError(400, mismatch);
   if (aadharDigits.length !== 12) {
     throw httpError(400, 'Please enter a valid 12-digit Aadhaar number.');
   }
@@ -205,7 +210,11 @@ async function buildMembership(body, content, { session, student } = {}) {
     }
   }
   customer.year = effectiveYear || customer.year;
-  // Corrected while applying: their account should know it too
+  // Corrected while applying: their account should know it too. The number of another account is refused.
+  if (normalizeRollNo(rollNo) !== normalizeRollNo(student?.rollNo)) {
+    await updateStudentRollNo(session, rollNo);
+    student = await getStudentByEmail(session.email);
+  }
   if (customer.year !== accountYear(student)) await updateStudentYear(session, customer.year).catch(() => {});
   if (!planIncludesTshirt(plan)) customer.tshirtSize = '';
   else if (!content.formOptions.tshirtSizes.includes(tshirtSize)) throw httpError(400, 'Please choose your T-shirt size.');
@@ -418,7 +427,7 @@ async function buildFest(body, content, { session, student } = {}) {
   };
 }
 
-const BUILDERS = { merch: buildMerch, membership: buildMembership, fest: buildFest };
+const BUILDERS = { merch: buildMerch, membership: buildMembership, fest: buildFest, topup: buildTopup };
 
 export default route(async (req, res) => {
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
@@ -473,7 +482,10 @@ export default route(async (req, res) => {
   }
   if (!isEmail(record.customer.email)) throw httpError(400, 'Please enter a valid email address.');
 
-  record.createdAt = new Date().toISOString();
+  record.createdAt ||= new Date().toISOString();
+
+  // Only a difference that was paid before without this website hearing of it
+  if (record.status === 'paid') return sendJson(res, 200, { free: true, record: publicReceipt(record) });
 
   // Free (e.g. ISF member fee waiver): confirm straight away.
   if (record.amount === 0) {
@@ -501,7 +513,7 @@ export default route(async (req, res) => {
   record.paymentMode = mode;
   if (record.kind === 'merch') record.fulfilment = 'awaiting_payment';
 
-  if (mode === 'live') {
+  if (mode === 'live' && !record.razorpayOrderId) {
     const order = await createRazorpayOrder({
       amountPaise: Math.round(record.amount * 100),
       receipt: record.id,

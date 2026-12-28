@@ -3,7 +3,7 @@
  *
  * EB interviews on this computer, with made-up people: 5 team heads and 5 other panel members in one
  * interview room, and three candidates in the waiting room. The computer plays all of them: the heads
- * save marks by themselves, and candidates come in when they are admitted. Somebody has to admit them,
+ * save their scorecards by themselves, and candidates come in when they are admitted. Somebody has to admit them,
  * so start as the moderator. You can take the place of anyone from the page this prints, or sign in as
  * them on the demo's own login page (the login codes are printed here instead of being emailed). One
  * more student has not sent the recruitment form yet, so you can try that too.
@@ -21,7 +21,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shownName } from '../src/components/interview/useCallWindow.js';
-import { DEFAULT_POSITIONS, TEAMS, TEAM_NAMES, interviewPanel, officialForm } from '../src/utils/interviewPanel.js';
+import { CARDS, DEFAULT_POSITIONS, SHARED, TEAM_NAMES, interviewPanel, officialForm } from '../src/utils/interviewPanel.js';
 import { DEFAULT_QUESTIONS } from '../src/utils/recruitment.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,7 +45,8 @@ const PANEL = [
   batch: '', org: 'CBIT IETE-ISF', wing: '', initials: name.split(' ').map((w) => w[0]).join(''),
   avatarColor: 'from-iete-600 to-iete-950', availability: '', topics: [], bio: '', linkedin: '', instagram: '', github: '',
 }));
-const HEADS = interviewPanel({ directory: PANEL }).filter((p) => p.isHead);
+const MEMBERS = interviewPanel({ directory: PANEL });
+const HEADS = MEMBERS.filter((p) => p.isHead);
 const CANDIDATES = ['Riya Sharma', 'Aditya Kulkarni', 'Lakshmi Prasad', 'Imran Khan', 'Tanvi Joshi', 'Varun Goud', 'Nisha Patel', 'Sai Teja', 'Harini Raju', 'Dev Mehta', 'Kavya Sri', 'Manoj Kumar'];
 
 /** An accepted second-year member who has not sent the recruitment form yet, to try it out. */
@@ -98,14 +99,14 @@ function demoData() {
       ...(finished && { startedAt: slotAt, finishedAt: slotAt, finishedBy: 'Arjun Varma' }),
     };
     if (!finished) return;
-    HEADS.forEach((p, h) => {
-      const form = officialForm(TEAMS.find((t) => t.id === p.teamId));
+    [...HEADS, MEMBERS.find((p) => p.title === 'Chairperson')].forEach((p, h) => {
+      const form = officialForm(CARDS.find((c) => c.id === p.cardId));
       const marks = Object.fromEntries(form.map((q, k) => [q.id, 2 + ((i * 3 + h * 2 + k * 5) % 7) / 2]));
-      const evaluationId = `${interviewId}__${p.teamId}__${p.id}`;
+      const evaluationId = p.isHead ? `${interviewId}__${p.cardId}__${p.id}` : `${interviewId}__${SHARED.id}`;
       const best = (i + (h % 3 ? 0 : h)) % 5;
       hash['records:evaluation'][evaluationId] = {
         id: evaluationId, kind: 'evaluation', interviewId, round: key, candidateId: id, personId: p.id, by: p.name, title: p.title,
-        forTeam: p.teamId, form, marks, comment: '', team: TEAM_NAMES[best], position: i % 3 ? DEFAULT_POSITIONS[best] : DEFAULT_POSITIONS[5], createdAt: now, updatedAt: now,
+        forTeam: p.cardId, form, marks, comment: '', team: TEAM_NAMES[best], position: i % 3 ? DEFAULT_POSITIONS[best] : DEFAULT_POSITIONS[5], createdAt: now, updatedAt: now,
       };
     });
   });
@@ -196,9 +197,9 @@ function startPage(people, takePlace) {
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Interview demo</title><style>
 body{font:16px/1.5 system-ui;margin:0 auto;padding:1.5rem 1rem 3rem;max-width:46rem;color:#05053a}h1{font-size:1.5rem}h2{font-size:1.05rem;margin:1.5rem 0 .4rem}ul{list-style:none;margin:0;padding:0;border:1px solid #dde}li{display:flex;gap:.6rem;align-items:center;padding:.6rem .9rem}li+li{border-top:1px solid #dde}li span{flex:1}a{background:#0304d2;color:#fff;text-decoration:none;font-weight:600;padding:.55rem .9rem;border-radius:.5rem}a.plain{background:none;color:#0304d2;padding:0}small{color:#555}</style>
 <h1>EB interview demo</h1><p>${process.argv.includes('--alone') ? 'Press a button to join as that person.' : "The ten panel members are already in the interview room and three candidates are in the waiting room, all played by the computer. Press a button to take someone's place."} Open several to be several people.</p>
-<ol><li>Open as <b>Arjun</b>, the moderator, and press Join Interview Room.</li><li>Press <b>Admit Candidate</b> for Riya. Only Riya comes in.</li><li>The five heads save their marks${process.argv.includes('--alone') ? '' : ' by themselves, after 10 to 20 seconds'}. Open as a head to give marks yourself.</li><li>Press <b>Finish Interview</b>. Riya leaves, and everyone else stays.</li><li>Admit Aditya. The heads get a new, empty form by itself.</li></ol>
+<ol><li>Open as <b>Arjun</b>, the moderator, and press Join Interview Room.</li><li>Press <b>Admit Candidate</b> for Riya. Only Riya comes in.</li><li>The five heads save their scorecards${process.argv.includes('--alone') ? '' : ' by themselves, after 10 to 20 seconds'}. Open as a head to give marks yourself.</li><li>As Arjun, open <b>Scorecard</b> next to Candidates: this is the one scorecard of the five others. Fill it in and save it, or press <b>Hand over to someone else</b>${process.argv.includes('--alone') ? '' : ', who then saves it after 10 to 20 seconds'}.</li><li>Press <b>Finish Interview</b>. Riya leaves, and everyone else stays.</li><li>Admit Aditya. Every scorecard is new and empty by itself.</li></ol>
 <p>To try the real login: open <a class="plain" href="http://localhost:${PORT}/login" target="_blank">the login page</a> and type one of the emails below. The code appears in the terminal.</p>
-${group('Moderator: admits candidates and finishes interviews', 'moderator')}${group('Team heads: they evaluate', 'head')}${group('Candidates in the waiting room', 'candidate')}${group('Other panel members: they only ask questions', 'panel')}
+${group('Moderator: admits candidates and finishes interviews', 'moderator')}${group('Team heads: each has a scorecard', 'head')}${group('Candidates in the waiting room', 'candidate')}${group('Other panel members: one scorecard together, with Arjun', 'panel')}
 <h2>Student who can fill in the recruitment form</h2><ul><li><span><b>${NEW_STUDENT.name}</b><br>Accepted member, second year<br><small>${NEW_STUDENT.email}</small></span><a href="http://student.localhost:${PAGE_PORT}/enter-student" target="_blank">Open as ${NEW_STUDENT.name.split(' ')[0]}</a></li></ul><p>After you send the form, this student appears under To schedule in the admin panel and on the heads' dashboards.</p>
 <h2>Recruitment team</h2><p><a href="http://localhost:${PORT}/admin?tab=recruitment" target="_blank">Open the admin panel</a> &nbsp; Password: <b>${PASSWORD}</b></p><p>Interview times, scores, ranking and teams are in EB recruitment. Memberships are accepted in Membership applications.</p></html>`;
   http
@@ -317,7 +318,8 @@ async function crowd({ server }) {
 
 /**
  * What the pages of these people would do: the panel stays in the call and tells the website who they
- * are, heads save marks for whoever is in the room, and candidates wait until they are admitted.
+ * are, heads save marks for whoever is in the room, so does whoever has the shared scorecard, and
+ * candidates wait until they are admitted.
  */
 function play(people, inCall) {
   const playing = new Set(people.map((p) => p.id));
@@ -340,7 +342,7 @@ function play(people, inCall) {
   const panelMember = (person, i) => {
     let now = {};
     let scoring = '';
-    return live(person, 'room', null, async ({ call, active, mine }) => {
+    return live(person, 'room', null, async ({ call, active, mine, shared }) => {
       if (call.room !== now.room) {
         await inCall.leave(person.id);
         const jid = await inCall.enter(person, i, call);
@@ -351,13 +353,14 @@ function play(people, inCall) {
         now = call;
         await inCall.lock(person.id, call.key);
       }
-      if (person.role !== 'head' || active?.state !== 'in' || mine || scoring === active.interviewId) return;
+      const writes = person.role === 'head' || shared?.holder?.id === person.id;
+      if (!writes || active?.state !== 'in' || mine || scoring === active.interviewId) return;
       const { interviewId } = active;
       scoring = interviewId;
       wait(10000 + Math.random() * 10000).then(async () => {
         if (!playing.has(person.id)) return;
-        const { teamId } = HEADS.find((h) => h.id === person.id);
-        const form = officialForm(TEAMS.find((t) => t.id === teamId));
+        const { cardId } = MEMBERS.find((m) => m.id === person.id);
+        const form = officialForm(CARDS.find((c) => c.id === cardId));
         const marks = Object.fromEntries(form.map((q) => [q.id, Math.min(q.max, 2 + Math.round(Math.random() * 6) / 2)]));
         const team = Math.floor(Math.random() * 5);
         await ask(person, 'evaluate', { interviewId, marks, team: TEAM_NAMES[team], position: DEFAULT_POSITIONS[team], comment: `Saved by the computer for ${active.name}.` });

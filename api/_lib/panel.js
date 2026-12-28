@@ -72,15 +72,15 @@ export const panelSignOut = async (req) => [clearPanelCookie(req), ...(await sig
 /* ------------------------------------------------------------------ What the interview page shows */
 
 function publicPerson(person) {
-  return person && { id: person.id, name: person.name, title: person.title, team: person.team, isHead: person.isHead };
+  return person && { id: person.id, name: person.name, title: person.title, team: person.team, isHead: person.isHead, card: person.card };
 }
 
 export const aboutCandidate = (r) =>
   [r.customer?.rollNo, r.customer?.year, r.customer?.branch, r.customer?.section, r.customer?.wing].filter(Boolean).join(' · ');
 
 /**
- * A panel member sees who comes when. A team head also sees who still waits for a time, their own
- * team's form and their own evaluations, never those of the other heads.
+ * A panel member sees who comes when, the scorecard they fill in and what is saved on it, never the
+ * other scorecards. A team head also sees who still waits for a time.
  */
 export async function interviewHome(req) {
   const { person, emails } = await whoIs(req);
@@ -93,7 +93,9 @@ export async function interviewHome(req) {
     signedIn: true,
     person: publicPerson(person),
     details: detailsStatus((await getRecentContent()).directory.find((p) => p.id === person.id)),
-    ...(person.isHead && { form: settings.forms[person.teamId], teams: TEAM_NAMES, positions: settings.positions }),
+    form: settings.forms[person.cardId],
+    teams: TEAM_NAMES,
+    positions: settings.positions,
     interviews: rows
       .sort((a, b) => String(a.slotAt || a.appliedAt).localeCompare(String(b.slotAt || b.appliedAt)))
       .map((r) => ({
@@ -103,19 +105,20 @@ export async function interviewHome(req) {
         slotAt: r.slotAt || '',
         minutes: r.minutes || settings.minutes,
         status: r.status,
-        mine: person.isHead ? ownEvaluation(r.evaluations, person) : null,
+        mine: ownEvaluation(r.evaluations, person),
         answers: r.recruitment.answers,
       })),
   };
 }
 
 export const evaluationView = (e) => ({
-  marks: e.marks, comment: e.comment, team: e.team, position: e.position || '', at: e.updatedAt, byAdmin: Boolean(e.byAdmin),
+  marks: e.marks, comment: e.comment, team: e.team, position: e.position || '', at: e.updatedAt, by: e.by, byAdmin: Boolean(e.byAdmin),
   got: marksOf(e.form, e.marks), max: maxOf(e.form),
 });
 
-function ownEvaluation(evaluations, person) {
-  const e = evaluations.find((x) => x.personId === person.id && x.forTeam === person.teamId);
+/** What is saved on this person's scorecard. The shared one counts for everyone who shares it. */
+export function ownEvaluation(evaluations, person) {
+  const e = evaluations.find((x) => x.forTeam === person.cardId && (!person.isHead || x.personId === person.id));
   return e ? evaluationView(e) : null;
 }
 

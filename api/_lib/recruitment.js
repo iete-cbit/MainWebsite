@@ -11,7 +11,7 @@
 import { clean, httpError } from './http.js';
 import { del, hfind, hget, hgetall, incrWithTtl } from './store.js';
 import { KINDS, saveRecord } from './records.js';
-import { computeMembershipValidity, normalizeEmail, normalizeRollNo } from './memberAuth.js';
+import { computeMembershipValidity, dueOf, normalizeEmail, normalizeRollNo } from './memberAuth.js';
 import { getSettings, ownsRow, roundKey, safeCustomer } from './interviews.js';
 import { normalizeCustomFields, validateAndCleanCustomAnswers } from '../../src/utils/dhyuthi.js';
 import { RECRUITMENT_YEAR } from '../../src/utils/recruitment.js';
@@ -26,6 +26,7 @@ const REFUSED = {
   pending: 'Your membership is not accepted yet. You can fill in the recruitment form once it is.',
   rejected: 'Your membership was not accepted, so you cannot fill in the recruitment form.',
   expired: 'Your membership has expired, so you cannot fill in the recruitment form.',
+  dues: 'Please pay the rest of your membership fee in the Student Portal first.',
   year: 'Executive Board recruitment is only for second-year students.',
 };
 
@@ -47,7 +48,7 @@ function membershipOf(email, apps, active) {
 
 /**
  * Where a signed-in student stands: { state, membership?, form? }.
- * `state` is eligible | submitted | closed | none | pending | rejected | expired | year.
+ * `state` is eligible | submitted | closed | none | pending | rejected | expired | dues | year.
  */
 async function standing(sessionEmail, settings) {
   const email = normalizeEmail(sessionEmail);
@@ -55,6 +56,7 @@ async function standing(sessionEmail, settings) {
   const [apps, active, forms] = await Promise.all([
     hgetall(KINDS.membership), hgetall(KINDS.activeMember), hfind(KINDS.recruitment, 'round', round),
   ]);
+  if ([...apps, ...active].some((m) => dueOf(m) && ownsRow(m, email))) return { state: 'dues' };
   const { state, membership } = membershipOf(email, apps, active);
 
   // Sent already: for this membership, or from another account with the same email or roll number.

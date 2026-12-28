@@ -4,7 +4,7 @@ import { rollYearNote } from '../utils/studyYear';
 
 /**
  * Under a year of study: says when it does not fit the roll number, with a button that corrects it.
- * It never stops anyone, because some students really are in another year. `hint` is added when it offers one.
+ * It only tells: the forms of students refuse such a year themselves. `hint` is added when it offers one.
  */
 export default function YearNote({ onUse, hint, ...about }) {
   const note = rollYearNote(about);
