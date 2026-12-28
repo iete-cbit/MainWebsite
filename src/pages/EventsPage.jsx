@@ -5,8 +5,7 @@ import { useAllEvents, useNow } from '../utils/useEvents';
 import { removeSamples } from '../utils/sampleEvents';
 import EventCalendar from '../components/EventCalendar';
 import EventDialog from '../components/EventDialog';
-import ScrollRevealText from '../components/ScrollRevealText';
-import ScrollRevealImage from '../components/ScrollRevealImage';
+import TextBlock from '../components/TextBlock';
 import PageHero from '../components/PageHero';
 import PageSections from '../components/blocks/PageSections';
 
@@ -55,13 +54,13 @@ export default function EventsPage() {
                 to={`/events/${div.slug}`}
                 className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all flex flex-col"
               >
-                <ScrollRevealImage className="h-40 bg-iete-950 overflow-hidden">
+                <div className="h-40 bg-iete-950 overflow-hidden">
                   <img
                     src={div.heroImage}
                     alt={div.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                </ScrollRevealImage>
+                </div>
                 <div className="p-6 flex-1 flex flex-col">
                   <h2 className="font-display font-bold text-lg text-iete-950 group-hover:text-iete-600 mb-2">
                     {div.shortName}
@@ -83,9 +82,9 @@ export default function EventsPage() {
       <section id="calendar" className="cal-section">
         <div className="cal-wrap">
           <div className="cal-intro">
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
+            <TextBlock as="h2" className="font-display font-extrabold text-2xl sm:text-3xl text-iete-950">
               {t('events.calendar.title')}
-            </ScrollRevealText>
+            </TextBlock>
             {t('events.calendar.text') && <p>{t('events.calendar.text')}</p>}
           </div>
 

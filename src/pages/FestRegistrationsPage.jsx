@@ -26,7 +26,7 @@ import {
 } from '../utils/dhyuthi';
 import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 import PageHero from '../components/PageHero';
 import PageSections from '../components/blocks/PageSections';
 
@@ -343,9 +343,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                   </div>
                 )}
 
-                <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-extrabold text-2xl text-iete-950">
+                <TextBlock as="h2" className="font-display font-extrabold text-2xl text-iete-950">
                   {String(selectedEvent.name)}
-                </ScrollRevealText>
+                </TextBlock>
 
                 {String(selectedEvent.description ?? '').trim() && (
                   <p className="text-sm text-slate-600 leading-relaxed">
@@ -388,9 +388,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
 
                 {rulesList.length > 0 && (
                   <div>
-                    <ScrollRevealText as="h3" variant="unblur-fade" tone="slate" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
+                    <TextBlock as="h3" className="text-xs font-mono-tech uppercase tracking-wider text-slate-500 font-bold mb-3">
                       {t('fest.form.rules')}
-                    </ScrollRevealText>
+                    </TextBlock>
                     <ul className="space-y-2.5">
                       {rulesList.map((r) => (
                         <li key={r} className="flex items-start gap-2.5 text-sm text-slate-600">
@@ -452,9 +452,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         {/* Right: Clean Spacious Form */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-8 space-y-6">
           <div>
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-xl text-iete-950">
+            <TextBlock as="h2" className="font-display font-bold text-xl text-iete-950">
               {t('fest.form.title')}
-            </ScrollRevealText>
+            </TextBlock>
             <p className="text-xs text-slate-500 mt-1">{selectedEvent.name}</p>
           </div>
 

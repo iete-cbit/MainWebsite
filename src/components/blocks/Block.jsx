@@ -4,7 +4,7 @@ import { ArrowRight, Calendar, ChevronDown, MapPin } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import CampusGallery from '../CampusGallery';
 import RichText from '../RichText';
-import ScrollRevealText from '../ScrollRevealText';
+import TextBlock from '../TextBlock';
 import SiteIcon from '../SiteIcon';
 import SmartLink from '../SmartLink';
 import { EventStatus } from '../EventCalendar';
@@ -243,12 +243,12 @@ function Heading({ block }) {
   if (!block.eyebrow && !block.title) return null;
   return (
     <div className="blk-head">
-      <ScrollRevealText as="p" variant="unblur-fade" tone={navy ? 'white' : 'blue'} className="blk-eyebrow">
+      <TextBlock as="p" className="blk-eyebrow">
         {block.eyebrow}
-      </ScrollRevealText>
-      <ScrollRevealText as="h2" variant="undissolve" tone={navy ? 'white' : 'navy'} className="blk-title">
+      </TextBlock>
+      <TextBlock as="h2" className="blk-title">
         {block.title}
-      </ScrollRevealText>
+      </TextBlock>
     </div>
   );
 }

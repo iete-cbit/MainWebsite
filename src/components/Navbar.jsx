@@ -120,7 +120,6 @@ export default function Navbar() {
     ? student.studentAccount?.rollNo || student.profile?.rollNo || student.profile?.email || 'My Portal'
     : '';
   const panel = student?.panel && { page: student.panel.page, label: student.panel.isHead ? 'Team Head Dashboard' : 'Interviews' };
-  const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -130,12 +129,6 @@ export default function Navbar() {
   const topLinks = (navigation.top || []).filter((l) => l.label && isLinkShown(siteData, safeLink(l.to)));
   const { row, measure, fitting } = useFittingItems(items.length, items.map((i) => `${i.label}${i.links.length > 0}`).join('|'));
   const extra = items.slice(fitting);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
 
@@ -173,11 +166,7 @@ export default function Navbar() {
       </div>
 
       {/* Main Sticky Navbar */}
-      <nav
-        className={`transition-all duration-300 bg-white/95 backdrop-blur-md border-b ${
-          scrolled ? 'border-slate-200 shadow-sm py-2.5' : 'border-slate-100 py-3.5'
-        }`}
-      >
+      <nav className="bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm py-2.5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-3 shrink-0">
             <SiteLogo className="w-10 h-10 object-contain" />

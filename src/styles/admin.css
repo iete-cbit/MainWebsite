@@ -1997,17 +1997,6 @@ textarea.adm-input {
   min-width: 0;
 }
 
-/* The scroll animation of headings belongs to the website, so the preview shows plain words */
-.adm-preview .sr-text {
-  opacity: 1 !important;
-  filter: none !important;
-}
-
-.adm-preview .sr-text-span {
-  background: none !important;
-  color: inherit !important;
-}
-
 .adm-preview > div {
   border: 1px solid var(--color-slate-200);
   border-radius: 1rem;

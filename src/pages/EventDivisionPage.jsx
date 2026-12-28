@@ -42,7 +42,7 @@ import { feedbackAddress } from '../utils/feedback';
 import { useEventDivisions, useNow } from '../utils/useEvents';
 import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 
 export default function EventDivisionPage({ onOpenSimulator }) {
   const { divisionSlug } = useParams();
@@ -294,9 +294,9 @@ export default function EventDivisionPage({ onOpenSimulator }) {
             <>
               <div className={`${divisionHighlights.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
                 {String(division.description ?? '').trim() && (
-                  <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="text-slate-600 leading-relaxed text-base mb-8">
+                  <TextBlock as="p" className="text-slate-600 leading-relaxed text-base mb-8">
                     {String(division.description)}
-                  </ScrollRevealText>
+                  </TextBlock>
                 )}
 
                 <div className="space-y-5">
@@ -635,9 +635,9 @@ export default function EventDivisionPage({ onOpenSimulator }) {
               {divisionHighlights.length > 0 && (
                 <aside className="lg:col-span-4">
                   <div className="rounded-2xl bg-iete-50 border border-slate-200 p-7 space-y-4">
-                    <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="font-display font-bold text-base text-iete-950">
+                    <TextBlock as="h3" className="font-display font-bold text-base text-iete-950">
                       Division Highlights
-                    </ScrollRevealText>
+                    </TextBlock>
                     <ul className="space-y-3">
                       {divisionHighlights.map((h) => (
                         <li key={h} className="flex items-start gap-2.5 text-sm text-slate-600">

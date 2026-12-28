@@ -23,7 +23,7 @@ import {
   normalizeStudyYear,
 } from '../utils/pricing';
 import { STUDY_YEARS, withRoll } from '../utils/studyYear';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 import YearNote from '../components/YearNote';
 import SiteIcon from '../components/SiteIcon';
 import PageSections from '../components/blocks/PageSections';
@@ -430,12 +430,12 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section className="mem-section">
         <div className="mem-container">
           <div className="mem-section-head">
-            <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
+            <TextBlock as="span" className="mem-section-kicker">
               {t('membership.benefits.eyebrow')}
-            </ScrollRevealText>
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
+            </TextBlock>
+            <TextBlock as="h2" className="mem-section-title">
               {t('membership.benefits.title')}
-            </ScrollRevealText>
+            </TextBlock>
           </div>
 
           <div className="mem-benefits-grid">
@@ -470,10 +470,10 @@ export default function MembershipPage({ onOpenSimulator }) {
       <section id="apply" className="mem-section mem-section-soft">
         <div className="mem-container">
           <div className="mem-section-head">
-            <ScrollRevealText as="span" variant="unblur-fade" tone="blue" className="mem-section-kicker">
+            <TextBlock as="span" className="mem-section-kicker">
               {t('membership.apply.eyebrow')}
-            </ScrollRevealText>
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mem-section-title">
+            </TextBlock>
+            <TextBlock as="h2" className="mem-section-title">
               {receipt
                 ? 'Application Confirmed'
                 : hasApplied
@@ -483,7 +483,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                 : student.isCbitStudent && studentYear && matchingPlans.length > 0
                 ? 'Complete Your Application'
                 : 'Get Started'}
-            </ScrollRevealText>
+            </TextBlock>
           </div>
 
           {student.loading ? (

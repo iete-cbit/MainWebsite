@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { useText } from '../context/SiteDataContext';
 
 /**
  * Full-width flagship motto band for the About Us page.
  * Features monumental uppercase typography, signal-wave rings,
- * precision diamond beams, staggered masked word reveals,
+ * precision diamond beams, a slow shimmer over the words,
  * cursor-reactive spotlight, and focus-on-hover dimming.
  */
 export default function AboutManifesto() {
@@ -17,28 +17,6 @@ export default function AboutManifesto() {
   }));
   const rows = [words.slice(0, 2), words.slice(2)].map((row) => row.filter((w) => w.text)).filter((row) => row.length);
   const ref = useRef(null);
-  const [inView, setInView] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setInView(true);
-      return undefined;
-    }
-
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-        } else if (entry.boundingClientRect.top > 0) {
-          setInView(false);
-        }
-      },
-      { threshold: 0.2 }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
 
   const handlePointerMove = (e) => {
     const el = ref.current;
@@ -54,7 +32,7 @@ export default function AboutManifesto() {
     <section
       ref={ref}
       onMouseMove={handlePointerMove}
-      className={`abt-manifesto${inView ? ' is-in' : ''}`}
+      className="abt-manifesto"
       aria-label={words.map((w) => w.text).join(' ')}
     >
       <div className="abt-manifesto-grid" aria-hidden="true" />
@@ -80,13 +58,12 @@ export default function AboutManifesto() {
           {rows.map((row, rIdx) => (
             <span key={rIdx} className="abt-manifesto-row">
               {row.map((word) => (
-                <span key={word.key} className="abt-manifesto-mask">
-                  <span
-                    className={`abt-manifesto-word${word.accent ? ' is-accent' : ''}`}
-                    style={{ '--mf-delay': word.delay }}
-                  >
-                    <span className="abt-manifesto-glyph">{word.text}</span>
-                  </span>
+                <span
+                  key={word.key}
+                  className={`abt-manifesto-word${word.accent ? ' is-accent' : ''}`}
+                  style={{ '--mf-delay': word.delay }}
+                >
+                  <span className="abt-manifesto-glyph">{word.text}</span>
                 </span>
               ))}
             </span>

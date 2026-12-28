@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
-import ScrollRevealImage from '../components/ScrollRevealImage';
 import PageSections from '../components/blocks/PageSections';
 
 export default function ProjectsPage() {
@@ -73,13 +72,13 @@ export default function ProjectsPage() {
                 to={`/projects/${wing.slug}`}
                 className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col"
               >
-                <ScrollRevealImage className="h-48 bg-iete-950 overflow-hidden">
+                <div className="h-48 bg-iete-950 overflow-hidden">
                   <img
                     src={wing.image}
                     alt={wing.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                </ScrollRevealImage>
+                </div>
                 <div className="p-7 flex-1 flex flex-col">
                   <span className="text-[11px] font-mono-tech text-iete-600 font-semibold mb-1.5">
                     {wing.projects.length} {t('projects.list.count')}

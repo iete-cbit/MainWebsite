@@ -20,7 +20,7 @@ import {
 import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import { api } from '../utils/api';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 
 const MAX_FILES = 5;
 const MAX_LINKS = 8;
@@ -776,9 +776,9 @@ export default function ProjectPitchPage() {
                 </div>
 
                 <div className="pp-tips-card">
-                  <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="pp-tips-title">
+                  <TextBlock as="h3" className="pp-tips-title">
                     What happens next
-                  </ScrollRevealText>
+                  </TextBlock>
                   <ul className="pp-tips-list">
                     {t.list('projects.pitch.steps', { email: displayEmail }).map((step, i) => (
                       <li key={i}>

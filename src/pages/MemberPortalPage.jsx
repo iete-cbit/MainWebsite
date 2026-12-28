@@ -38,7 +38,7 @@ import { feedbackAddress } from '../utils/feedback';
 import { CBIT_FULL_NAME } from '../utils/collegeValidation';
 import { STUDY_YEARS, rollYearNote, withRoll } from '../utils/studyYear';
 import CollegePicker from '../components/CollegePicker';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import SiteLogo from '../components/SiteLogo';
 import YearNote from '../components/YearNote';
@@ -2128,9 +2128,9 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {/* Membership History (if renewed) */}
         {showMembership && olderMemberships.length > 0 && (
           <section className="mp-card mp-no-print">
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="mp-card-title">
+            <TextBlock as="h2" className="mp-card-title">
               Past Membership Records
-            </ScrollRevealText>
+            </TextBlock>
             <div className="mp-list">
               {olderMemberships.map((rec) => (
                 <div key={rec.id} className="mp-list-row">
@@ -2448,12 +2448,12 @@ export default function MemberPortalPage({ cartCount, onOpenCart }) {
         {!isMember && data.isCbitStudent && (
           <div className="mp-join-banner mp-no-print">
             <div>
-              <ScrollRevealText as="h3" variant="undissolve" tone="navy" className="mp-join-title">
+              <TextBlock as="h3" className="mp-join-title">
                 {t('shared.portal.joinTitle')}
-              </ScrollRevealText>
-              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="mp-join-desc">
+              </TextBlock>
+              <TextBlock as="p" className="mp-join-desc">
                 {t('shared.portal.joinText')}
-              </ScrollRevealText>
+              </TextBlock>
             </div>
             <Link to="/membership" className="mp-btn mp-btn-primary">
               {t('shared.portal.joinButton')} <ArrowRight size={15} />

@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import WelcomeSection from '../components/WelcomeSection';
-import ScrollRevealText from '../components/ScrollRevealText';
-import ScrollRevealImage from '../components/ScrollRevealImage';
+import TextBlock from '../components/TextBlock';
 import AboutManifesto from '../components/AboutManifesto';
 import SiteIcon from '../components/SiteIcon';
 import SiteLogo from '../components/SiteLogo';
@@ -16,9 +15,9 @@ function Head({ id, wide, children }) {
   return (
     <div className={`abt-head${wide ? ' abt-head--wide' : ''}`}>
       {t(`about.${id}.eyebrow`) && <p className="abt-eyebrow">{t(`about.${id}.eyebrow`)}</p>}
-      <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="abt-heading">
+      <TextBlock as="h2" className="abt-heading">
         {t(`about.${id}.title`)}
-      </ScrollRevealText>
+      </TextBlock>
       <span className="abt-rule" aria-hidden="true" />
       {children}
     </div>
@@ -29,17 +28,17 @@ function Paragraphs({ id }) {
   return useText()
     .paragraphs(`about.${id}.text`)
     .map((text, i) => (
-      <ScrollRevealText key={i} as="p" variant="unblur-grow" tone="slate" className="abt-body">
+      <TextBlock key={i} as="p" className="abt-body">
         {text}
-      </ScrollRevealText>
+      </TextBlock>
     ));
 }
 
 function CardTitle({ children }) {
   return (
-    <ScrollRevealText as="h3" variant="unblur-fade" tone="navy" className="abt-subheading">
+    <TextBlock as="h3" className="abt-subheading">
       {children}
-    </ScrollRevealText>
+    </TextBlock>
   );
 }
 
@@ -66,15 +65,15 @@ export default function AboutPage() {
 
             <aside className="abt-identity-card">
               <div className="abt-identity-top">
-                <ScrollRevealImage className="abt-identity-logo-wrap">
+                <div className="abt-identity-logo-wrap">
                   <SiteLogo alt="IETE Official Logo" className="abt-identity-logo" />
-                </ScrollRevealImage>
+                </div>
 
                 {(mottoSanskrit || mottoEnglish) && (
                   <div>
-                    <ScrollRevealText as="div" variant="unblur-fade" tone="blue" className="abt-motto-label">
+                    <TextBlock as="div" className="abt-motto-label">
                       {t('about.overview.mottoLabel')}
-                    </ScrollRevealText>
+                    </TextBlock>
                     {mottoSanskrit && <div className="abt-motto-sanskrit">{mottoSanskrit}</div>}
                     {mottoEnglish && <div className="abt-motto-english">&ldquo;{mottoEnglish}&rdquo;</div>}
                   </div>
@@ -114,9 +113,9 @@ export default function AboutPage() {
           <Head id="purpose" wide />
           <div className="abt-prose">
             <Paragraphs id="purpose" />
-            <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body abt-body--lead">
+            <TextBlock as="p" className="abt-body abt-body--lead">
               {t('about.purpose.listIntro')}
-            </ScrollRevealText>
+            </TextBlock>
           </div>
 
           <ul className="abt-initiatives-grid">
@@ -135,9 +134,9 @@ export default function AboutPage() {
 
           {t('about.purpose.closing') && (
             <div className="abt-callout">
-              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-body">
+              <TextBlock as="p" className="abt-body">
                 {t('about.purpose.closing')}
-              </ScrollRevealText>
+              </TextBlock>
             </div>
           )}
         </div>
@@ -162,9 +161,9 @@ export default function AboutPage() {
         <div className="abt-container">
           <div className="abt-split-grid">
             <Head id="mission">
-              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="abt-mission-intro">
+              <TextBlock as="p" className="abt-mission-intro">
                 {t('about.mission.text')}
-              </ScrollRevealText>
+              </TextBlock>
             </Head>
 
             <div className="abt-split-body">

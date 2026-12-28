@@ -4,7 +4,7 @@ import { ArrowLeft, MapPin, Clock, CheckCircle2, Rocket } from 'lucide-react';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile } from '../utils/useStudentProfile';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
-import ScrollRevealText from '../components/ScrollRevealText';
+import TextBlock from '../components/TextBlock';
 
 export default function WingDetailPage() {
   const { wingSlug } = useParams();
@@ -99,13 +99,13 @@ export default function WingDetailPage() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid lg:grid-cols-12 gap-12">
         <div className={`${showSidebar ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-12`}>
           <div className="space-y-4">
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-2xl text-iete-950">
+            <TextBlock as="h2" className="font-display font-bold text-2xl text-iete-950">
               {t('projects.wing.overview')}
-            </ScrollRevealText>
+            </TextBlock>
             {String(wing.overview ?? '').trim() && (
-              <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="text-slate-600 leading-relaxed text-base">
+              <TextBlock as="p" className="text-slate-600 leading-relaxed text-base">
                 {String(wing.overview)}
-              </ScrollRevealText>
+              </TextBlock>
             )}
             {wingTools.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
@@ -125,9 +125,9 @@ export default function WingDetailPage() {
           </div>
 
           <div className="space-y-6">
-            <ScrollRevealText as="h2" variant="undissolve" tone="navy" className="font-display font-bold text-2xl text-iete-950">
+            <TextBlock as="h2" className="font-display font-bold text-2xl text-iete-950">
               {t('projects.wing.projects')}
-            </ScrollRevealText>
+            </TextBlock>
             <div className="space-y-5">
               {wing.projects.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-iete-50 p-8 sm:p-10 text-center space-y-3">
@@ -179,9 +179,9 @@ export default function WingDetailPage() {
                     )}
                     <h3 className="font-display font-bold text-xl text-iete-950">{proj.title}</h3>
                     {String(proj.summary ?? '').trim() && (
-                      <ScrollRevealText as="p" variant="unblur-grow" tone="slate" className="text-sm text-slate-600 leading-relaxed">
+                      <TextBlock as="p" className="text-sm text-slate-600 leading-relaxed">
                         {String(proj.summary)}
-                      </ScrollRevealText>
+                      </TextBlock>
                     )}
                     {projStack.length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-1">

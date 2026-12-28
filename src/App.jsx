@@ -6,7 +6,6 @@ import CartDrawer from './components/CartDrawer';
 import ChatTab from './components/ChatTab';
 import RazorpayModal from './components/RazorpayModal';
 import IntroScreen from './components/IntroScreen';
-import ScrollRevealFilters from './components/ScrollRevealFilters';
 import SiteHead from './components/SiteHead';
 import SiteNotice from './components/SiteNotice';
 import HiddenPage from './components/HiddenPage';
@@ -137,7 +136,6 @@ export default function App() {
       <div className={`${isChats ? 'cht-app' : isInterview ? 'ivr-app' : 'min-h-screen'} flex flex-col bg-white text-iete-950`}>
         <ScrollToTop />
         <SiteHead />
-        {!isAdminRoute && <ScrollRevealFilters />}
         {openedOnHome && <IntroScreen />}
         {!isAdminRoute && !isInterview && <Navbar />}
 

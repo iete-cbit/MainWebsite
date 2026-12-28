@@ -260,19 +260,19 @@
 }
 
 /* Title, text and buttons arrive one after another, from the side the photos come from */
-.is-seen .sym-caption-box.is-active > * {
+.sym-caption-box.is-active > * {
   animation: sym-caption-in 750ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.is-seen .sym-caption-box.is-active > :nth-child(2) {
+.sym-caption-box.is-active > :nth-child(2) {
   animation-delay: 340ms;
 }
 
-.is-seen .sym-caption-box.is-active > :nth-child(3) {
+.sym-caption-box.is-active > :nth-child(3) {
   animation-delay: 420ms;
 }
 
-.is-seen .sym-caption-box.is-active > :nth-child(4) {
+.sym-caption-box.is-active > :nth-child(4) {
   animation-delay: 500ms;
 }
 
@@ -352,22 +352,6 @@
   border-bottom-color: var(--color-iete-600);
 }
 
-/* ---------------- First appearance: the box turns into place when scrolled to ---------------- */
-
-.sym-show,
-.sym-text {
-  transition: opacity 800ms ease;
-}
-
-.sym-hero:not(.is-seen) .sym-show,
-.sym-hero:not(.is-seen) .sym-text {
-  opacity: 0;
-}
-
-.sym-hero:not(.is-seen) .sym-ring {
-  transform: translateZ(calc(var(--radius) * -1.5)) rotateY(80deg);
-}
-
 /* ---------------- Phones and small tablets: text goes below the photo ---------------- */
 
 @media (max-width: 56rem) {
@@ -394,8 +378,7 @@
  * over the old ones.
  */
 @media (prefers-reduced-motion: reduce) {
-  .sym-ring,
-  .sym-hero:not(.is-seen) .sym-ring {
+  .sym-ring {
     transform: translateZ(calc(var(--radius) * -1)) rotateY(calc(var(--turn) * -90deg));
     transition: none;
   }
@@ -405,7 +388,7 @@
     animation: sym-fade-in 700ms ease;
   }
 
-  .is-seen .sym-caption-box.is-active > * {
+  .sym-caption-box.is-active > * {
     animation-name: sym-fade-in;
   }
 

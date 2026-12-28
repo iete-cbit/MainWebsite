@@ -42,14 +42,13 @@ function Face({ slides, index, side, fresh }) {
 
 /**
  * Home page photo carousel: a box of four photos that makes a quarter turn per slide, with the text
- * about the photo beside it. It starts, and keeps moving, only while it is on screen.
+ * about the photo beside it. The slides change by themselves only while it is on screen.
  */
 export default function HeroCarousel({ slides, heading }) {
   const count = slides.length;
   // `turn` counts quarter turns and never wraps, so the box always turns the short way round.
   // `dir` is 1 when moving forwards and -1 backwards.
   const [{ active, turn, dir, back }, setSlide] = useState({ active: 0, turn: 0, dir: 1, back: 2 });
-  const [seen, setSeen] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
   const [paused, setPaused] = useState(false);
   const reducedMotion = useReducedMotion();
@@ -77,9 +76,7 @@ export default function HeroCarousel({ slides, heading }) {
     const observer = new IntersectionObserver(
       (entries) => {
         // Several reports can arrive together; only the last one is still true
-        const visible = entries[entries.length - 1].isIntersecting;
-        setOnScreen(visible);
-        if (visible) setSeen(true);
+        setOnScreen(entries[entries.length - 1].isIntersecting);
       },
       { threshold: 0.2 }
     );
@@ -120,7 +117,7 @@ export default function HeroCarousel({ slides, heading }) {
   return (
     <section
       ref={heroRef}
-      className={`sym-hero${seen ? ' is-seen' : ''}${isPlaying ? ' is-playing' : ''}`}
+      className={`sym-hero${isPlaying ? ' is-playing' : ''}`}
       aria-label="Featured highlights"
       style={{ '--slide-time': `${SLIDE_MS}ms` }}
     >
