@@ -3,7 +3,7 @@
  * Works identically for new events (separate date/duration/time/venue/fee fields)
  * and older events saved before the upgrade (combined `date` and `format` strings).
  */
-import { eventRange } from './eventSchedule.js';
+import { daysBetween, eventRange } from './eventSchedule.js';
 
 function parseIsoDate(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return null;
@@ -41,8 +41,36 @@ export function formatEventDate(evt) {
   return legacy.includes('·') ? legacy.split('·')[0].trim() : legacy;
 }
 
+/**
+ * How long an event is, from its dates and times: "2 Days", "24 Hours", "Full Day" or "3 Hours".
+ * '' when they do not say, such as when only the first day is known.
+ */
+export function durationFrom(evt) {
+  const range = evt?.startDate ? eventRange(evt) : null;
+  if (!range) return '';
+  const days = daysBetween(range.start, range.end) + 1;
+  const minutesOf = (time) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(time || ''));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+  };
+  const from = minutesOf(evt.startTime);
+  const to = minutesOf(evt.endTime);
+  // Through the night, such as from 6 PM to 10 AM
+  const overnight = days === 2 && !evt.endDate && to <= from;
+  if (days > 1 && !overnight) return `${days} Days`;
+  const long = to - from + (overnight ? 24 * 60 : 0);
+  if (!(long > 0)) return '';
+  if (!overnight && long >= 6 * 60) return 'Full Day';
+  const hours = Math.floor(long / 60);
+  const rest = long % 60;
+  return [hours && `${hours} ${hours === 1 ? 'Hour' : 'Hours'}`, rest && `${rest} Min`].filter(Boolean).join(' ');
+}
+
+/** What was typed only counts when the dates and times do not say it. */
 export function formatEventDuration(evt) {
   if (!evt) return '';
+  const known = durationFrom(evt);
+  if (known) return known;
   if (evt.duration) return String(evt.duration).trim();
   const legacy = String(evt.date || '').trim();
   if (legacy.includes('·')) return legacy.split('·').slice(1).join('·').trim();
@@ -62,20 +90,6 @@ export function formatDeadline(evt) {
   return fmtShortDate(evt.registrationDeadline) || String(evt.registrationDeadline).trim();
 }
 
-/** Builds compact combined `date` / `format` summary strings for legacy displays. */
-export function buildCompactDate(form) {
-  const datePart = formatEventDate(form);
-  const durPart = String(form.duration || '').trim();
-  return [datePart, durPart].filter(Boolean).join(' · ');
-}
-
-export function buildCompactFormat(form) {
-  return [form.capacity, form.teamSize, form.mode]
-    .map((v) => String(v || '').trim())
-    .filter(Boolean)
-    .join(' · ') || String(form.format || '').trim();
-}
-
 /**
  * Splits an older event (with combined `date: "18–19 Jan 2027 · 2 Days"` or
  * `format: "60 Seats · KiCad + Soldering"`) into separate admin editor fields.
@@ -91,9 +105,11 @@ export function normalizeEventForEditor(evt = {}) {
     if (parts[0]) eventDateText = parts[0];
     if (!duration && parts[1]) duration = parts.slice(1).join(' · ');
   }
+  // "2 Days" without a last day: the last day says the same
+  const range = startDate && !endDate ? eventRange({ startDate, duration }) : null;
+  if (range && range.end > range.start) endDate = range.end;
 
   let capacity = evt.capacity || '';
-  let format = evt.format || '';
   if (!capacity && evt.format) {
     const parts = String(evt.format).split('·').map((s) => s.trim()).filter(Boolean);
     if (parts[0] && /seat|participant|attendee|student|team|open/i.test(parts[0])) {
@@ -136,10 +152,8 @@ export function normalizeEventForEditor(evt = {}) {
     thingsToBring: evt.thingsToBring || '',
     agendaText: Array.isArray(evt.agenda) ? evt.agenda.join('\n') : '',
     contactInfo: evt.contactInfo || '',
-    format,
     festLinkedId: evt.festLinkedId || '',
     registrationOpen: evt.registrationOpen !== false,
-    whatsappLink: evt.whatsappLink || '',
     groupLinks: Array.isArray(evt.groupLinks) ? evt.groupLinks : [],
     instructions: evt.instructions || '',
     images: Array.isArray(evt.images) ? evt.images : [],
@@ -148,12 +162,9 @@ export function normalizeEventForEditor(evt = {}) {
 
 export function formatEventFeeBadge(evt) {
   if (!evt) return '';
-  if (evt.fee && String(evt.fee).trim()) return String(evt.fee).trim();
-  if (evt.standardFee !== undefined && evt.standardFee !== null && evt.standardFee !== '') {
-    const std = Math.max(0, Number(evt.standardFee) || 0);
-    return std === 0 ? 'Free' : `₹${std}`;
-  }
-  return '';
+  if (hasStructuredPricing(evt)) return Number(evt.standardFee) === 0 ? 'Free' : `₹${Number(evt.standardFee)}`;
+  // Older events had a text such as "Free" only
+  return String(evt.fee || '').trim();
 }
 
 export function hasStructuredPricing(evt) {

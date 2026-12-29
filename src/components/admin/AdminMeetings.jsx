@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Ban, CalendarPlus, Check, ChevronDown, Copy, Link2, Link2Off, MessageCircle, Pencil, RefreshCw, Send, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CalendarPlus, Check, ChevronDown, ChevronUp, Copy, Link2, Link2Off, Mail, MessageCircle, Pencil, RefreshCw, Send, Undo2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useNow } from '../../utils/useEvents';
 import {
   OPENS_BEFORE, STAGE_WORDS, endOf, guestPath, lengthInWords, meetingDay, meetingHours, meetingStage, meetingTime, opensAt, startOf,
 } from '../../utils/meetings';
 import { useDelete } from './DeleteRecords';
-import { Actions, Badge, Button, EditorForm, Field, PageHeader, Tabs } from './AdminUI';
+import { Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickList, PickRow, Tabs, Task } from './AdminUI';
 import { useAddress } from './QrCodes';
 import { fmtDay, fromIstInput, toIstInput, todayIst } from './memberHelpers';
 
@@ -54,7 +54,7 @@ function MeetingForm({ meeting, groups, onSave, onClose }) {
   return (
     <EditorForm
       title={meeting ? 'Change meeting' : 'Schedule a meeting'}
-      note="The video call is made for you. Members open it with the Join Meeting button on their dashboard, so there is no link to send around. For someone else, press Share link afterwards."
+      note="The video call is made for you. Members open it with the Join Meeting button on their dashboard, so there is no link to send around. For someone else, make a link afterwards: press Open, then Link for guests."
       saveLabel={saving ? 'Saving...' : meeting ? 'Save changes' : 'Schedule meeting'}
       onCancel={onClose}
       onSubmit={(e) => (saving ? e.preventDefault() : submit(e))}
@@ -179,78 +179,116 @@ function GuestLink({ meeting: m, busy, showToast, onStop }) {
   );
 }
 
+/** One meeting: when it is, how far its emails are, the button for the next email, and the rest behind "Open". */
 function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, showToast, onRemind, onCheck, onShare, onEdit, onCancel, onDelete }) {
   const [open, setOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [part, setPart] = useState('emails');
   const stage = meetingStage(m, now);
   const past = isPast(m, now);
   const cancelled = stage === 'cancelled';
   const button = reminderButton(m, now);
   const nobody = !m.mail.people.some((p) => p.state !== 'no-email');
+  const canShare = !past && !cancelled;
+  const shown = canShare ? part : 'emails';
 
   const remind = (again) => {
     const question = again ? `Everyone has got this email already. Send “${m.title}” to all of them once more?` : button.ask;
     if (!question || window.confirm(question)) onRemind(m, again ? m.mail.sentAt : '');
   };
-  const canShare = !past && !cancelled;
-  const share = async () => {
-    if (sharing && m.guestKey) return setSharing(false);
-    if (m.guestKey || (await onShare(m, true))) setSharing(true);
-    return undefined;
-  };
-  const stop = async () => {
-    if (!window.confirm('Turn off this link? Nobody can join with it any more. Guests who are in the call right now stay in it. You can share a new link later.')) return;
-    if (await onShare(m, false)) setSharing(false);
-  };
-  const show = () => {
+  const stop = () =>
+    window.confirm('Turn off this link? Nobody can join with it any more. Guests who are in the call right now stay in it. You can share a new link later.') && onShare(m, false);
+  const toggle = () => {
     setOpen(!open);
     if (!open && m.mail.sentAt) onCheck(m);
   };
 
   return (
-    <div className="adm-item is-top">
-      <div className="adm-item-body is-top">
-        <div className="adm-mt">
-          <h3>{m.title} <Badge tone={TONES[stage]}>{STAGE_WORDS[stage]}</Badge></h3>
-          <p><strong>{meetingDay(startOf(m))}</strong>, {meetingHours(m)} ({lengthInWords(m.minutes)})</p>
-          {m.about && <p className="adm-mt-about">{m.about}</p>}
+    <PickRow
+      name={m.title}
+      title={(
+        <>
+          <div className="adm-cell-line"><strong>{m.title}</strong></div>
+          <div>{fmtDay(startOf(m))}, {meetingHours(m)} ({lengthInWords(m.minutes)})</div>
+        </>
+      )}
+      info={(
+        <>
           <MailLine meeting={m} now={now} />
-          {canShare && m.guestKey && !sharing && <p className="adm-muted">The link for guests is on.</p>}
-          <button type="button" className="adm-link adm-mt-open" aria-expanded={open} onClick={show}>
-            <ChevronDown aria-hidden="true" /> {open ? 'Hide members' : 'Email status of each member'}
-          </button>
-        </div>
+          {canShare && m.guestKey && <p className="adm-muted">The link for guests is on.</p>}
+        </>
+      )}
+      status={<Badge tone={TONES[stage]}>{STAGE_WORDS[stage]}</Badge>}
+      action={!past && (
+        <Button
+          size="sm"
+          variant={button.main && !nobody && canEmail ? 'primary' : 'secondary'}
+          icon={button.done ? Check : Send}
+          disabled={Boolean(busy) || button.done || !canEmail || nobody}
+          title={canEmail ? undefined : 'Emails are not set up on this server yet'}
+          onClick={() => remind(false)}
+          aria-label={`${button.label}: ${m.title}`}
+        >
+          {busy === 'send' ? 'Sending...' : button.label}
+        </Button>
+      )}
+      open={open}
+      onOpen={toggle}
+    >
+      <div className="adm-panel adm-person">
+        <OpenHead name={m.title} busy={Boolean(busy)} onDelete={() => onDelete(m)} />
+        {m.about && <p className="adm-letter">{m.about}</p>}
+        {!past && (
+          <div className="adm-person-do">
+            <Button size="sm" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>
+            <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
+              {cancelled ? 'Bring back' : 'Cancel meeting'}
+            </Button>
+          </div>
+        )}
+        <Tabs
+          label={`About ${m.title}`}
+          value={shown}
+          onChange={setPart}
+          items={[{ id: 'emails', label: 'Email status of each member' }, ...(canShare ? [{ id: 'guests', label: 'Link for guests' }] : [])]}
+        />
+        {shown === 'emails'
+          ? <Delivery meeting={m} now={now} canEmail={canEmail} busy={busy} onCheck={() => onCheck(m)} onAgain={() => remind(true)} setPlace={setPlace} />
+          : m.guestKey
+            ? <GuestLink meeting={m} busy={busy} showToast={showToast} onStop={stop} />
+            : (
+              <div className="adm-person-told">
+                <p>For someone outside the Core Committee. Anyone with the link can join this one meeting, without an account.</p>
+                <Button size="sm" icon={Link2} disabled={Boolean(busy)} onClick={() => onShare(m, true)}>Make a link</Button>
+              </div>
+            )}
       </div>
-      <Actions stack>
-        {!past && (
-          <Button
-            size="sm"
-            className={canShare ? 'adm-first' : undefined}
-            variant={button.main && !nobody && canEmail ? 'primary' : 'secondary'}
-            icon={button.done ? Check : Send}
-            disabled={Boolean(busy) || button.done || !canEmail || nobody}
-            title={canEmail ? undefined : 'Emails are not set up on this server yet'}
-            onClick={() => remind(false)}
-            aria-label={`${button.label}: ${m.title}`}
-          >
-            {busy === 'send' ? 'Sending...' : button.label}
-          </Button>
-        )}
-        {canShare && (
-          <Button size="sm" icon={Link2} disabled={Boolean(busy)} aria-expanded={Boolean(sharing && m.guestKey)} onClick={share} aria-label={`Share a guest link for ${m.title}`}>
-            {sharing && m.guestKey ? 'Hide link' : 'Share link'}
-          </Button>
-        )}
-        {!past && (
-          <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
-            {cancelled ? 'Bring back' : 'Cancel meeting'}
-          </Button>
-        )}
-        {!past && <Button size="sm" className="adm-half" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>}
-        <Button size="sm" className={past ? undefined : 'adm-half'} variant="danger" icon={Trash2} disabled={Boolean(busy)} onClick={() => onDelete(m)} aria-label={`Delete ${m.title}`}>Delete</Button>
-      </Actions>
-      {canShare && sharing && m.guestKey && <GuestLink meeting={m} busy={busy} showToast={showToast} onStop={stop} />}
-      {open && <Delivery meeting={m} now={now} canEmail={canEmail} busy={busy} onCheck={() => onCheck(m)} onAgain={() => remind(true)} setPlace={setPlace} />}
+    </PickRow>
+  );
+}
+
+/** Members who cannot be reached: one line, and the list only when the admin asks for it. */
+function NoEmail({ people, setPlace }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="adm-card">
+      <Task
+        title={people.length === 1 ? `${people[0].name} has no email` : `${people.length} members have no email`}
+        text="They get no reminder and cannot sign in to join."
+      >
+        {people.length === 1
+          ? <Button icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: people[0].id })} aria-label={`Add an email for ${people[0].name}`}>Add email</Button>
+          : <Button icon={open ? ChevronUp : ChevronDown} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide them' : 'Show them'}</Button>}
+      </Task>
+      {open && people.length > 1 && (
+        <ul className="adm-pnl-list">
+          {people.map((p) => (
+            <li key={p.id}>
+              <div><strong>{p.name}</strong></div>
+              <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: p.id })} aria-label={`Add an email for ${p.name}`}>Add email</Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -363,27 +401,17 @@ export function MeetingsAdmin({ setPlace, showToast }) {
     <>
       <PageHeader
         title="Meetings"
-        text={`Online meetings for ${board ? board.groups.map((g) => `the ${one(g.people.length, `${g.name} member`)}`).join(' and ') : 'the Core Committee'} under People. They sign in on the website and press Join Meeting. Send the reminder about ${OPENS_BEFORE} minutes before.`}
+        text={`Online meetings for ${board ? board.groups.map((g) => `the ${one(g.people.length, `${g.name} member`)}`).join(' and ') : 'the Core Committee'} under People. Send the reminder about ${OPENS_BEFORE} minutes before. They sign in and press Join Meeting.`}
       >
         <Button icon={RefreshCw} spin={loading} onClick={refresh}>Refresh</Button>
         <Button variant="primary" icon={CalendarPlus} disabled={!board} onClick={() => setEditing({})}>Schedule meeting</Button>
       </PageHeader>
       {editing && <MeetingForm key={editing.id || 'new'} meeting={editing.id ? editing : null} groups={board.groups} onSave={save} onClose={() => setEditing(null)} />}
       {error && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>}
-      {board && !board.canEmail && <div className="adm-card"><p className="adm-warn">Emails are not set up on this server, so reminders cannot be sent. Members still see their meetings when they sign in.</p></div>}
-      {noEmail.length > 0 && (
-        <div className="adm-card">
-          <p className="adm-warn"><strong>{noEmail.length === 1 ? 'This member has no email' : 'These members have no email'}</strong>, so they get no reminder and cannot sign in:</p>
-          <ul className="adm-pnl-list">
-            {noEmail.map((p) => (
-              <li key={p.id}>
-                <div><strong>{p.name}</strong></div>
-                <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: p.id })} aria-label={`Add an email for ${p.name}`}>Add email</Button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {board && !board.canEmail && (
+        <p className="adm-problem is-warning"><Mail aria-hidden="true" /> Emails are not set up on this server, so reminders cannot be sent. Members still see their meetings when they sign in.</p>
       )}
+      {noEmail.length > 0 && <NoEmail people={noEmail} setPlace={setPlace} />}
       <Tabs
         label="Show meetings"
         value={show}
@@ -393,7 +421,7 @@ export function MeetingsAdmin({ setPlace, showToast }) {
       {!shown.length ? (
         <div className="adm-list adm-empty">{!board ? (error ? 'Not loaded.' : 'Loading...') : show === 'past' ? 'No past meetings yet.' : 'No meeting is planned. Press “Schedule meeting” to add one.'}</div>
       ) : (
-        <div className="adm-list">
+        <PickList badges hasAction={show === 'ahead'} className="is-meetings">
           {shown.map((m) => (
             <MeetingRow
               key={m.id}
@@ -411,7 +439,7 @@ export function MeetingsAdmin({ setPlace, showToast }) {
               onDelete={(x) => del.ask([{ id: x.id, name: x.title }])}
             />
           ))}
-        </div>
+        </PickList>
       )}
       {del.dialog}
     </>

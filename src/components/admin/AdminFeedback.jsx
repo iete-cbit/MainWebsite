@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Download, EyeOff, Lock, LockOpen, Mail, MessageSquareText, RefreshCw, Send, Star, Trash2, X } from 'lucide-react';
+import { Download, EyeOff, Lock, LockOpen, Mail, MessageSquareText, RefreshCw, Send, Star, X } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { DEFAULT_QUESTIONS, OPEN_DAYS, RATING_WORDS, STARS, feedbackAddress, tally } from '../../utils/feedback';
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import { QrButton } from './QrCodes';
-import { Actions, Badge, BulkBar, Button, EditorForm, Field, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
+import { BackLink, Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickBar, PickList, PickRow, SearchBar, Tabs, Task } from './AdminUI';
+import { StatusSelect } from './Status';
 import { fmtShortDate, toCsv } from './memberHelpers';
 import { leaveOk } from './unsaved';
 
@@ -22,19 +23,12 @@ function StateBadge({ event }) {
   return <Badge tone="info">{event.endsAt ? 'Opens after the event' : 'Not open yet'}</Badge>;
 }
 
-/** Opens or closes feedback by hand. */
-function OpenButton({ event, size, busy, onSave }) {
-  const isOpen = event.state === 'open';
-  return (
-    <Button size={size} icon={isOpen ? Lock : LockOpen} disabled={busy} onClick={() => onSave({ mode: isOpen ? 'closed' : 'open' })}>
-      {isOpen ? 'Close feedback' : 'Open feedback'}
-    </Button>
-  );
-}
-
-const FeedbackQr = ({ event, size }) => (
-  <QrButton size={size} path={feedbackAddress(event.id)} name={`Feedback: ${event.name}`} caption={`How was ${event.name}?`} />
-);
+/** What the admin can choose by hand. Before the event it can also just wait. */
+const stateChoices = (event) => [
+  ...(event.state === 'before' ? [['before', event.endsAt ? 'Opens by itself' : 'Not open yet', 'info']] : []),
+  ['open', 'Open', 'ok'],
+  ['closed', 'Closed', undefined],
+];
 
 /* ---------------------------------------------------------------- the questions */
 
@@ -81,11 +75,19 @@ const inOrder = (a, b) => {
   return rank(a) === 2 ? (a.endsAt || Infinity) - (b.endsAt || Infinity) || a.name.localeCompare(b.name) : b.endsAt - a.endsAt || a.name.localeCompare(b.name);
 };
 
+const FILTERS = [
+  { id: 'all', label: 'All events', has: () => true },
+  { id: 'open', label: 'Open now', has: (e) => !e.gone && e.state === 'open' },
+  { id: 'before', label: 'Not open yet', has: (e) => !e.gone && e.state === 'before' },
+  { id: 'closed', label: 'Closed', has: (e) => e.gone || e.state === 'closed' },
+];
+
 function EventList({ showToast, onOpen }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [editing, setEditing] = useState(false);
+  const [filter, setFilter] = useState('all');
 
   const load = useCallback(async () => {
     setBusy('load');
@@ -123,11 +125,12 @@ function EventList({ showToast, onOpen }) {
   };
 
   const events = data ? [...data.events].sort(inOrder) : [];
+  const shown = events.filter(FILTERS.find((f) => f.id === filter).has);
   return (
     <>
       <PageHeader
         title="Event feedback"
-        text={`Feedback opens by itself when an event is over and closes after ${OPEN_DAYS} days. Whoever took part finds it on their dashboard, with the QR code, or through your email.`}
+        text={`Feedback opens by itself when an event is over and closes after ${OPEN_DAYS} days. Press Results for the answers, the QR code and the emails of an event.`}
       >
         <Button icon={RefreshCw} spin={busy === 'load'} onClick={load}>Refresh</Button>
         <Button icon={MessageSquareText} disabled={!data} onClick={() => setEditing(true)}>Change questions</Button>
@@ -136,32 +139,33 @@ function EventList({ showToast, onOpen }) {
       {error ? (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
       ) : !events.length ? (
-        <div className="adm-list adm-empty">{data ? 'No events yet. Add one under Events or DHYUTHI fest.' : 'Loading...'}</div>
+        <div className="adm-list adm-empty">{data ? 'No events yet. Add one under Events or the fest.' : 'Loading...'}</div>
       ) : (
-        <div className="adm-list">
-          {events.map((e) => (
-            <div key={e.id} className="adm-item">
-              <div className="adm-item-body">
-                <div>
-                  <h3>{e.name}</h3>
-                  <div className="adm-event-sub">
-                    {[
-                      e.date || 'No date',
-                      e.people || e.answered ? `${e.answered} of ${Math.max(e.people, e.answered)} answered` : 'nobody registered',
-                      e.average !== null && `${outOfFive(e.average)} of 5 stars`,
-                    ].filter(Boolean).join(' · ')}
-                  </div>
-                </div>
-                <span className="adm-event-badges"><StateBadge event={e} /></span>
-              </div>
-              <Actions>
-                <Button size="sm" variant="primary" icon={Star} onClick={() => onOpen(e.id)} aria-label={`Results: ${e.name}`}>Results</Button>
-                {!e.gone && <FeedbackQr event={e} size="sm" />}
-                {!e.gone && <OpenButton event={e} size="sm" busy={busy === e.id} onSave={(s) => setMode(e, s)} />}
-              </Actions>
-            </div>
-          ))}
-        </div>
+        <>
+          <Tabs label="Show events" value={filter} onChange={setFilter} items={FILTERS.map((f) => ({ ...f, count: events.filter(f.has).length }))} />
+          {!shown.length && <div className="adm-list adm-empty">No events in this list.</div>}
+          {shown.length > 0 && (
+            <PickList>
+              {shown.map((e) => (
+                <PickRow
+                  key={e.id}
+                  name={e.name}
+                  title={<><div className="adm-cell-line"><strong>{e.name}</strong></div><div className="adm-muted">{e.date || 'No date'}</div></>}
+                  info={(
+                    <>
+                      <div>{e.people || e.answered ? `${e.answered} of ${Math.max(e.people, e.answered)} answered` : 'Nobody registered'}</div>
+                      {e.average !== null && <div className="adm-muted">{outOfFive(e.average)} of 5 stars</div>}
+                    </>
+                  )}
+                  status={e.gone
+                    ? <StateBadge event={e} />
+                    : <StatusSelect what="Feedback" name={e.name} value={e.state} choices={stateChoices(e)} disabled={busy === e.id} onPick={(mode) => setMode(e, { mode })} />}
+                  button={<Button size="sm" icon={Star} onClick={() => onOpen(e.id)} aria-label={`Results: ${e.name}`}>Results</Button>}
+                />
+              ))}
+            </PickList>
+          )}
+        </>
       )}
     </>
   );
@@ -256,6 +260,7 @@ const wordsIn = (a) => [a.name, a.rollNo, a.team, ...a.answers.map((x) => x.valu
 
 function EachAnswer({ answers, onChanged, showToast }) {
   const [search, setSearch] = useState('');
+  const [openId, setOpenId] = useState('');
   const [picked, setPicked] = useState(() => new Set());
   const del = useDelete({
     remove: (ids) => post('delete', { kind: 'feedback', ids }),
@@ -268,40 +273,54 @@ function EachAnswer({ answers, onChanged, showToast }) {
   });
   if (!answers.length) return <div className="adm-list adm-empty">No feedback yet.</div>;
   const rows = answers.filter((a) => wordsIn(a).includes(search.trim().toLowerCase()));
+  const ticked = rows.filter((a) => picked.has(a.id));
   const toDelete = (a) => ({ id: a.id, name: a.hidden ? `the feedback of ${fmtShortDate(a.at)} (name hidden)` : `the feedback of ${a.name || 'a participant'}` });
   return (
     <>
       <SearchBar value={search} onChange={setSearch} placeholder="Search names and answers" />
-      <BulkBar rows={rows} picked={picked} setPicked={setPicked} hint="Tick feedback to delete it.">
-        <DeleteTicked rows={rows.filter((a) => picked.has(a.id)).map(toDelete)} onAsk={del.ask} />
-      </BulkBar>
       {!rows.length && <div className="adm-list adm-empty">Nothing matches your search.</div>}
       {rows.length > 0 && (
-        <div className="adm-list">
-          {rows.map((a) => (
-            <article key={a.id} className="adm-fb-answer">
-              <div className="adm-fb-who">
-                <div>
-                  <Tick id={a.id} picked={picked} setPicked={setPicked} />
-                  <h3>{a.hidden ? <><EyeOff aria-hidden="true" /> Name hidden</> : a.name || 'Participant'}</h3>
-                  <p>{[a.rollNo, a.team && `Team ${a.team}`, fmtShortDate(a.at)].filter(Boolean).join(' · ')}</p>
-                </div>
-                <Button size="sm" variant="danger" icon={Trash2} onClick={() => del.ask([toDelete(a)])} aria-label={`Delete ${toDelete(a).name}`}>Delete</Button>
-              </div>
-              <div className="adm-answers">
-                <dl className="is-short">
-                  <div><dt>The event overall</dt><dd>{a.rating} of 5, {RATING_WORDS[a.rating].toLowerCase()}</dd></div>
-                  {a.answers.filter((x) => x.type !== 'textarea').map((x) => (
-                    <div key={x.id}><dt>{x.label}</dt><dd>{x.type === 'rating' ? `${x.value} of 5` : x.value}</dd></div>
-                  ))}
-                </dl>
-                {a.answers.some((x) => x.type === 'textarea') && (
-                  <dl>{a.answers.filter((x) => x.type === 'textarea').map((x) => <div key={x.id}><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>
+        <PickList badges ids={rows.map((a) => a.id)} picked={picked} setPicked={setPicked}>
+          {rows.map((a) => {
+            const name = a.hidden ? 'Name hidden' : a.name || 'Participant';
+            const written = a.answers.filter((x) => x.type === 'textarea');
+            return (
+              <PickRow
+                key={a.id}
+                id={a.id}
+                name={toDelete(a).name}
+                title={(
+                  <>
+                    <div className="adm-cell-line">{a.hidden && <EyeOff className="w-4 h-4" aria-hidden="true" />}<strong>{name}</strong></div>
+                    <div className="adm-muted">{[a.rollNo, a.team && `Team ${a.team}`, fmtShortDate(a.at)].filter(Boolean).join(' · ')}</div>
+                  </>
                 )}
-              </div>
-            </article>
-          ))}
-        </div>
+                info={written.some((x) => x.value) && <div className="line-clamp-2">{written.map((x) => x.value).filter(Boolean).join(' ')}</div>}
+                status={<Badge tone={a.rating >= 4 ? 'ok' : a.rating <= 2 ? 'bad' : 'wait'} icon={Star}>{a.rating} of 5 stars</Badge>}
+                open={openId === a.id}
+                onOpen={() => setOpenId(openId === a.id ? '' : a.id)}
+              >
+                <div className="adm-panel adm-person">
+                  <OpenHead name={name} onDelete={() => del.ask([toDelete(a)])} />
+                  <div className="adm-answers">
+                    <dl className="is-short">
+                      <div><dt>The event overall</dt><dd>{a.rating} of 5, {RATING_WORDS[a.rating].toLowerCase()}</dd></div>
+                      {a.answers.filter((x) => x.type !== 'textarea').map((x) => (
+                        <div key={x.id}><dt>{x.label}</dt><dd>{x.type === 'rating' ? `${x.value} of 5` : x.value}</dd></div>
+                      ))}
+                    </dl>
+                    {written.length > 0 && <dl>{written.map((x) => <div key={x.id}><dt>{x.label}</dt><dd>{x.value}</dd></div>)}</dl>}
+                  </div>
+                </div>
+              </PickRow>
+            );
+          })}
+        </PickList>
+      )}
+      {ticked.length > 0 && (
+        <PickBar count={ticked.length} onClear={() => setPicked(new Set())}>
+          <DeleteTicked rows={ticked.map(toDelete)} onAsk={del.ask} />
+        </PickBar>
       )}
       {del.dialog}
     </>
@@ -447,11 +466,12 @@ function OneEvent({ eventId, showToast, onBack }) {
     setSending('');
   };
 
-  const back = <Button icon={ArrowLeft} onClick={onBack}>All events</Button>;
+  const back = <BackLink onClick={onBack}>All events</BackLink>;
   if (!data) {
     return (
       <>
-        <PageHeader title="Event feedback">{back}</PageHeader>
+        {back}
+        <PageHeader title="Event feedback" />
         <div className="adm-list adm-empty">{error || 'Loading...'}</div>
       </>
     );
@@ -467,33 +487,48 @@ function OneEvent({ eventId, showToast, onBack }) {
     const heads = ['Name', 'Roll number', 'Team', 'Date', 'The event overall (1 to 5)', ...asked.map((q) => q.label)];
     downloadTextFile(`feedback-${event.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`, `\ufeff${toCsv([heads, ...rows].map((r) => r.map(cell)))}`, 'text/csv;charset=utf-8');
   };
-  const cannotEmail = !canEmail ? 'Emails are not set up on this server.' : event.state !== 'open' ? 'Open feedback first.' : !waiting.length ? 'Everyone with an email has answered.' : '';
+  const isOpen = event.state === 'open';
+  const cannotEmail = !canEmail ? 'Emails are not set up on this server.' : !isOpen ? 'Open feedback first.' : !waiting.length ? 'Everyone with an email has answered.' : '';
   const changeTab = (next) => leaveOk() && setTab(next);
 
   return (
     <>
+      {back}
       <PageHeader title={event.name} text={[event.date, one(event.people, 'participant')].filter(Boolean).join(' · ')}>
-        {back}
         <Button icon={RefreshCw} spin={busy} onClick={() => leaveOk() && load()}>Refresh</Button>
         <Button icon={Download} disabled={!answers.length} onClick={exportCsv}>Export CSV</Button>
-        {!event.gone && <FeedbackQr event={event} size="" />}
-        {!event.gone && <OpenButton event={event} busy={busy} onSave={(s) => leaveOk() && save(s, s.mode === 'open' ? 'Feedback is open.' : 'Feedback is closed.')} />}
-        {!event.gone && (
-          <Button variant="primary" icon={Mail} disabled={Boolean(cannotEmail) || mailing} title={cannotEmail || undefined} onClick={() => setMailing(true)}>
-            Email ({waiting.length})
-          </Button>
-        )}
       </PageHeader>
+      {!event.gone && (
+        <div className="adm-card">
+          <Task
+            title="Feedback form"
+            badge={<StateBadge event={event} />}
+            text={isOpen ? 'Whoever took part can answer now: on their dashboard or with the QR code.' : event.state === 'closed' ? 'Nobody can answer any more.' : event.endsAt ? 'It opens by itself when the event is over.' : 'This event has no date. Open the form when the event is over.'}
+          >
+            <QrButton size="" path={feedbackAddress(event.id)} name={`Feedback: ${event.name}`} caption={`How was ${event.name}?`} />
+            <Button
+              variant={isOpen ? 'secondary' : 'success'}
+              icon={isOpen ? Lock : LockOpen}
+              disabled={busy}
+              onClick={() => leaveOk() && save({ mode: isOpen ? 'closed' : 'open' }, isOpen ? 'Feedback is closed.' : 'Feedback is open.')}
+            >
+              {isOpen ? 'Close feedback' : 'Open feedback'}
+            </Button>
+          </Task>
+          <Task title="Ask those who have not answered" text={cannotEmail || `${one(waiting.length, 'person', 'people')} can get an email with a button that opens the form.`}>
+            <Button variant={cannotEmail ? 'secondary' : 'primary'} icon={Mail} disabled={Boolean(cannotEmail) || mailing} onClick={() => setMailing(true)}>
+              Email ({waiting.length})
+            </Button>
+          </Task>
+        </div>
+      )}
       {mailing && <EmailCard event={event} waiting={waiting} sending={sending} onSend={sendEmails} onClose={() => setMailing(false)} />}
-      <div className="adm-fb-tabs">
-        <Tabs
-          label="Feedback"
-          value={tab}
-          onChange={changeTab}
-          items={[{ id: 'results', label: 'Results' }, { id: 'answers', label: 'Each answer', count: answers.length }, ...(event.gone ? [] : [{ id: 'settings', label: 'Settings' }])]}
-        />
-        <StateBadge event={event} />
-      </div>
+      <Tabs
+        label="Feedback"
+        value={tab}
+        onChange={changeTab}
+        items={[{ id: 'results', label: 'Results' }, { id: 'answers', label: 'Each answer', count: answers.length }, ...(event.gone ? [] : [{ id: 'settings', label: 'Settings' }])]}
+      />
       {tab === 'results' && <Results data={data} questions={questions} />}
       {tab === 'answers' && <EachAnswer answers={answers} onChanged={load} showToast={showToast} />}
       {tab === 'settings' && <EventSettings key={version} data={data} onSave={save} />}

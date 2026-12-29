@@ -8,7 +8,7 @@
  */
 import { clean, httpError, inGroups, isEmail, makeId } from './http.js';
 import { sendMembershipDecisionEmail, sendRecordConfirmationEmails } from './brevo.js';
-import { getPublished } from './content.js';
+import { getPublished, getRecentContent } from './content.js';
 import { deleteMember } from './deleteRecords.js';
 import { dueNote, setDue } from './dues.js';
 import { recruitmentRecordsOf, safeCustomer, syncInterviewWithMembership } from './interviews.js';
@@ -16,6 +16,7 @@ import { computeMembershipValidity, correctAccount, emailsOn } from './memberAut
 import { KINDS, getRecord, saveRecord } from './records.js';
 import { hdel, hfind, hget, hgetall } from './store.js';
 import { byStudent, compareSigns, membershipDetails, nearIn, rollOf, signatureOf, signsOf } from '../../src/utils/duplicates.js';
+import { membershipEnds } from '../../src/utils/plans.js';
 import { planMatchesYear } from '../../src/utils/pricing.js';
 import { STUDY_YEARS, rollYear, yearByRoll, yearIn } from '../../src/utils/studyYear.js';
 
@@ -39,25 +40,6 @@ export function parseFlexibleDate(value) {
   if (ymd) return atNoon(ymd[1], ymd[2], ymd[3]);
   const parsed = new Date(s);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-
-export function computeDefaultExpiry(startIso, planId, planName, yearStr) {
-  const d = new Date(startIso || Date.now());
-  const planText = `${planId || ''} ${planName || ''}`.toLowerCase();
-  let years = 1;
-  if (planText.includes('2nd')) years = 3;
-  else if (planText.includes('3rd')) years = 2;
-  else if (planText.includes('4th')) years = 1;
-  else if (['tenure', 'graduation', '3–4', '3-4', '4 year'].some((word) => planText.includes(word))) {
-    const y = String(yearStr || '').toLowerCase();
-    if (y.includes('1')) years = 4;
-    else if (y.includes('2')) years = 3;
-    else if (y.includes('3')) years = 2;
-    else if (y.includes('4')) years = 1;
-    else years = 4;
-  }
-  d.setFullYear(d.getFullYear() + years);
-  return d.toISOString();
 }
 
 /* ------------------------------------------------------------------ Saving */
@@ -90,7 +72,7 @@ export function activeCopyOf(rec) {
     appliedAt: rec.appliedAt || rec.paidAt || rec.createdAt,
     acceptedAt,
     activatedAt: acceptedAt,
-    expiresAt: rec.expiresAt || computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year),
+    expiresAt: rec.expiresAt || membershipEnds(acceptedAt, rec),
     createdAt: acceptedAt,
   };
 }
@@ -114,7 +96,7 @@ export async function saveMembership(rec, { yearToo = false } = {}) {
 export async function acceptMembership(rec, { sendEmails = true, ...body }) {
   const restored = rec.hqStatus !== 'accepted';
   const acceptedAt = parseFlexibleDate(body.acceptedAt) || new Date().toISOString();
-  const expiresAt = parseFlexibleDate(body.expiresAt) || computeDefaultExpiry(acceptedAt, rec.planId, rec.planName, rec.customer?.year);
+  const expiresAt = parseFlexibleDate(body.expiresAt) || membershipEnds(acceptedAt, rec, (await getRecentContent()).membershipPlans);
   const ieteMemberId = clean(body.ieteMemberId ?? rec.ieteMemberId ?? '', 60);
   Object.assign(rec, { hqStatus: 'accepted', acceptedAt, expiresAt, ieteMemberId, rejectedAt: '', rejectionReason: '', stoppedAt: '' });
   if (!rec.appliedAt) rec.appliedAt = rec.paidAt || rec.createdAt;

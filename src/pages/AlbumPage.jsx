@@ -2,9 +2,7 @@ import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
-import { useAllEvents } from '../utils/useEvents';
-import { getDhyuthiFestEvents } from '../utils/dhyuthi';
-import { visibleAlbums } from '../utils/siteLayout';
+import { allAlbums, eventById, visibleAlbums } from '../utils/siteLayout';
 import { albumDate } from '../components/blocks/AlbumCards';
 import PhotoGrid from '../components/blocks/PhotoGrid';
 import RichText from '../components/RichText';
@@ -13,11 +11,10 @@ import PageMessage from '../components/PageMessage';
 export default function AlbumPage() {
   const { albumSlug } = useParams();
   const { siteData, contentLoaded, isAdmin } = useSiteData();
-  const events = useAllEvents();
   const album =
     visibleAlbums(siteData).find((a) => a.slug === albumSlug) ||
     // An admin can look at an album before showing it
-    (isAdmin && siteData.photoAlbums.find((a) => a.slug === albumSlug && a.photos?.length));
+    (isAdmin && allAlbums(siteData).find((a) => a.slug === albumSlug && a.photos?.length));
 
   if (!album) {
     return contentLoaded ? (
@@ -27,9 +24,7 @@ export default function AlbumPage() {
     );
   }
 
-  const event = events.find((e) => e.id === album.event);
-  const festEvent = !event && getDhyuthiFestEvents(siteData).find((e) => e.id === album.event);
-  const eventLink = event ? `/events/${event.divisionSlug}` : festEvent ? `/fest-registrations?event=${festEvent.id}` : '';
+  const of = eventById(siteData, album.event);
 
   return (
     <>
@@ -48,12 +43,12 @@ export default function AlbumPage() {
       </section>
       <section className="blk">
         <div className="blk-wrap">
-          {(album.text || eventLink) && (
+          {(album.text || of) && (
             <div className="blk-head">
               <RichText text={album.text} />
-              {eventLink && (
-                <Link to={eventLink} className="blk-link album-event">
-                  About {event?.title || festEvent.title} <ArrowRight aria-hidden="true" />
+              {of && (
+                <Link to={of.path} className="blk-link album-event">
+                  About {of.event.title} <ArrowRight aria-hidden="true" />
                 </Link>
               )}
             </div>

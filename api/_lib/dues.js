@@ -12,11 +12,12 @@ import { getPublished } from './content.js';
 import {
   accountYear, dueOf, emailsOn, getStudentByEmail, requireMember, updateStudentProfile, updateStudentRollNo, updateStudentYear,
 } from './memberAuth.js';
-import { computeDefaultExpiry, dateText, getMember, isLive, loadMembers, otherWithRoll, rememberAs, saveMembership } from './memberships.js';
+import { dateText, getMember, isLive, loadMembers, otherWithRoll, rememberAs, saveMembership } from './memberships.js';
 import { findCapturedPayment, paymentMode } from './razorpay.js';
 import { KINDS, markPaid } from './records.js';
 import { hfind, hgetall } from './store.js';
 import { membershipDetails, rollOf } from '../../src/utils/duplicates.js';
+import { membershipEnds } from '../../src/utils/plans.js';
 import { planMatchesYear } from '../../src/utils/pricing.js';
 import { STUDY_YEARS, currentStudyYear, rollMismatch, rollYear, yearByRoll, yearName, yearWhenApplied } from '../../src/utils/studyYear.js';
 
@@ -191,7 +192,8 @@ export async function buildTopup(_body, _content, { session } = {}) {
 export async function settleTopup(topup) {
   const rec = await getMember(topup.membershipId);
   if (!rec || rec.topups?.some((t) => t.id === topup.id)) return;
-  const usual = () => computeDefaultExpiry(rec.acceptedAt, rec.planId, rec.planName, rec.customer?.year);
+  const plans = await plansNow();
+  const usual = () => membershipEnds(rec.acceptedAt, rec, plans);
   // A date the admin typed stays
   const isUsual = rec.acceptedAt && rec.expiresAt && dateText(rec.expiresAt) === dateText(usual());
   Object.assign(rec, {

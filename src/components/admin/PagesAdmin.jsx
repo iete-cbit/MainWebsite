@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ExternalLink, Eye, EyeOff, Pencil, Plus, Settings2 } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Pencil, Plus, Settings2 } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { BLOCK_TYPES, newBlock } from '../../data/blockTypes';
 import { PAGES, SHARED_TEXTS } from '../../data/pageContent';
 import { findPage, isPageHidden, isPartOff, pageSections, RESERVED_ADDRESSES, toSlug, uniqueSlug } from '../../utils/siteLayout';
 import Block from '../blocks/Block';
 import SiteIcon from '../SiteIcon';
-import { Actions, Badge, Button, EditorForm, MoveButtons, PageHeader, Tabs, moved } from './AdminUI';
+import { Actions, BackLink, Badge, Button, EditorForm, PageHeader, Tabs, moved } from './AdminUI';
+import { DragHandle } from './DragOrder';
 import ContentForm from './ContentForm';
 import { QrButton } from './QrCodes';
 import { SchemaFields, findProblem, newId, tidy } from './SchemaForm';
@@ -89,9 +90,9 @@ const blockName = (block) => block.title || block.eyebrow || BLOCK_TYPES[block.t
 
 function SectionRow({ name, hint, badge, hidden, order, onEdit, onToggle }) {
   return (
-    <div className={`adm-item${hidden ? ' adm-ann-hidden' : ''}`}>
+    <div className={`adm-item${hidden ? ' adm-ann-hidden' : ''}`} data-drag-row={order ? '' : undefined}>
       <div className="adm-item-body">
-        {order || <div className="adm-ann-order adm-order-gap" />}
+        {order || <span className="adm-order-gap" />}
         <div>
           <h3>
             {name} {badge && <Badge tone="info">{badge}</Badge>} {hidden && <Badge tone="wait">Hidden</Badge>}
@@ -170,8 +171,8 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
   };
 
   /* A section is open: only its form is on the screen */
-  const open = sections.find((s) => s.id === place.section);
-  const openPart = others.find((s) => s.id === place.section);
+  const open = sections.find((s) => s.id === place.section && !s.section?.sameAs);
+  const openPart = others.find((s) => s.id === place.section && !s.sameAs);
   if (BLOCK_TYPES[adding]) {
     return (
       <BlockForm
@@ -230,7 +231,7 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
     <>
       <PageHeader
         title={pageName}
-        text={hidden ? 'This page is hidden from visitors.' : 'Open a section to edit it. Use the arrows to change the order.'}
+        text={hidden ? 'This page is hidden from visitors.' : 'Press Edit to change a section. Drag a section by its dots to change the order.'}
       >
         <a href={path} target="_blank" rel="noreferrer" className="adm-btn adm-btn--secondary">
           <ExternalLink aria-hidden="true" /> View page
@@ -257,7 +258,7 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
               hidden={s.hidden}
               order={
                 at >= 0 && (
-                  <MoveButtons
+                  <DragHandle
                     name={nameOf(s)}
                     index={at}
                     count={movable.length}
@@ -271,7 +272,7 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
                   />
                 )
               }
-              onEdit={() => setPlace({ tab: 'pages', page: place.page, section: s.id })}
+              onEdit={() => setPlace({ tab: 'pages', page: place.page, section: s.id, ...s.section?.sameAs })}
               onToggle={
                 fixed
                   ? undefined
@@ -298,7 +299,7 @@ function PageEditor({ page, own, place, setPlace, onSettings }) {
                   name={s.label}
                   hint={s.hint}
                   hidden={off}
-                  onEdit={() => setPlace({ tab: 'pages', page: page.id, section: s.id })}
+                  onEdit={() => setPlace({ tab: 'pages', page: page.id, section: s.id, ...s.sameAs })}
                   onToggle={s.canHide ? () => togglePart(s, off) : undefined}
                 />
               );
@@ -404,9 +405,7 @@ export default function PagesAdmin({ place, setPlace }) {
     return (
       <>
         {!place.section && (
-          <button type="button" className="adm-back" onClick={() => setPlace({ tab: 'pages', ...(own ? { view: 'own' } : {}) })}>
-            <ArrowLeft aria-hidden="true" /> All pages
-          </button>
+          <BackLink onClick={() => setPlace({ tab: 'pages', ...(own ? { view: 'own' } : {}) })}>All pages</BackLink>
         )}
         <PageEditor key={place.page} page={page} own={own} place={place} setPlace={setPlace} onSettings={() => setForm('settings')} />
       </>

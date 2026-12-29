@@ -48,7 +48,6 @@ export const ABOUT_CONFIG = {
   heroVideoUrl: '',
   heroVideoPoster: '',
   heroVideoOverlay: 0.58,
-  introQuote: 'INNOVATE.CONNECT.ENGINEER.',
   chapterTitle: 'Welcome to IETE–ISF, CBIT.',
   chapterSubtitle:
     'A student-driven technical forum that brings together aspiring engineers to explore technology, build innovative projects, participate in technical events and connect with industry experts.',

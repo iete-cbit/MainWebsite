@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Images, Link2, Loader2, Upload, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Images, Link2, Loader2, Upload, X } from 'lucide-react';
 import { uploadPhotos } from '../../utils/imageFiles';
 import { asPhoto } from '../../utils/photos';
-import { Button, FileButton, useMarkChanged } from './AdminUI';
+import { Button, FileButton, moved, useMarkChanged } from './AdminUI';
+import { DragHandle, startDrag } from './DragOrder';
 import PhotoLibraryDialog from './PhotoLibrary';
 
 /**
- * Many photos in order. Drag a photo, or use its arrows, to move it.
+ * Many photos in order. Drag a photo, or on a phone its dots, to move it.
  * With `captions` the list holds { image, caption }, otherwise plain addresses.
  */
 export default function MultiImagePickerField({ label = 'Photos', images, onChange, captions, cover = !captions }) {
@@ -16,7 +17,6 @@ export default function MultiImagePickerField({ label = 'Photos', images, onChan
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState('');
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [dragged, setDragged] = useState(null);
   const [dropping, setDropping] = useState(false);
 
   const list = Array.isArray(images) ? images : [];
@@ -25,7 +25,7 @@ export default function MultiImagePickerField({ label = 'Photos', images, onChan
     onChange(next);
   };
   // `onChange` may be called after other edits, so new photos are added to the latest list
-  const latest = React.useRef(list);
+  const latest = useRef(list);
   latest.current = list;
   const add = (urls) => set([...latest.current, ...urls.map((url) => (captions ? { image: url, caption: '' } : url))]);
 
@@ -39,13 +39,7 @@ export default function MultiImagePickerField({ label = 'Photos', images, onChan
     if (result.urls.length) add(result.urls);
   };
 
-  const move = (from, to) => {
-    if (to < 0 || to >= list.length || from === to) return;
-    const next = [...list];
-    const [photo] = next.splice(from, 1);
-    next.splice(to, 0, photo);
-    set(next);
-  };
+  const move = (from, step) => set(moved(latest.current, from, step));
 
   const addLink = () => {
     if (!link.trim()) return;
@@ -117,40 +111,20 @@ export default function MultiImagePickerField({ label = 'Photos', images, onChan
         <ol className="adm-photos-grid">
           {list.map((item, i) => {
             const { image, caption } = asPhoto(item);
+            // The same photo can be there twice
+            const twin = list.slice(0, i).filter((p) => asPhoto(p).image === image).length;
             return (
-              <li
-                key={`${image.slice(-40)}-${i}`}
-                className={dragged === i ? 'is-dragged' : undefined}
-                onDragOver={(e) => dragged !== null && e.preventDefault()}
-                onDrop={(e) => {
-                  if (dragged === null) return;
-                  e.preventDefault();
-                  move(dragged, i);
-                  setDragged(null);
-                }}
-              >
+              <li key={`${image.slice(-40)}-${twin}`} data-drag-row>
                 <div
                   className="adm-photos-img"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = 'move';
-                    setDragged(i);
-                  }}
-                  onDragEnd={() => setDragged(null)}
+                  onPointerDown={(e) => e.pointerType === 'mouse' && !e.target.closest('button') && startDrag(e, () => ({ onMove: (step) => move(i, step) }))}
                 >
                   <img src={image} alt={caption || `Photo ${i + 1}`} loading="lazy" draggable="false" />
                   {cover && i === 0 && <span className="adm-photos-cover">Main photo</span>}
                   <button type="button" className="adm-photos-remove" aria-label={`Remove photo ${i + 1}`} title="Remove" onClick={() => set(list.filter((_, n) => n !== i))}>
                     <X aria-hidden="true" />
                   </button>
-                  <span className="adm-photos-move">
-                    <button type="button" disabled={i === 0} aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, i - 1)}>
-                      <ArrowLeft aria-hidden="true" />
-                    </button>
-                    <button type="button" disabled={i === list.length - 1} aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, i + 1)}>
-                      <ArrowRight aria-hidden="true" />
-                    </button>
-                  </span>
+                  <DragHandle name={`photo ${i + 1}`} index={i} count={list.length} onMove={(step) => move(i, step)} />
                 </div>
                 {captions && (
                   <input

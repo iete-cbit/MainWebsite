@@ -3,8 +3,9 @@ import { ChevronRight } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import { BLOCK_TYPES } from '../../data/blockTypes';
 import { PAGES, SHARED_TEXTS } from '../../data/pageContent';
-import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
-import { pageSections } from '../../utils/siteLayout';
+import { divisionsNow, festEventsNow } from '../../utils/events';
+import { planDuration, planPerks } from '../../utils/plans';
+import { allAlbums, pageSections } from '../../utils/siteLayout';
 import { readField } from '../../utils/siteText';
 import { SearchBar } from './AdminUI';
 
@@ -23,16 +24,19 @@ const SCREENS = [
   ['Website colours', 'colour color theme blue', { tab: 'site', view: 'colours' }],
   ['Pop-up notice', 'popup pop-up notice message banner', { tab: 'site', view: 'notice' }],
   ['Branches and T-shirt sizes', 'branch branches tshirt t-shirt size form choices', { tab: 'membership', view: 'choices' }],
-  ['Accept or reject a membership', 'membership application apply accept reject in process status hq headquarters decision aadhaar photo payment delete remove', { tab: 'members' }],
-  ['Change the status of a member', 'status change membership application mark as new in process accepted rejected cancelled payment pending paid cash offline desk undo', { tab: 'members' }],
+  ['Accept or reject a membership', 'membership application apply accept reject in process status hq headquarters decision aadhaar photo payment delete remove', { tab: 'members', view: 'in_process' }],
+  ['Change the status of a member', 'status change membership application mark as new in process accepted rejected cancelled payment pending paid cash offline desk undo', { tab: 'members', view: 'all' }],
   ['Change the status of an interview', 'status change mark as candidate to schedule scheduled completed did not join no show skipped executive board selected not selected', { tab: 'recruitment' }],
   ['Change the status of an order', 'status change mark as vault merch hand over collected cancelled payment pending paid cash offline desk undo', { tab: 'orders' }],
   ['Change the status of a registration', 'status change mark as fest event team pass confirmed checked in check-in cancelled payment pending paid cash offline desk undo', { tab: 'registrations' }],
-  ['Correct the details of a student', 'edit change student details name roll number year of study branch section email phone wrong mistake', { tab: 'members' }],
+  ['Correct the details of a student', 'edit change student details name roll number year of study branch section email phone wrong mistake', { tab: 'members', view: 'all' }],
   ['Students who are here twice', 'duplicate duplicates double same student twice merge records', { tab: 'members', view: 'duplicates' }],
-  ['Upload form answers from Excel', 'upload excel sheet spreadsheet google form answers csv xlsx import membership', { tab: 'members' }],
+  ['Upload form answers from Excel', 'upload excel sheet spreadsheet google form answers csv xlsx import membership add member by hand offline cash stop receive applications', { tab: 'members' }],
   ['Active members, HQ cards and certificates', 'member id card issued certificate import csv expiry delete remove', { tab: 'active-members' }],
   ['Interviews and Executive Board selection', 'eb recruitment form interview time schedule rearrange swap move change order automatic all minutes email panel head evaluation scorecard shared core committee score marks edit rank seats team position role post skip delete publish results room waiting room moderator admit finish meeting link', { tab: 'recruitment' }],
+  ['Interview times: set, rearrange or email', 'interview time schedule rearrange swap move change order automatic all minutes email slot', { tab: 'recruitment', view: 'times' }],
+  ['Interview room, moderators and scorecards', 'interview room waiting room moderator admit finish meeting link panel head evaluation scorecard marks sign-in link', { tab: 'recruitment', view: 'interviews' }],
+  ['Choose the Executive Board and publish results', 'eb executive board rank ranking seats select top team position role publish results vault add member', { tab: 'recruitment', view: 'board' }],
   ['Feedback after events', 'feedback review rating stars survey opinion participants questions answers results certificate after event email', { tab: 'feedback' }],
   ['Core Committee meetings', 'meeting meetings schedule online video call cc core committee reminder email join link share guest invite outsider cancel', { tab: 'meetings' }],
   ['Chat invitations', 'chat student invite invitation email message', { tab: 'chats' }],
@@ -56,7 +60,7 @@ export default function FindAnything({ setPlace }) {
         add(
           `${page.label}: ${s.label}`,
           [s.hint, ...s.fields.map((f) => readField(siteData, `${page.id}.${s.id}.${f.key}`))],
-          { tab: 'pages', page: page.id, section: s.id }
+          { tab: 'pages', page: page.id, section: s.id, ...s.sameAs }
         )
       );
       pageSections(siteData, page.id).filter((s) => s.block).forEach((s) =>
@@ -67,14 +71,25 @@ export default function FindAnything({ setPlace }) {
     SHARED_TEXTS.forEach((s) =>
       add(s.label, [s.hint, ...s.fields.map((f) => readField(siteData, `shared.${s.id}.${f.key}`))], { tab: 'pages', view: 'texts', section: s.id })
     );
-    siteData.photoAlbums.forEach((a) => add(`Album: ${a.title}`, a, { tab: 'albums', item: a.id }));
-    siteData.eventDivisions.forEach((d) => d.events.forEach((e) => add(`Event: ${e.title}`, e, { tab: 'events', view: d.slug, item: e.id })));
-    getDhyuthiFestEvents(siteData).forEach((e) => add(`Fest event: ${e.title}`, e, { tab: 'dhyuthi', item: e.id }));
+    allAlbums(siteData).forEach((a) => add(`Album: ${a.title}`, a, { tab: 'albums', item: a.id }));
+    divisionsNow(siteData).forEach((d) => d.events.forEach((e) => add(`Event: ${e.title}`, e, { tab: 'events', view: d.slug, item: e.id })));
+    festEventsNow(siteData).forEach((e) => add(`Fest event: ${e.title}`, e, { tab: 'dhyuthi', item: e.id }));
     siteData.projectWings.forEach((w) => add(`Wing: ${w.name}`, w, { tab: 'wings', item: w.slug }));
     siteData.directory.forEach((p) => add(`Person: ${p.name}`, p, { tab: 'directory', item: p.id }));
-    siteData.membershipPlans.forEach((p) => add(`Plan: ${p.name}`, p, { tab: 'membership', item: p.id }));
-    siteData.merchProducts.forEach((p) => add(`Merch: ${p.title}`, p, { tab: 'merch', item: p.id }));
-    siteData.vaultIds.forEach((p) => add(`Vault ID: ${p.title}`, p, { tab: 'vault-ids', item: p.id }));
+    siteData.membershipPlans.forEach(({ groupLinks, instructions, ...p }) => {
+      add(`Plan: ${p.name}`, [p, planDuration(p), planPerks(p)], { tab: 'membership', item: p.id });
+      add(`After applying: ${p.name}`, ['links instructions whatsapp group', groupLinks, instructions], { tab: 'membership', view: 'after', item: p.id });
+    });
+    const products = (list, tab, what) =>
+      list.forEach(({ groupLinks, instructions, ...p }) => {
+        add(`${what}: ${p.title}`, p, { tab, item: p.id });
+        add(`After an order: ${p.title}`, ['links instructions whatsapp group', groupLinks, instructions], { tab, view: 'after', item: p.id });
+      });
+    products(siteData.merchProducts, 'merch', 'Merch');
+    products(siteData.vaultIds, 'vault-ids', 'Vault ID');
+    const about = siteData.aboutConfig;
+    add('After applying: everyone who applies', ['links instructions whatsapp group', about.membershipGroupLinks, about.membershipInstructions], { tab: 'membership', view: 'after', item: 'everyone' });
+    add('After an order: every order', ['links instructions whatsapp group', about.vaultGroupLinks, about.vaultInstructions], { tab: 'merch', view: 'after', item: 'everyone' });
     siteData.announcements.forEach((a) => add(`Announcement: ${a.text}`, a, { tab: 'announcements', item: a.id }));
     return out.map((x) => ({ ...x, words: x.words.toLowerCase() }));
   }, [siteData]);

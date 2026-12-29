@@ -15,6 +15,7 @@ import {
   DHYUTHI_EVENTS,
   CBIT_BRANCHES,
 } from '../data/siteData.js';
+import { oneHome } from './oneHome.js';
 import { DEFAULT_CHAT_SETTINGS, DEFAULT_NAVIGATION, DEFAULT_SITE_DETAILS, DEFAULT_SITE_NOTICE } from '../data/siteDefaults.js';
 
 export const INITIAL_CMS_STATE = {
@@ -70,16 +71,17 @@ export const SECTION_LABELS = {
   formOptions: 'Form choices',
 };
 
-/** Fills anything missing from saved content with the starting content. */
+/** Fills anything missing from saved content with the starting content, and gives each detail its one place. */
 export function mergeWithDefaults(content) {
   const saved = content && typeof content === 'object' ? content : {};
-  return Object.fromEntries(
+  const whole = Object.fromEntries(
     Object.entries(INITIAL_CMS_STATE).map(([key, start]) => {
       const value = saved[key];
       if (Array.isArray(start)) return [key, Array.isArray(value) ? value : start];
       return [key, { ...start, ...(value && typeof value === 'object' && !Array.isArray(value) ? value : {}) }];
     })
   );
+  return oneHome(whole);
 }
 
 /** Private post-registration / post-payment fields meant only for confirmed students and admins. */

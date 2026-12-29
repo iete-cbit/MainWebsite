@@ -1,21 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Eye, EyeOff, Pencil, Plus } from 'lucide-react';
+import { ExternalLink, Pencil, Plus } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
-import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import { divisionsNow, festEventsNow, idsOf, twinOf } from '../../utils/events';
 import { asPhotos } from '../../utils/photos';
-import { uniqueSlug } from '../../utils/siteLayout';
+import { allAlbums, uniqueSlug } from '../../utils/siteLayout';
 import { albumDate, newestAlbums } from '../blocks/AlbumCards';
-import { Actions, Badge, Button, EditorForm, PageHeader } from './AdminUI';
+import { Button, EditorForm, PageHeader, PickList, PickRow } from './AdminUI';
+import { StatusSelect } from './Status';
 import { QrButton } from './QrCodes';
 import { SchemaFields, findProblem, newId, tidy } from './SchemaForm';
 
-/** Every event an album can belong to: [id, name, first day]. */
+const ALBUM_STATES = [['shown', 'Shown', 'ok'], ['hidden', 'Hidden', undefined]];
+
+/** Every event an album can belong to: [id, name, first day, title]. One that is also a fest event is there once. */
 function useEventChoices() {
   const { siteData } = useSiteData();
   return useMemo(
     () => [
-      ...siteData.eventDivisions.flatMap((d) => d.events.map((e) => [e.id, `${d.shortName}: ${e.title}`, e.startDate || '', e.title])),
-      ...getDhyuthiFestEvents(siteData).map((e) => [e.id, `Fest: ${e.title}`, '', e.title]),
+      ...divisionsNow(siteData).flatMap((d) => d.events.map((e) => [e.id, `${d.shortName || d.name}: ${e.title}`, e.startDate || '', e.title])),
+      ...festEventsNow(siteData).filter((e) => !e.twinId).map((e) => [e.id, `Fest: ${e.title}`, e.startDate || '', e.title]),
     ],
     [siteData]
   );
@@ -25,49 +28,58 @@ function AlbumForm({ album, eventId, onClose }) {
   const { siteData, updateSection } = useSiteData();
   const events = useEventChoices();
   const [values, setValues] = useState(() => {
-    if (album) return { ...album, photos: asPhotos(album.photos), shown: !album.hidden };
-    const event = events.find(([id]) => id === eventId);
-    return { title: event?.[3] || '', date: event?.[2] || '', event: event?.[0] || '', text: '', photos: [], shown: true };
+    const id = album ? album.event : eventId;
+    const event = twinOf(siteData, id)?.id || id || '';
+    if (album) return { ...album, event, photos: asPhotos(album.photos), shown: !album.hidden };
+    return { title: '', date: '', event, text: '', photos: [], shown: true };
   });
   const [problem, setProblem] = useState('');
+  const event = events.find(([id]) => id === values.event);
 
   const fields = [
     { key: 'photos', label: 'Photos', type: 'photos', captions: true },
-    { key: 'title', label: 'Album name', type: 'text', required: true, wide: true, maxLength: 100, placeholder: 'e.g. PCB Design Workshop' },
-    { key: 'date', label: 'Date', type: 'date' },
     {
       key: 'event',
       label: 'Event (its page gets a button to these photos)',
       type: 'select',
+      wide: true,
       options: [['', 'No event'], ...events.map(([id, name]) => [id, name])],
     },
+    {
+      key: 'title', label: event ? 'Another album name (optional)' : 'Album name', type: 'text', required: !event, wide: Boolean(event?.[2]),
+      maxLength: 100, placeholder: event ? `Left empty: ${event[3]}` : 'e.g. PCB Design Workshop',
+    },
+    // An event with a date gives it to its album
+    ...(event?.[2] ? [] : [{ key: 'date', label: 'Date', type: 'date' }]),
     { key: 'text', label: 'A few words (optional)', type: 'textarea', rows: 2 },
     { key: 'shown', label: 'Show this album on the website', type: 'toggle', wide: true },
   ];
 
+  const name = album?.title || event?.[3] || '';
   const save = (e) => {
     e.preventDefault();
     const { shown, ...clean } = tidy(fields, values);
     const found = findProblem(fields, clean) || (shown && !clean.photos.length && 'Please add at least one photo.');
     if (found) return setProblem(found);
     const taken = new Set(siteData.photoAlbums.filter((a) => a.id !== album?.id).map((a) => a.slug));
-    const record = { ...clean, hidden: !shown, id: album?.id || newId(), slug: album?.slug || uniqueSlug(clean.title, taken, 'album') };
+    // An album called the same as its event follows the event when it is renamed
+    const record = { ...clean, title: clean.title === event?.[3] ? '' : clean.title, hidden: !shown, id: album?.id || newId(), slug: album?.slug || uniqueSlug(clean.title || event?.[3], taken, 'album') };
     updateSection(
       'photoAlbums',
       (list) => (album ? list.map((a) => (a.id === album.id ? record : a)) : [record, ...list]),
-      `Photo album "${record.title}"`
+      `Photo album "${record.title || event[3]}"`
     );
     onClose();
   };
   const remove = () => {
-    if (!window.confirm(`Delete the album "${album.title}"? Its photos stay in the photo library.`)) return;
-    updateSection('photoAlbums', (list) => list.filter((a) => a.id !== album.id), `Deleted the album "${album.title}"`);
+    if (!window.confirm(`Delete the album "${name}"? Its photos stay in the photo library.`)) return;
+    updateSection('photoAlbums', (list) => list.filter((a) => a.id !== album.id), `Deleted the album "${name}"`);
     onClose();
   };
 
   return (
     <EditorForm
-      title={album ? album.title : 'New photo album'}
+      title={album ? name || 'Photo album' : 'New photo album'}
       onSubmit={save}
       onCancel={onClose}
       onDelete={album && remove}
@@ -82,8 +94,9 @@ function AlbumForm({ album, eventId, onClose }) {
 export default function AlbumsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const events = new Map(useEventChoices().map(([id, , , title]) => [id, title]));
-  const albums = newestAlbums(siteData.photoAlbums);
-  const open = place.event ? albums.find((a) => a.event === place.event) : albums.find((a) => a.id === place.item);
+  const albums = newestAlbums(allAlbums(siteData));
+  const ids = idsOf(siteData, place.event);
+  const open = siteData.photoAlbums.find((a) => (place.event ? ids.includes(a.event) : a.id === place.item));
 
   if (open || place.item === 'new' || place.event) {
     return <AlbumForm key={open?.id || 'new'} album={open} eventId={place.event} onClose={() => setPlace({ tab: 'albums' })} />;
@@ -99,43 +112,52 @@ export default function AlbumsAdmin({ place, setPlace }) {
         </a>
         <Button variant="primary" icon={Plus} onClick={() => setPlace({ tab: 'albums', item: 'new' })}>New album</Button>
       </PageHeader>
-      <div className="adm-list">
-        {albums.length === 0 && <p className="adm-empty">No albums yet. Press "New album" and choose all the photos of an event at once.</p>}
-        {albums.map((album) => {
-          const count = album.photos.length;
-          return (
-            <div key={album.id} className={`adm-item${album.hidden ? ' adm-ann-hidden' : ''}`}>
-              <div className="adm-item-body">
-                {count > 0 && <img src={asPhotos(album.photos)[0]?.image} alt="" />}
-                <div>
-                  <h3>
-                    {album.title} {album.hidden && <Badge tone="wait">Hidden</Badge>}
-                  </h3>
-                  <p>{[`${count} ${count === 1 ? 'photo' : 'photos'}`, albumDate(album), events.get(album.event)].filter(Boolean).join(' · ')}</p>
-                </div>
-              </div>
-              <Actions>
-                <QrButton path={`/gallery/${album.slug}`} name={album.title} caption="Scan for photos" />
-                <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'albums', item: album.id })} aria-label={`Edit ${album.title}`}>Edit</Button>
-                <Button
-                  size="sm"
-                  icon={album.hidden ? Eye : EyeOff}
-                  aria-label={`${album.hidden ? 'Show' : 'Hide'} ${album.title}`}
-                  onClick={() =>
-                    updateSection(
-                      'photoAlbums',
-                      (list) => list.map((a) => (a.id === album.id ? { ...a, hidden: !album.hidden } : a)),
-                      `Photo album "${album.title}" ${album.hidden ? 'shown' : 'hidden'}`
-                    )
-                  }
-                >
-                  {album.hidden ? 'Show' : 'Hide'}
-                </Button>
-              </Actions>
-            </div>
-          );
-        })}
-      </div>
+      {albums.length === 0 && <div className="adm-list"><p className="adm-empty">No albums yet. Press "New album" and choose all the photos of an event at once.</p></div>}
+      {albums.length > 0 && (
+        <PickList edits>
+          {albums.map((album) => {
+            const count = album.photos.length;
+            return (
+              <PickRow
+                key={album.id}
+                name={album.title}
+                className={album.hidden ? 'is-off' : undefined}
+                title={(
+                  <div className="adm-cell-lead">
+                    {count > 0 && <img src={asPhotos(album.photos)[0]?.image} alt="" />}
+                    <div>
+                      <strong>{album.title}</strong>
+                      <div className="adm-muted">{albumDate(album)}</div>
+                    </div>
+                  </div>
+                )}
+                info={(
+                  <>
+                    <div>{count} {count === 1 ? 'photo' : 'photos'}</div>
+                    <div className="adm-muted">{events.get(album.event)}</div>
+                  </>
+                )}
+                status={(
+                  <StatusSelect
+                    name={album.title}
+                    value={album.hidden ? 'hidden' : 'shown'}
+                    choices={ALBUM_STATES}
+                    onPick={(to) =>
+                      updateSection(
+                        'photoAlbums',
+                        (list) => list.map((a) => (a.id === album.id ? { ...a, hidden: to === 'hidden' } : a)),
+                        `Photo album "${album.title}" ${to}`
+                      )
+                    }
+                  />
+                )}
+                action={<Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'albums', item: album.id })} aria-label={`Edit ${album.title}`}>Edit</Button>}
+                button={<QrButton path={`/gallery/${album.slug}`} name={album.title} caption="Scan for photos" />}
+              />
+            );
+          })}
+        </PickList>
+      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Pencil, Search, Trash2, X } from 'lucide-react';
 import { leaveOk, useUnsaved } from './unsaved';
 
 /**
@@ -45,16 +45,29 @@ export function PageHeader({ title, text, children }) {
   );
 }
 
+/** Above the title of a screen that was opened from a list. */
+export function BackLink({ onClick, children }) {
+  return (
+    <button type="button" className="adm-back" onClick={onClick}>
+      <ArrowLeft aria-hidden="true" /> {children}
+    </button>
+  );
+}
+
 /** items: [{ id, label, count, alert }]. alert: the count stands out when it is not 0. */
 export function Tabs({ items, value, onChange, label }) {
   const strip = useRef(null);
   // Not all tabs fit on a phone: the chosen one moves into sight, also when a link opened it.
-  // The numbers in the tabs may come later and make them wider.
+  // The numbers in the tabs and the font may come later and make them wider.
   const counts = items.map((t) => t.count).join();
   useEffect(() => {
-    const box = strip.current.getBoundingClientRect();
-    const tab = strip.current.querySelector('.is-active')?.getBoundingClientRect();
-    if (tab) strip.current.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+    const showChosen = () => {
+      const box = strip.current?.getBoundingClientRect();
+      const tab = strip.current?.querySelector('.is-active')?.getBoundingClientRect();
+      if (tab) strip.current.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+    };
+    showChosen();
+    document.fonts?.ready.then(showChosen);
   }, [value, counts]);
   return (
     <div ref={strip} className="adm-tabs" role="group" aria-label={label}>
@@ -71,6 +84,28 @@ export function Tabs({ items, value, onChange, label }) {
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * The way through a piece of work, from left to right. items: [{ id, label, note, alert, icon }]
+ * alert: something is to do there. icon: instead of the number, for a list that is not a step.
+ */
+export function Steps({ items, value, onChange }) {
+  return (
+    <ol className="adm-steps">
+      {items.map((s, i) => (
+        <li key={s.id}>
+          <button type="button" className={cx('adm-step', s.id === value && 'is-active')} aria-current={s.id === value ? 'step' : undefined} onClick={() => onChange(s.id)}>
+            <b aria-hidden="true">{s.icon ? <s.icon /> : i + 1}</b>
+            <span>
+              <strong>{s.label}</strong>
+              <small className={s.alert ? 'is-alert' : ''}>{s.note}</small>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -93,56 +128,162 @@ export function SearchBar({ value, onChange, placeholder, children }) {
   );
 }
 
-/** The tick box of one row. `picked` is a Set of ids. */
-export function Tick({ id, picked, setPicked }) {
+/** One thing to do: what it is on the left, its buttons on the right. Several in a card line up. */
+export function Task({ title, badge, text, warnings = [], children }) {
   return (
-    <label className="adm-check mb-1.5">
-      <input
-        type="checkbox"
-        checked={picked.has(id)}
-        onChange={(e) => {
-          const next = new Set(picked);
-          if (e.target.checked) next.add(id);
-          else next.delete(id);
-          setPicked(next);
-        }}
-      />
-      Select
-    </label>
-  );
-}
-
-/**
- * The bar above a list, for doing one thing with many rows: tick all of them on the left, buttons on
- * the right, and room below for a question. rows: everything that can be ticked, [{ id }]
- */
-export function BulkBar({ rows, picked, setPicked, hint, children, panel }) {
-  const count = rows.filter((r) => picked.has(r.id)).length;
-  return (
-    <div className="adm-card adm-hub-bulk">
-      <div className="adm-iv-bulk">
-        <label className="adm-check">
-          <input
-            type="checkbox"
-            checked={rows.length > 0 && count === rows.length}
-            onChange={(e) => setPicked(new Set(e.target.checked ? rows.map((r) => r.id) : []))}
-          />
-          Select all {rows.length}
-        </label>
-        <span className="adm-muted">{count ? `${count} selected` : hint}</span>
-        <div className="adm-hub-bulk-btns">{children}</div>
+    <div className="adm-do">
+      <div className="adm-do-text">
+        <h3>{title} {badge}</h3>
+        <p>{text}</p>
+        {warnings.filter(Boolean).map((w) => <p key={w} className="adm-warn">{w}</p>)}
       </div>
-      {panel}
+      <div className="adm-do-buttons">{children}</div>
     </div>
   );
 }
 
+const ListContext = createContext({});
+
 /**
- * Equal-width buttons for a list row. stack: one button per line on wider screens, two for those with
- * adm-half. A div with adm-actions-line inside keeps its buttons together on one line.
+ * A list of short lines (PickRow), with "Select all" on top.
+ * ids        every line that can be ticked. Without setPicked there is nothing to tick.
+ * picked     a Set of the ticked ids
+ * hasAction  the lines have a button for the one thing to do next to "Open"
+ * badges     the status is only shown, so its column can be narrow
+ * edits      every line has "Edit" as its action: on phones it shares a line with the last button
  */
-export function Actions({ stack, children }) {
-  return <div className={cx('adm-actions', stack && 'adm-actions--stack')}>{children}</div>;
+export function PickList({ ids = [], picked, setPicked, hint, hasAction: withAction, badges, edits, className, children }) {
+  const canPick = Boolean(setPicked);
+  const hasAction = withAction || edits;
+  return (
+    <ListContext.Provider value={{ picked, setPicked, hasAction, columns: 4 + canPick + Boolean(hasAction) }}>
+      <div className="adm-table-wrap">
+        {canPick && (
+          <div className="adm-pickall">
+            <label className="adm-check">
+              <input type="checkbox" checked={ids.length > 0 && ids.every((id) => picked.has(id))} onChange={(e) => setPicked(new Set(e.target.checked ? ids : []))} />
+              Select all {ids.length}
+            </label>
+            {hint && <span className="adm-muted">{hint}</span>}
+          </div>
+        )}
+        <table className={cx('adm-table adm-table--lean', !canPick && 'has-no-ticks', edits && 'is-edits', className)}>
+          <colgroup>
+            {canPick && <col className="adm-col-tick" />}
+            <col />
+            <col className="adm-col-info" />
+            <col className={badges ? 'adm-col-badge' : 'adm-col-status--wide'} />
+            {hasAction && <col className="adm-col-do" />}
+            <col className="adm-col-open" />
+          </colgroup>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </ListContext.Provider>
+  );
+}
+
+/**
+ * One line of a PickList: who or what it is, what matters now, the status, and "Open" for the rest.
+ * name     for the labels of the buttons
+ * action   the button for the one thing to do, when the list has one
+ * open     whether `children`, everything else about it, is shown under the line
+ * button   another last button instead of "Open"
+ * drags    the line has a DragHandle in its title
+ */
+export function PickRow({ id, name, title, info, status, action, open, onOpen, button, drags, className, children }) {
+  const { picked, setPicked, hasAction, columns } = useContext(ListContext);
+  return (
+    <>
+      <tr className={cx('adm-row', className)} data-drag-row={drags ? '' : undefined}>
+        {setPicked && (
+          <td className="adm-cell-tick">
+            <label className="adm-check">
+              <input
+                type="checkbox"
+                checked={picked.has(id)}
+                aria-label={`Select ${name}`}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(id);
+                  else next.delete(id);
+                  setPicked(next);
+                }}
+              />
+            </label>
+          </td>
+        )}
+        <td className="adm-cell-name">{title}</td>
+        <td className="adm-cell-info">{info}</td>
+        <td className="adm-cell-status">{status}</td>
+        {hasAction && <td className="adm-cell-do">{action}</td>}
+        <td className="adm-cell-open">{button || <OpenButton name={name} open={open} onClick={onOpen} />}</td>
+      </tr>
+      {open && (
+        <tr className="adm-panel-row">
+          <td colSpan={columns}>{children}</td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+/** Shows and hides everything else about one line. */
+export function OpenButton({ name, open, onClick }) {
+  return (
+    <Button size="sm" icon={open ? ChevronUp : ChevronDown} aria-expanded={Boolean(open)} aria-label={`${open ? 'Close' : 'Open'} ${name}`} onClick={onClick}>
+      {open ? 'Close' : 'Open'}
+    </Button>
+  );
+}
+
+/** The top of what "Open" shows: who it is, how to reach them, and Delete far from everything else. */
+export function OpenHead({ name, email, phone, busy, onDelete }) {
+  return (
+    <div className="adm-person-head">
+      <p>
+        <strong>{name}</strong>
+        {email && <a className="adm-link" href={`mailto:${email}`}>{email}</a>}
+        {phone && <a className="adm-link" href={`tel:${phone}`}>{phone}</a>}
+      </p>
+      {onDelete && <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={onDelete} aria-label={`Delete ${name}`}>Delete</Button>}
+    </div>
+  );
+}
+
+/** Details in columns, each with its name above it. items: [[name, value, warning]] */
+export function Facts({ items, children }) {
+  return (
+    <div className="adm-fields adm-fields--3 adm-facts">
+      {items.map(([label, value, warning], i) => (
+        <div key={`${i}-${label}`}>
+          <div className="adm-muted">{label}</div>
+          <strong className="adm-wrap">{value || '—'}</strong>
+          {warning && <div className="adm-warn">{warning}</div>}
+        </div>
+      ))}
+      {children}
+    </div>
+  );
+}
+
+/** What can be done with the ticked lines. It stays in sight at the bottom. instead: a question in the place of the buttons */
+export function PickBar({ count, onClear, instead, children }) {
+  return (
+    <div className="adm-pickbar" role="region" aria-label="For the selected ones">
+      {instead || (
+        <>
+          <p><strong>{count} selected</strong> <Button size="sm" icon={X} onClick={onClear}>Clear</Button></p>
+          <div className="adm-hub-bulk-btns">{children}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Equal-width buttons for a list row, or a status and two buttons. */
+export function Actions({ children }) {
+  return <div className="adm-actions">{children}</div>;
 }
 
 export function EditDelete({ name, onEdit, onDelete }) {
@@ -158,16 +299,19 @@ export function EditDelete({ name, onEdit, onDelete }) {
   );
 }
 
-/** Up and down arrows for the order of a list. onMove(-1) or onMove(1) */
-export function MoveButtons({ name, index, count, onMove }) {
+
+/**
+ * In a form: a detail that is typed on another screen, with what it says now and the way there. So
+ * every detail is typed once.
+ */
+export function TypedElsewhere({ label, button, onOpen, children }) {
   return (
-    <div className="adm-ann-order">
-      <button type="button" className="adm-ann-move" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${name} up`} title="Move up">
-        <ArrowUp aria-hidden="true" />
-      </button>
-      <button type="button" className="adm-ann-move" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${name} down`} title="Move down">
-        <ArrowDown aria-hidden="true" />
-      </button>
+    <div className="adm-wide adm-elsewhere">
+      <div>
+        <span className="adm-label">{label}</span>
+        <p>{children}</p>
+      </div>
+      {onOpen && <Button size="sm" onClick={onOpen}>{button}</Button>}
     </div>
   );
 }
@@ -318,13 +462,14 @@ export function FormActions({ onCancel, cancelLabel = 'Cancel', children }) {
 
 /**
  * For links that lead straight to one item ("Add an event", a search result): calls open(place)
- * once, then takes the item out of the address so a refresh shows the list again.
+ * once, then takes the item out of the address so a refresh shows the list again. The "after" tab
+ * keeps it there: see NextStepsForm.
  */
 export function useOpenAtStart(place, setPlace, open) {
   useEffect(() => {
-    if (!place.item && !place.new) return;
+    if ((!place.item && !place.new) || place.view === 'after') return;
     open(place);
-    setPlace({ tab: place.tab, ...(place.view && place.tab === 'membership' ? { view: place.view } : {}) });
+    setPlace({ tab: place.tab, ...(place.view && ['membership', 'merch', 'vault-ids'].includes(place.tab) ? { view: place.view } : {}) });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

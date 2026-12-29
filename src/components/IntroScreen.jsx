@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useSiteData } from '../context/SiteDataContext';
+import { makeText } from '../utils/siteText';
 import { isPartOff } from '../utils/siteLayout';
 import SiteLogo from './SiteLogo';
 import WordReveal from './WordReveal';
@@ -47,7 +48,7 @@ export default function IntroScreen() {
       setDone(true);
       return undefined;
     }
-    setQuote(siteData.aboutConfig.introQuote || '');
+    setQuote(makeText(siteData)('home.welcome.tagline'));
     const leave = setTimeout(() => setLeaving(true), SHOW_MS);
     const finish = setTimeout(() => setDone(true), SHOW_MS + FADE_MS);
     return () => {

@@ -67,6 +67,7 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
   const student = useStudentProfile();
   const cfg = SECTIONS[section] || SECTIONS.merch;
   const merchProducts = (siteData[cfg.key] || []).filter((p) => p.availability !== 'hidden');
+  const pickupLine = (item) => t.fill(item.pickup) || t('vault.shop.pickup');
   const title = t('vault.shop.title').split(/\s+/); // the last word is shown in light blue
   const canBuy = Boolean(student.authed && student.isExecutiveBoard);
   const CATEGORIES = ['All', ...new Set(merchProducts.map((p) => p.category).filter(Boolean))];
@@ -266,8 +267,8 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
                     )}
                   </div>
 
-                  {String(prod.pickup ?? '').trim() && (
-                    <p className="text-xs text-slate-500 flex-1">{prod.pickup}</p>
+                  {pickupLine(prod) && (
+                    <p className="text-xs text-slate-500 flex-1">{pickupLine(prod)}</p>
                   )}
 
                   <div className="grid grid-cols-2 gap-2.5 pt-2">
@@ -424,10 +425,10 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
                 </div>
               </div>
 
-              {(activeProduct.highlights || []).map((h) => String(h ?? '').trim()).filter(Boolean).length > 0 && (
+              {(activeProduct.highlights || []).map(t.fill).filter(Boolean).length > 0 && (
                 <ul className="space-y-1.5 text-xs text-slate-600">
                   {activeProduct.highlights
-                    .map((h) => String(h ?? '').trim())
+                    .map(t.fill)
                     .filter(Boolean)
                     .map((h) => (
                       <li key={h}>• {h}</li>
@@ -467,10 +468,10 @@ export default function VaultPage({ section = 'merch', cartCount, onAddToCart, o
               </div>
               )}
 
-              {t('vault.shop.pickup') && (
+              {pickupLine(activeProduct) && (
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{t('vault.shop.pickup')}</span>
+                  <span>{pickupLine(activeProduct)}</span>
                 </div>
               )}
             </div>

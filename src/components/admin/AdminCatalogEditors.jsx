@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Images, Pencil, Plus, Star, Trash2, Users, XCircle } from 'lucide-react';
+import { Check, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   computeFestPlanPricing,
@@ -7,14 +7,13 @@ import {
   buildNormalizedPlanDiscounts,
 } from '../../utils/pricing';
 import {
-  buildCompactDate,
-  buildCompactFormat,
+  durationFrom,
   formatEventDate,
   formatEventDuration,
   formatEventFeeBadge,
   normalizeEventForEditor,
 } from '../../utils/eventDetails';
-import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import { festEventsNow, festTwinOf, isRegistrationOpen, teamSizeText } from '../../utils/events';
 import { eventRange, getEventStatus } from '../../utils/eventSchedule';
 import { useAllEvents, useNow } from '../../utils/useEvents';
 import { deleteSample, removeSamples, resetSamples, saveSample } from '../../utils/sampleEvents';
@@ -22,12 +21,16 @@ import EventCalendar from '../EventCalendar';
 import MultiImagePickerField from './MultiImagePickerField';
 import ImagePickerField from './ImagePickerField';
 import GroupLinksEditor from './GroupLinksEditor';
-import NextStepsForm from './NextStepsForm';
+import NextSteps, { AfterLine } from './NextStepsForm';
 import { RegistrationsAdmin, useRecords, isPaid } from './AdminRecords';
 import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
 import { toSlug } from '../../utils/siteLayout';
-import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
+import { makeText, sharedWords } from '../../utils/siteText';
+import { Actions, Badge, Button, EditorForm, Field, PageHeader, PickList, PickRow, Tabs, TypedElsewhere, moved, useOpenAtStart } from './AdminUI';
+import { DragHandle, OrderList } from './DragOrder';
+import { EventPanel, RegistrationFields, RegistrationSelect, STATUS_TONE, ScheduleFields, useRegistrationSwitch } from './EventParts';
 import { EventQrButton } from './QrCodes';
+import { StatusSelect } from './Status';
 
 /**
  * Reusable dynamic discount editor wired live to `siteData.membershipPlans`.
@@ -162,30 +165,16 @@ const EMPTY_EVENT = normalizeEventForEditor({
   mode: 'Offline (On Campus)',
 });
 
-const STATUS_TONE = { Upcoming: 'info', Ongoing: 'ok' };
-
-/** Tells the admin what the dates typed so far will do on the calendar. */
-function StatusPreview({ form, now }) {
-  if (!eventRange(form)) return null;
-  const status = getEventStatus(form, now);
-  return (
-    <p className="adm-wide adm-event-status">
-      <Badge tone={STATUS_TONE[status]}>{status}</Badge>
-      <span>
-        On the calendar: <strong>{formatEventDate(form)}</strong>. The status changes by itself from these dates
-        and times. Without times, an event counts as ongoing for the whole day.
-      </span>
-    </p>
-  );
-}
-
 export function EventsAdmin({ showToast, place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const allEvents = useAllEvents();
   const now = useNow();
+  const festName = sharedWords(siteData).fest;
   const festStore = useRecords('fest');
   const [view, setView] = useState('calendar'); // 'calendar' or a division's slug
+  const [ordering, setOrdering] = useState(false); // the order of the event types is open
   const [regEventId, setRegEventId] = useState(null);
+  const [openId, setOpenId] = useState('');
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_EVENT);
   const [savedDay, setSavedDay] = useState('');
@@ -193,7 +182,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
   const [divError, setDivError] = useState('');
   const [divForm, setDivForm] = useState({
     slug: '',
-    code: '',
     name: '',
     shortName: '',
     tagline: '',
@@ -201,6 +189,7 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     highlightsText: '',
     heroImage: '/images/campus-auditorium-seminar.jpg',
   });
+  const switchRegistration = useRegistrationSwitch(showToast);
 
   const regCounts = useMemo(() => {
     const counts = {};
@@ -210,28 +199,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     }
     return counts;
   }, [festStore.records]);
-
-  const toggleEventRegistration = (evt) => {
-    if (!evt || evt.sample) return;
-    const nextOpen = evt.registrationOpen === false;
-    updateSection('eventDivisions', (prev) =>
-      prev.map((div) =>
-        div.slug !== evt.divisionSlug
-          ? div
-          : {
-              ...div,
-              events: div.events.map((item) =>
-                item.id === evt.id ? { ...item, registrationOpen: nextOpen } : item
-              ),
-            }
-      )
-    );
-    showToast?.(
-      nextOpen
-        ? `Registrations reopened for "${evt.title}".`
-        : `Registrations stopped for "${evt.title}".`
-    );
-  };
 
   useOpenAtStart(place, setPlace, ({ item, view: slug }) => {
     const found = allEvents.find((e) => e.id === item);
@@ -250,8 +217,8 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           name: activeRegEvent.title,
           slug: activeRegEvent.id,
           hasPayments: Boolean(activeRegEvent.festLinkedId) || Number(activeRegEvent.standardFee || 0) > 0,
-          registrationOpen: activeRegEvent.registrationOpen !== false,
-          onToggleOpen: () => toggleEventRegistration(activeRegEvent),
+          registrationOpen: isRegistrationOpen(activeRegEvent, now),
+          onToggleOpen: () => switchRegistration(activeRegEvent, !isRegistrationOpen(activeRegEvent, now)),
           onBack: () => {
             setRegEventId(null);
             festStore.reload();
@@ -272,7 +239,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     setEditingDiv('new');
     setDivForm({
       slug: '',
-      code: `DIV ${String(divisions.length + 1).padStart(2, '0')}`,
       name: '',
       shortName: '',
       tagline: '',
@@ -288,7 +254,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     setEditingDiv(div.slug);
     setDivForm({
       slug: div.slug,
-      code: div.code || '',
       name: div.name || '',
       shortName: div.shortName || '',
       tagline: div.tagline || '',
@@ -334,7 +299,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           ...current,
           {
             slug: nextSlug,
-            code: divForm.code.trim() || `DIV ${String(current.length + 1).padStart(2, '0')}`,
             name,
             shortName,
             tagline,
@@ -350,7 +314,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           ? d
           : {
               ...d,
-              code: divForm.code.trim(),
               name,
               shortName,
               tagline,
@@ -383,8 +346,8 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     setView('calendar');
   };
 
-  const moveDivision = (div, step) =>
-    updateSection('eventDivisions', (prev) => moved(prev, prev.findIndex((d) => d.slug === div.slug), step), 'Order of event types');
+  const moveDivision = (slug, step) =>
+    updateSection('eventDivisions', (prev) => moved(prev, prev.findIndex((d) => d.slug === slug), step), 'Order of event types');
 
   const setDiv = (key) => ({
     value: divForm[key],
@@ -404,20 +367,21 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     });
   };
 
-  const startEdit = (evt) => {
-    setEditing(evt.id);
+  // The lists show an event with the details of its fest event. The form has what is saved here.
+  const startEdit = ({ id, divisionSlug, sample }) => {
+    const evt = sample ? allEvents.find((x) => x.id === id) : divisions.find((d) => d.slug === divisionSlug).events.find((x) => x.id === id);
+    setEditing(id);
     setForm({
       ...normalizeEventForEditor(evt),
-      groupLinks: groupLinksForEditor(evt.groupLinks, evt.whatsappLink, `Join ${evt.title || 'Event'} WhatsApp Group`),
-      divisionSlug: evt.divisionSlug,
-      sample: evt.sample,
+      groupLinks: groupLinksForEditor(evt.groupLinks, '', `Join ${evt.title || 'Event'} WhatsApp Group`),
+      divisionSlug,
+      sample,
+      festLinkedId: festTwinOf(siteData, evt) ? evt.festLinkedId : '',
     });
   };
 
   const handleSave = (e) => {
     e.preventDefault();
-    const dateLine = buildCompactDate(form);
-    const formatLine = buildCompactFormat(form);
     const agenda = String(form.agendaText || '')
       .split('\n')
       .map((s) => s.trim())
@@ -427,30 +391,29 @@ export function EventsAdmin({ showToast, place, setPlace }) {
     const stdFeeNum = hasStdFee ? Math.max(0, Number(form.standardFee) || 0) : '';
     const mergedDiscounts = {
       ...(form.planDiscounts || {}),
-      ...buildNormalizedPlanDiscounts(siteData.membershipPlans || [], {
-        standardFee: stdFeeNum === '' ? 0 : stdFeeNum,
-        isfFee: form.isfFee,
-        planDiscounts: form.planDiscounts,
-      }),
+      ...buildNormalizedPlanDiscounts(
+        siteData.membershipPlans || [],
+        { standardFee: stdFeeNum === '' ? 0 : stdFeeNum, isfFee: form.isfFee, planDiscounts: form.planDiscounts },
+        { defaultMode: memberDefault }
+      ),
     };
 
-    const cleanLinks = normalizeGroupLinks(form.groupLinks, '', `Join ${form.title.trim() || 'Event'} WhatsApp Group`);
+    const title = (fest ? fest.title : form.title).trim();
     const record = {
       id: form.id,
-      title: form.title.trim(),
+      title,
       status: form.status, // only used while the event has no date; otherwise the dates decide
-      date: dateLine,
       startDate: form.startDate || '',
       endDate: form.endDate || '',
       eventDateText: form.startDate ? '' : (form.eventDateText || '').trim(),
-      duration: (form.duration || '').trim(),
+      duration: durationFrom(form) ? '' : (form.duration || '').trim(),
       startTime: form.startTime || '',
       endTime: form.endTime || '',
       mode: (form.mode || 'Offline (On Campus)').trim() || 'Offline (On Campus)',
       venue: (form.venue || '').trim(),
-      fee: (form.fee || '').trim(),
+      fee: hasStdFee ? '' : (form.fee || '').trim(),
       standardFee: stdFeeNum,
-      planDiscounts: form.festLinkedId?.trim() ? form.planDiscounts || {} : mergedDiscounts,
+      planDiscounts: mergedDiscounts,
       capacity: (form.capacity || '').trim(),
       teamSize: (form.teamSize || '').trim(),
       registrationDeadline: form.registrationDeadline || '',
@@ -461,13 +424,11 @@ export function EventsAdmin({ showToast, place, setPlace }) {
       thingsToBring: (form.thingsToBring || '').trim(),
       agenda,
       contactInfo: (form.contactInfo || '').trim(),
-      format: formatLine,
       summary: (form.summary || '').trim(),
       calendarNote: (form.calendarNote || '').trim(),
       fullDescription: (form.fullDescription || '').trim(),
       festLinkedId: form.festLinkedId?.trim() || undefined,
-      whatsappLink: cleanLinks[0]?.url || '',
-      groupLinks: cleanLinks,
+      groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${title || 'Event'} WhatsApp Group`),
       instructions: (form.instructions || '').trim(),
       registrationOpen: form.registrationOpen !== false,
       images: form.images || [],
@@ -512,6 +473,10 @@ export function EventsAdmin({ showToast, place, setPlace }) {
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   const formOpen = editing || editingDiv;
+  // The same event in the fest: it has the name and everything about registering
+  const fest = festEventsNow(siteData).find((f) => f.id === form.festLinkedId);
+  const festChoices = festEventsNow(siteData).filter((f) => !f.twinId || f.twinId === form.id);
+  const memberDefault = editing === 'new' ? 'free' : 'none';
 
   return (
     <>
@@ -564,7 +529,6 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           ) : (
             <Field label="Page address" value={`/events/${editingDiv}`} disabled onChange={() => {}} />
           )}
-          <Field label="Small label (optional)" placeholder="e.g. DIV 05" {...setDiv('code')} />
           <Field
             label="Tagline (shown on cards)"
             wide
@@ -610,7 +574,13 @@ export function EventsAdmin({ showToast, place, setPlace }) {
           )}
           {/* 1. Basic Info */}
           <h4 className="adm-section-title adm-wide">Basic Info</h4>
-          <Field label="Event title" wide required placeholder="e.g. Hands-On PCB Design Bootcamp" {...set('title')} />
+          {fest ? (
+            <TypedElsewhere label="Event title" button={`Change in ${festName} fest`} onOpen={() => setPlace({ tab: 'dhyuthi', item: fest.id }, true)}>
+              {fest.title}
+            </TypedElsewhere>
+          ) : (
+            <Field label="Event title" wide required placeholder="e.g. Hands-On PCB Design Bootcamp" {...set('title')} />
+          )}
           <Field
             label="Event type"
             options={divisions.map((d) => [d.slug, d.shortName || d.name])}
@@ -663,76 +633,49 @@ export function EventsAdmin({ showToast, place, setPlace }) {
 
           {/* 2. Date, Time & Venue */}
           <h4 className="adm-section-title adm-wide">Schedule &amp; Venue</h4>
-          <Field label="Start date" type="date" required={!form.eventDateText} {...set('startDate')} />
-          <Field label="End date (if more than one day)" type="date" min={form.startDate || undefined} {...set('endDate')} />
-          {!form.startDate && form.eventDateText && (
-            <Field
-              label="Current date text (pick Start date above to update)"
-              wide
-              {...set('eventDateText')}
-            />
-          )}
-          {!eventRange(form) && form.eventDateText && (
-            <Field label="Status (until a date is set)" wide options={['Upcoming', 'Completed']} {...set('status')} />
-          )}
-          <Field label="Duration" required placeholder="e.g. 2 Days, 3 Hours, Full Day" {...set('duration')} />
-          <Field label="Venue / Platform" required placeholder="e.g. CBIT Seminar Hall" {...set('venue')} />
-          <Field label="Start time (optional)" type="time" {...set('startTime')} />
-          <Field label="End time (optional)" type="time" {...set('endTime')} />
-          <StatusPreview form={form} now={now} />
+          <ScheduleFields form={form} setForm={setForm} now={now} onCalendar />
 
           {/* 3. Participation & Registration */}
           <h4 className="adm-section-title adm-wide">Participation &amp; Registration</h4>
-          <Field
-            label="Non-member fee (₹)"
-            type="number"
-            min={0}
-            placeholder="0 for Free"
-            {...set('standardFee')}
-          />
-          <Field
-            label="Fee label (optional)"
-            placeholder="e.g. Free for ISF Members"
-            {...set('fee')}
-          />
+          {festChoices.length > 0 && (
+            <Field
+              label={`Is this also an event of the ${festName} fest?`}
+              wide
+              options={[['', 'No, students register here'], ...festChoices.map((f) => [f.id, `Yes: ${f.title}`])]}
+              {...set('festLinkedId')}
+            />
+          )}
           <Field label="Seats / Capacity" placeholder="e.g. 80 Seats, Open to All" {...set('capacity')} />
-          <Field label="Team size" placeholder="e.g. Individual, Teams of 2–4" {...set('teamSize')} />
-          <Field label="Registration deadline" type="date" {...set('registrationDeadline')} />
-          <Field
-            label="Registrations status"
-            options={[
-              ['open', 'Accepting registrations'],
-              ['closed', 'Stopped (closed)'],
-            ]}
-            value={form.registrationOpen === false ? 'closed' : 'open'}
-            onChange={(val) => setForm({ ...form, registrationOpen: val !== 'closed' })}
-          />
           <Field
             label="Who can attend"
             placeholder="e.g. All B.E. students (Any branch or year)"
             {...set('eligibility')}
           />
-          <Field
-            label="Registration flow"
-            wide
-            options={[
-              ['', 'Reserve Seat form (no fest registration)'],
-              ...getDhyuthiFestEvents(siteData).map((fe) => [fe.id, `DHYUTHI registration: ${fe.name}`]),
-            ]}
-            {...set('festLinkedId')}
-          />
-          {!form.festLinkedId ? (
-            <PlanDiscountsEditor
-              plans={siteData.membershipPlans || []}
-              standardFee={form.standardFee}
-              isfFee={form.isfFee}
-              planDiscounts={form.planDiscounts || {}}
-              onChange={(next) => setForm({ ...form, planDiscounts: next })}
-            />
+          {fest ? (
+            <>
+              <Field label="Last day to register (optional)" type="date" wide {...set('registrationDeadline')} />
+              <TypedElsewhere label="Fee, team size and registrations" button={`Change in ${festName} fest`} onOpen={() => setPlace({ tab: 'dhyuthi', item: fest.id }, true)}>
+                {[formatEventFeeBadge({ standardFee: Number(fest.standardFee) || 0 }), teamSizeText(fest), fest.registrationOpen === false ? 'Registrations closed' : 'Registrations open'].join(' · ')}.
+                Member discounts, links and instructions are there too.
+              </TypedElsewhere>
+            </>
           ) : (
-            <div className="adm-wide adm-discounts-empty">
-              This event uses checkout &amp; member discounts from its linked <strong>DHYUTHI event</strong>. Edit discounts there to change what members pay.
-            </div>
+            <>
+              <RegistrationFields form={form} setForm={setForm} />
+              <Field label="Fee (₹)" type="number" min={0} placeholder="0 for Free" {...set('standardFee')} />
+              <Field label="Team size" placeholder="e.g. Individual, Teams of 2–4" {...set('teamSize')} />
+              {form.fee && form.standardFee === '' && (
+                <Field label="Current fee text (enter the fee above to replace it)" wide {...set('fee')} />
+              )}
+              <PlanDiscountsEditor
+                plans={siteData.membershipPlans || []}
+                standardFee={form.standardFee}
+                isfFee={form.isfFee}
+                planDiscounts={form.planDiscounts || {}}
+                defaultMode={memberDefault}
+                onChange={(next) => setForm({ ...form, planDiscounts: next })}
+              />
+            </>
           )}
 
           {/* 4. Additional Details for Attendees */}
@@ -771,19 +714,24 @@ export function EventsAdmin({ showToast, place, setPlace }) {
             {...set('contactInfo')}
           />
 
-          <h4 className="adm-section-title adm-wide">After registration (only shown on the Next Steps page)</h4>
-          <GroupLinksEditor
-            links={form.groupLinks || []}
-            onChange={(next) => setForm({ ...form, groupLinks: next })}
-            labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
-          />
-          <Field
-            label="Important instructions for registered students (optional)"
-            wide
-            rows={2}
-            placeholder="e.g. Join the group before Friday, carry college ID & laptop."
-            {...set('instructions')}
-          />
+          {!fest && (
+            <>
+              <h4 className="adm-section-title adm-wide">After registration (only registered students see this)</h4>
+              <GroupLinksEditor
+                links={form.groupLinks || []}
+                onChange={(next) => setForm({ ...form, groupLinks: next })}
+                title="Links"
+                labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
+              />
+              <Field
+                label="Important instructions (optional)"
+                wide
+                rows={2}
+                placeholder="e.g. Join the group before Friday, carry college ID & laptop."
+                {...set('instructions')}
+              />
+            </>
+          )}
         </EditorForm>
       )}
 
@@ -827,70 +775,58 @@ export function EventsAdmin({ showToast, place, setPlace }) {
               >
                 Delete
               </Button>
-              <Button size="sm" icon={ArrowLeft} disabled={divisions.indexOf(division) === 0} onClick={() => moveDivision(division, -1)}>Earlier</Button>
-              <Button size="sm" icon={ArrowRight} disabled={divisions.indexOf(division) === divisions.length - 1} onClick={() => moveDivision(division, 1)}>Later</Button>
+              <Button size="sm" icon={ordering ? Check : GripVertical} disabled={divisions.length < 2} aria-expanded={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</Button>
             </Actions>
           </div>
+          {ordering && <div className="adm-item"><OrderList items={divisions.map((d) => ({ id: d.slug, name: d.name }))} onMove={moveDivision} /></div>}
           {listed.length === 0 && <p className="adm-empty">No events here yet.</p>}
+        </div>
+      )}
+
+      {!formOpen && division && listed.length > 0 && (
+        <PickList edits>
           {listed.map((evt) => {
             const status = getEventStatus(evt, now);
-            const dLabel = formatEventDate(evt);
-            const durLabel = formatEventDuration(evt);
-            const targetRegId = evt.festLinkedId || evt.id;
-            const regCount = regCounts[targetRegId] || 0;
-            const regOpen = evt.registrationOpen !== false;
+            const isOpen = openId === evt.id;
             return (
-              <div key={evt.id} className="adm-item">
-                <div className="adm-item-body">
-                  <div>
-                    <h3>{evt.title}</h3>
-                    <div className="adm-event-sub">
-                      {dLabel && <span>{dLabel}</span>}
-                      {durLabel && <span>· {durLabel}</span>}
-                      {evt.venue && <span>· {evt.venue}</span>}
+              <PickRow
+                key={evt.id}
+                name={evt.title}
+                title={(
+                  <>
+                    <div className="adm-cell-line"><strong>{evt.title}</strong></div>
+                    <div className="adm-muted">{[formatEventDate(evt), formatEventDuration(evt), evt.venue].filter(Boolean).join(' · ')}</div>
+                  </>
+                )}
+                info={(
+                  <>
+                    <div className="adm-cell-line">
+                      <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+                      {!evt.sample && <span className="adm-muted">{regCounts[evt.festLinkedId || evt.id] || 0} registered</span>}
                     </div>
-                    <div className="adm-event-sub">
-                      {[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}
-                    </div>
-                    {!evt.sample && (
-                      <div className="adm-event-reg-bar">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          icon={Users}
-                          onClick={() => setRegEventId(evt.id)}
-                        >
-                          View registrations ({regCount})
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={regOpen ? 'danger' : 'success'}
-                          icon={regOpen ? XCircle : CheckCircle2}
-                          onClick={() => toggleEventRegistration(evt)}
-                        >
-                          {regOpen ? 'Stop registrations' : 'Accept registrations'}
-                        </Button>
-                        <EventQrButton event={evt} />
-                        <Button size="sm" icon={Star} onClick={() => setPlace({ tab: 'feedback', item: evt.festLinkedId || evt.id })}>
-                          Feedback
-                        </Button>
-                        <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: evt.id })}>
-                          Photos
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <span className="adm-event-badges">
-                    {evt.sample && <Badge>Sample</Badge>}
-                    {!regOpen && <Badge tone="bad">Closed</Badge>}
-                    <Badge tone={STATUS_TONE[status]}>{status}</Badge>
-                  </span>
-                </div>
-                <EditDelete name={evt.title} onEdit={() => startEdit(evt)} onDelete={() => handleDelete(evt)} />
-              </div>
+                    <div className="adm-muted">{[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}</div>
+                  </>
+                )}
+                status={evt.sample
+                  ? <Badge>Sample</Badge>
+                  : <RegistrationSelect event={evt} onSwitch={switchRegistration} />}
+                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(evt)} aria-label={`Edit ${evt.title}`}>Edit</Button>}
+                button={evt.sample && <Button size="sm" variant="danger" icon={Trash2} onClick={() => handleDelete(evt)} aria-label={`Delete ${evt.title}`}>Delete</Button>}
+                open={isOpen}
+                onOpen={() => setOpenId(isOpen ? '' : evt.id)}
+              >
+                <EventPanel
+                  event={evt}
+                  count={regCounts[evt.festLinkedId || evt.id] || 0}
+                  feedbackId={evt.festLinkedId || evt.id}
+                  onRegistrations={() => setRegEventId(evt.id)}
+                  onDelete={() => handleDelete(evt)}
+                  setPlace={setPlace}
+                />
+              </PickRow>
             );
           })}
-        </div>
+        </PickList>
       )}
     </>
   );
@@ -906,7 +842,6 @@ const VAULT_SECTIONS = {
     colors: 'Carbon Black, Royal Cobalt',
     sizes: 'S, M, L, XL, XXL',
     highlights: 'Heavyweight combed cotton fleece\nOfficial CBIT IETE emblem',
-    badge: 'New Club Drop',
     price: 999,
     mrp: 1399,
   },
@@ -919,54 +854,23 @@ const VAULT_SECTIONS = {
     colors: 'Standard',
     sizes: 'One Size',
     highlights: 'Printed with your name, roll number and EB post',
-    badge: 'Executive Board',
     price: 150,
     mrp: 150,
   },
 };
 
-const AVAILABILITY_OPTIONS = [
-  ['in_stock', 'Available'],
-  ['out_of_stock', 'Out of stock'],
-  ['hidden', 'Hidden'],
-];
-
-const AVAILABILITY_META = {
-  in_stock: { label: 'Available', tone: 'ok' },
-  out_of_stock: { label: 'Out of stock', tone: 'wait' },
-  hidden: { label: 'Hidden', tone: undefined },
-};
+const AVAILABILITY = [['in_stock', 'Available', 'ok'], ['out_of_stock', 'Out of stock', 'wait'], ['hidden', 'Hidden', undefined]];
 
 const normalizeAvailability = (val) =>
-  AVAILABILITY_META[val] ? val : 'in_stock';
+  AVAILABILITY.some(([id]) => id === val) ? val : 'in_stock';
 
 export function MerchAdmin({ section, place, setPlace }) {
   const cfg = VAULT_SECTIONS[section];
   const { siteData, updateSection } = useSiteData();
   const products = siteData[section] || [];
-  const [view, setView] = useState('products');
+  const view = place.view === 'after' ? 'after' : 'products';
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({
-    id: '',
-    title: '',
-    category: 'Hoodies & Sweatshirts',
-    availability: 'in_stock',
-    price: 999,
-    mrp: 1399,
-    rating: 4.8,
-    reviews: 25,
-    badge: 'New Drop',
-    pickup: `FREE Campus Pickup · ${siteData.siteDetails.desk}`,
-    colorsText: 'Obsidian Charcoal, Royal Blue',
-    sizesText: 'S, M, L, XL',
-    image: '/images/merch-hoodie-black.jpg',
-    images: ['/images/merch-hoodie-black.jpg'],
-    highlightsText: '',
-    whatsappLink: '',
-    groupLinks: [],
-    instructions: '',
-    planDiscounts: {},
-  });
+  const [form, setForm] = useState({});
   const startNew = () => {
     setEditing('new');
     setForm({
@@ -978,16 +882,12 @@ export function MerchAdmin({ section, place, setPlace }) {
       mrp: cfg.mrp,
       rating: 4.8,
       reviews: 12,
-      badge: cfg.badge,
-      pickup: `FREE Campus Pickup · ${siteData.siteDetails.desk}`,
+      pickup: '',
       colorsText: cfg.colors,
       sizesText: cfg.sizes,
       image: cfg.image,
       images: [cfg.image],
       highlightsText: cfg.highlights,
-      whatsappLink: '',
-      groupLinks: [],
-      instructions: '',
       planDiscounts: {},
     });
   };
@@ -1001,9 +901,6 @@ export function MerchAdmin({ section, place, setPlace }) {
       sizesText: (prod.sizes || []).join(', '),
       images: prod.images?.length ? prod.images : prod.image ? [prod.image] : [],
       highlightsText: (prod.highlights || []).join('\n'),
-      whatsappLink: prod.whatsappLink || '',
-      groupLinks: groupLinksForEditor(prod.groupLinks, prod.whatsappLink, `Join ${prod.title || 'Order'} WhatsApp Group`),
-      instructions: prod.instructions || '',
       planDiscounts: prod.planDiscounts || {},
     });
   };
@@ -1045,7 +942,7 @@ export function MerchAdmin({ section, place, setPlace }) {
       rating: Number(form.rating) || 4.8,
       reviews: Number(form.reviews) || 10,
       badge: form.badge,
-      pickup: form.pickup,
+      pickup: (form.pickup || '').trim(),
       image: gallery[0],
       images: gallery,
       colors: (() => {
@@ -1060,14 +957,12 @@ export function MerchAdmin({ section, place, setPlace }) {
         .split('\n')
         .map((h) => h.trim())
         .filter(Boolean),
-      whatsappLink: normalizeGroupLinks(form.groupLinks, '', `Join ${form.title || 'Order'} WhatsApp Group`)[0]?.url || '',
-      groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${form.title || 'Order'} WhatsApp Group`),
-      instructions: (form.instructions || '').trim(),
     };
+    // Its links and instructions are typed in the "After an order" tab, and stay as they are
     updateSection(section, (prev = []) =>
       editing === 'new'
         ? [record, ...prev]
-        : prev.map((p) => (p.id === editing ? record : p))
+        : prev.map((p) => (p.id === editing ? { ...p, ...record } : p))
     );
     setEditing(null);
   };
@@ -1081,7 +976,7 @@ export function MerchAdmin({ section, place, setPlace }) {
 
   return (
     <>
-      {!editing && (
+      {!editing && !(view === 'after' && place.item) && (
         <>
           <PageHeader title={cfg.title} text={cfg.text}>
             {view === 'products' && <Button variant="primary" icon={Plus} onClick={startNew}>Add product</Button>}
@@ -1089,7 +984,7 @@ export function MerchAdmin({ section, place, setPlace }) {
           <Tabs
             label="Part of the Vault"
             value={view}
-            onChange={setView}
+            onChange={(id) => setPlace({ tab: place.tab, view: id }, true)}
             items={[
               { id: 'products', label: 'Products', count: products.length },
               { id: 'after', label: 'After an order' },
@@ -1098,15 +993,7 @@ export function MerchAdmin({ section, place, setPlace }) {
         </>
       )}
 
-      {view === 'after' && (
-        <NextStepsForm
-          prefix="vault"
-          title="After an order"
-          note="Shown on the confirmation page after any Vault order (merch and IDs). A product can also have its own links."
-          linkName="Join IETE Vault Updates Group"
-          placeholder="e.g. Pickup timing 1–4 PM at ECE Block desk."
-        />
-      )}
+      {view === 'after' && <NextSteps kind="vault" section={section} place={place} setPlace={setPlace} />}
 
       {editing && (
         <EditorForm
@@ -1138,8 +1025,7 @@ export function MerchAdmin({ section, place, setPlace }) {
             customPlaceholder="e.g. Stickers & Decals, Caps, Keychains"
             {...set('category')}
           />
-          <Field label="Badge" placeholder="e.g. Limited Drop" {...set('badge')} />
-          <Field label="Availability" options={AVAILABILITY_OPTIONS} {...set('availability')} />
+          <Field label="Availability" options={AVAILABILITY.map(([id, label]) => [id, label])} {...set('availability')} />
           <Field label="Selling price (₹)" type="number" min={1} required {...set('price')} />
           <Field label="Price before discount (₹, optional)" type="number" min={1} {...set('mrp')} />
           <PlanDiscountsEditor
@@ -1152,99 +1038,67 @@ export function MerchAdmin({ section, place, setPlace }) {
           />
           <Field label="Colors (separate with commas)" {...set('colorsText')} />
           <Field label="Sizes (separate with commas)" placeholder="S, M, L, XL" {...set('sizesText')} />
-          <Field label="Pickup line on the product (optional)" wide {...set('pickup')} />
-          <Field label="Highlights (one per line)" wide rows={3} {...set('highlightsText')} />
-          <h4 className="adm-section-title adm-wide">After payment (optional links for this product)</h4>
-          <GroupLinksEditor
-            links={form.groupLinks || []}
-            onChange={(next) => setForm({ ...form, groupLinks: next })}
-            labelPlaceholder="e.g. Join Hoodie Drop WhatsApp Group"
-          />
           <Field
-            label="Important instructions (optional)"
+            label="Its own pickup line (optional)"
             wide
-            rows={2}
-            placeholder="e.g. Batch printing takes 5 days — updates in WhatsApp group."
-            {...set('instructions')}
+            placeholder={`Left empty: ${makeText(siteData)('vault.shop.pickup')}`}
+            note="{desk} becomes the desk from Site details, also in the highlights."
+            {...set('pickup')}
+          />
+          <Field label="Highlights (one per line)" wide rows={3} {...set('highlightsText')} />
+          <AfterLine
+            kind="vault"
+            item={products.find((p) => p.id === editing) || {}}
+            isNew={editing === 'new'}
+            onOpen={() => setPlace({ tab: place.tab, view: 'after', item: editing }, true) && setEditing(null)}
           />
         </EditorForm>
       )}
 
-      {!editing && view === 'products' && <div className="adm-list">
-        {products.length === 0 && <p className="adm-empty">No products yet.</p>}
-        {products.map((prod, i) => {
-          const status = normalizeAvailability(prod.availability);
-          const meta = AVAILABILITY_META[status];
-          return (
-            <div key={prod.id} className="adm-item">
-              <div className="adm-item-body">
-                <MoveButtons
-                  name={prod.title}
-                  index={i}
-                  count={products.length}
-                  onMove={(step) => updateSection(section, (prev = []) => moved(prev, prev.findIndex((p) => p.id === prod.id), step), 'Order of products')}
-                />
-                <img src={prod.image} alt="" style={status === 'hidden' ? { opacity: 0.45 } : undefined} />
-                <div>
-                  <h3>{prod.title}</h3>
-                  <div>
-                    {prod.category}
-                    {(siteData.membershipPlans || [])
-                      .map((p) => {
-                        const r = prod.planDiscounts?.[p.id];
-                        if (!r || r.mode === 'none') return null;
-                        const lbl =
-                          r.mode === 'free'
-                            ? 'Free'
-                            : r.mode === 'percent'
-                            ? `${r.value}% off`
-                            : `₹${r.value} off`;
-                        return `${p.year || p.badge || p.name}: ${lbl}`;
-                      })
-                      .filter(Boolean)
-                      .map((s) => ` · ${s}`)
-                      .join('')}
+      {!editing && view === 'products' && products.length === 0 && <div className="adm-list"><p className="adm-empty">No products yet.</p></div>}
+      {!editing && view === 'products' && products.length > 0 && (
+        <PickList edits className="is-wordy">
+          {products.map((prod, i) => {
+            const status = normalizeAvailability(prod.availability);
+            const discounts = (siteData.membershipPlans || [])
+              .map((p) => {
+                const r = prod.planDiscounts?.[p.id];
+                if (!r || r.mode === 'none') return null;
+                return `${p.year || p.name}: ${r.mode === 'free' ? 'Free' : r.mode === 'percent' ? `${r.value}% off` : `₹${r.value} off`}`;
+              })
+              .filter(Boolean);
+            return (
+              <PickRow
+                key={prod.id}
+                drags
+                name={prod.title}
+                className={status === 'hidden' ? 'is-off' : undefined}
+                title={(
+                  <div className="adm-cell-lead">
+                    <DragHandle
+                      name={prod.title}
+                      index={i}
+                      count={products.length}
+                      onMove={(step) => updateSection(section, (prev = []) => moved(prev, prev.findIndex((p) => p.id === prod.id), step), 'Order of products')}
+                    />
+                    <img src={prod.image} alt="" />
+                    <div><strong>{prod.title}</strong></div>
                   </div>
-                  <div className="mt-1">
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
-                  </div>
-                </div>
-                <div className="adm-item-price">
-                  ₹{prod.price}
-                  {prod.mrp > prod.price && <s>₹{prod.mrp}</s>}
-                </div>
-              </div>
-              <div className="adm-actions">
-                <Button size="sm" icon={Pencil} onClick={() => startEdit(prod)} aria-label={`Edit ${prod.title}`}>
-                  Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={Trash2}
-                  onClick={() => deleteProduct(prod)}
-                  aria-label={`Delete ${prod.title}`}
-                >
-                  Delete
-                </Button>
-                <select
-                  className="adm-input"
-                  aria-label={`Availability for ${prod.title}`}
-                  value={status}
-                  onChange={(e) => setProductAvailability(prod.id, e.target.value)}
-                  style={{ height: '2rem', padding: '0 0.5rem', fontSize: '0.75rem' }}
-                >
-                  {AVAILABILITY_OPTIONS.map(([val, label]) => (
-                    <option key={val} value={val}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          );
-        })}
-      </div>}
+                )}
+                info={(
+                  <>
+                    <div className="adm-cell-line"><strong>₹{prod.price}</strong>{prod.mrp > prod.price && <s className="adm-muted">₹{prod.mrp}</s>}</div>
+                    <div className="adm-muted">{[prod.category, ...discounts].join(' · ')}</div>
+                  </>
+                )}
+                status={<StatusSelect what="Availability" name={prod.title} value={status} choices={AVAILABILITY} onPick={(next) => setProductAvailability(prod.id, next)} />}
+                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(prod)} aria-label={`Edit ${prod.title}`}>Edit</Button>}
+                button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteProduct(prod)} aria-label={`Delete ${prod.title}`}>Delete</Button>}
+              />
+            );
+          })}
+        </PickList>
+      )}
     </>
   );
 }

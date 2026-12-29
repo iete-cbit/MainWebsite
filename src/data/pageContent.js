@@ -5,10 +5,15 @@
  * starting text. Only changed values are stored (content.siteText), under "page.section.field".
  * A field with `at` is stored somewhere else in the content instead, e.g. at: 'aboutConfig.email'.
  *
- * {desk} in any text becomes the desk location from Admin → Site details.
+ * {desk} in any text becomes the desk location from Admin → Site details, {fest} the fest name and
+ * {motto} the motto from the Home page.
+ *
+ * A section with `sameAs` shows what is typed in another section, so its Edit button opens that one.
  *
  * Used by the website, the admin panel and the API, so keep this file free of React.
  */
+
+import { COUNTED } from '../utils/counts.js';
 
 const text = (key, label, value = '', more = {}) => ({ key, label, type: 'text', value, ...more });
 const long = (key, label, value = '', more = {}) => ({ key, label, type: 'textarea', value, ...more });
@@ -32,7 +37,7 @@ export const PAGES = [
         hint: 'First screen: tagline, welcome text and background video',
         pinned: true,
         fields: [
-          text('tagline', 'Tagline', 'INNOVATE.CONNECT.ENGINEER.', { wide: true, maxLength: 160 }),
+          text('tagline', 'Tagline (also on the opening screen and About)', 'INNOVATE.CONNECT.ENGINEER.', { wide: true, maxLength: 160 }),
           text('heading', 'Welcome heading (also on About)', '', { at: 'aboutConfig.chapterTitle', wide: true }),
           long('intro', 'Welcome text (also on About)', '', { at: 'aboutConfig.chapterSubtitle' }),
           field('video', 'Background video', 'video', { at: 'aboutConfig.heroVideoUrl', wide: true }),
@@ -45,12 +50,11 @@ export const PAGES = [
       {
         id: 'opening',
         label: 'Opening logo screen',
-        hint: 'White screen with the logo, shown when the website opens',
+        hint: 'White screen with the logo and the tagline of the welcome banner, shown when the website opens',
         fixed: true,
         canHide: true,
-        fields: [
-          text('quote', 'Tagline under the logo', '', { at: 'aboutConfig.introQuote', wide: true, maxLength: 160 }),
-        ],
+        sameAs: { page: 'home', section: 'welcome' },
+        fields: [],
       },
       {
         id: 'carousel',
@@ -76,8 +80,11 @@ export const PAGES = [
         hint: 'Members, wings, workshops and so on',
         fields: [
           items('numbers', 'Numbers', 'number', [
-            field('value', 'Number', 'text', { required: true, placeholder: '500+' }),
             field('label', 'Label', 'text', { required: true, placeholder: 'Active Student Members' }),
+            field('count', 'Where the number comes from', 'select', {
+              value: '', options: [['', 'I type it'], ...Object.entries(COUNTED).map(([id, [name]]) => [id, `Counted: ${name}`])],
+            }),
+            field('value', 'Number', 'text', { required: true, placeholder: '500+', showIf: (v) => !COUNTED[v.count] }),
           ], [], { at: 'impactStats' }),
         ],
       },
@@ -137,7 +144,7 @@ export const PAGES = [
         hint: 'Large fest title followed by every fest event',
         manage: ['dhyuthi', 'Edit fest events'],
         fields: [
-          text('title', 'Fest name', 'DHYUTHI'),
+          text('title', 'Fest name (used everywhere on the website)', 'DHYUTHI', { wide: true }),
           text('gallery', 'Photo button', 'View Gallery'),
         ],
       },
@@ -154,11 +161,10 @@ export const PAGES = [
       {
         id: 'vault',
         label: 'IETE Vault',
-        hint: 'First items from the Vault',
+        hint: 'First items from the Vault, under the heading of the Vault page',
         manage: ['merch', 'Edit Vault merch'],
         fields: [
           eyebrow('Executive Board Store'),
-          title('IETE Vault'),
           text('button', 'Link text', 'Open the Vault'),
           field('count', 'How many items to show', 'select', { options: ['3', '6', '9'], value: '3' }),
         ],
@@ -186,11 +192,10 @@ export const PAGES = [
       {
         id: 'welcome',
         label: 'Welcome banner',
-        hint: 'Uses the welcome heading and text from the Home page',
+        hint: 'The tagline, heading and text of the welcome banner on the Home page',
         pinned: true,
-        fields: [
-          text('tagline', 'Small heading', 'INNOVATE.CONNECT.ENGINEER.', { wide: true }),
-        ],
+        sameAs: { page: 'home', section: 'welcome' },
+        fields: [],
       },
       {
         id: 'overview',
@@ -473,7 +478,7 @@ export const PAGES = [
         fields: [
           eyebrow('Events & Divisions'),
           title('Hackathons, Workshops & Conferences'),
-          long('text', 'Text', 'Browse our four technical event divisions or jump straight into upcoming campus sessions.'),
+          long('text', 'Text', 'Browse our technical event divisions or jump straight into upcoming campus sessions.'),
         ],
       },
       {
@@ -504,9 +509,9 @@ export const PAGES = [
         label: 'Page heading',
         pinned: true,
         fields: [
-          eyebrow('DHYUTHI · Direct Fest Registrations'),
-          title('DHYUTHI Fest Registrations'),
-          long('text', 'Text', 'Pick any DHYUTHI event below to read its details and register your team directly.'),
+          eyebrow('{fest} · Direct Fest Registrations'),
+          title('{fest} Fest Registrations'),
+          long('text', 'Text', 'Pick any {fest} event below to read its details and register your team directly.'),
           text('signIn', 'Sign-in link', 'Already registered? Sign in for your slot, WhatsApp group & entry QR', { wide: true }),
         ],
       },
@@ -518,6 +523,7 @@ export const PAGES = [
         manage: ['dhyuthi', 'Edit fest events'],
         fields: [
           text('title', 'Form heading', 'Team Registration'),
+          text('line', 'Line above the name of each event', '{fest} · CBIT IETE Fest'),
           text('rules', 'Rules heading', 'Rules & Guidelines'),
           text('empty', 'Message when no fest events are listed', 'Fest events will be announced here soon.', { wide: true }),
         ],
@@ -536,7 +542,7 @@ export const PAGES = [
         required: true,
         manage: ['merch', 'Edit Vault merch'],
         fields: [
-          text('title', 'Page heading', 'IETE Vault', { wide: true }),
+          text('title', 'Page heading (also on Home)', 'IETE Vault', { wide: true }),
           text('merch', 'First tab', 'Merch'),
           text('ids', 'Second tab', 'IDs'),
           text('merchSearch', 'Search hint for merch', 'Search hoodies, varsity jackets, tees...'),
@@ -545,7 +551,7 @@ export const PAGES = [
           long('memberNote', 'Note for students who are not on the board', '**Only Executive Board members can buy from the Vault.** Accepted IETE-ISF members in their second year can apply for the board from their Student Portal.'),
           long('boardNote', 'Note for board members (merch)', 'Order what you need and collect it from the {desk} desk.'),
           long('boardIdsNote', 'Note for board members (IDs)', 'ID cards are printed with the name, roll number and post on your Executive Board record.'),
-          text('pickup', 'Line under each item', 'Campus pickup at {desk}', { wide: true }),
+          text('pickup', 'Pickup line under every item (an item can have its own)', 'Campus pickup at {desk}', { wide: true }),
         ],
       },
     ],
@@ -655,7 +661,7 @@ export const SHARED_TEXTS = [
       long('text', 'Description', 'Official student chapter at Chaitanya Bharathi Institute of Technology, advancing VLSI, IoT, RF communications, and peer-led hardware innovation.'),
       text('affiliation', 'Affiliation', 'Affiliated to IETE Hyderabad Centre & IETE New Delhi', { wide: true }),
       text('copyright', 'Copyright line (the year is added)', 'IETE Student Forum (ISF) · CBIT Hyderabad. All rights reserved.', { wide: true }),
-      text('motto', 'Last line', 'सह वीर्यं करवावहै · CBIT Student Chapter', { wide: true }),
+      text('motto', 'Last line ({motto} is the motto from the Home page)', '{motto} · CBIT Student Chapter', { wide: true }),
       text('joinEyebrow', 'Join strip: small heading', 'CBIT · IETE STUDENT FORUM'),
       text('joinTitle', 'Join strip: heading', 'Join CBIT IETE & Connect with Our ECE Community'),
       text('joinButton1', 'Join strip: first button', 'Take ISF Membership'),

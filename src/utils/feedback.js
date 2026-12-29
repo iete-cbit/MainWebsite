@@ -2,6 +2,7 @@
 import { normalizeCustomFields, validateAndCleanCustomAnswers } from './dhyuthi.js';
 import { formatEventDate } from './eventDetails.js';
 import { eventTimes } from './eventSchedule.js';
+import { festEventsNow } from './events.js';
 
 /** What 1 to 5 stars mean. */
 export const RATING_WORDS = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very good', 5: 'Excellent' };
@@ -40,21 +41,18 @@ export function checkAnswers(questions, given) {
  */
 export function feedbackEvents(content) {
   const own = content.eventDivisions.flatMap((d) => d.events).filter((e) => e?.id && !e.sample);
-  const fest = (content.dhyuthiEvents || []).filter((e) => e?.id);
+  const fest = festEventsNow(content);
   const festIds = new Set(fest.map((e) => e.id));
-  const entry = (event, twins = []) => {
-    const dated = [...twins, event].find((e) => eventTimes(e)) || event;
-    return {
-      id: event.id,
-      ids: [event, ...twins].map((e) => e.id),
-      name: event.title || event.name || 'Event',
-      date: formatEventDate(dated),
-      times: eventTimes(dated),
-    };
-  };
+  const entry = (event) => ({
+    id: event.id,
+    ids: [event.id, event.twinId].filter(Boolean),
+    name: event.title || event.name || 'Event',
+    date: formatEventDate(event),
+    times: eventTimes(event),
+  });
   return [
-    ...fest.map((e) => entry(e, own.filter((o) => o.festLinkedId === e.id))),
-    ...own.filter((e) => !festIds.has(e.festLinkedId)).map((e) => entry(e)),
+    ...fest.map(entry),
+    ...own.filter((e) => !festIds.has(e.festLinkedId)).map(entry),
   ];
 }
 

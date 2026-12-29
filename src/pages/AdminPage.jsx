@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useSiteData } from '../context/SiteDataContext';
 import { api } from '../utils/api';
+import { sharedWords } from '../utils/siteText';
 import AlbumsAdmin from '../components/admin/AlbumsAdmin';
 import { ChatsAdmin } from '../components/admin/ChatsAdmin';
 import FindAnything from '../components/admin/FindAnything';
@@ -15,7 +16,8 @@ import PagesAdmin from '../components/admin/PagesAdmin';
 import { QrCodesAdmin } from '../components/admin/QrCodes';
 import { HistoryAdmin, LibraryAdmin, MenuAdmin, SiteDetailsAdmin } from '../components/admin/SiteAdmin';
 import { EventsAdmin, MerchAdmin } from '../components/admin/AdminCatalogEditors';
-import { ActiveMembersAdmin, ApplicationsAdmin } from '../components/admin/AdminMembersHub';
+import { ActiveMembersAdmin } from '../components/admin/AdminActiveMembers';
+import { ApplicationsAdmin } from '../components/admin/AdminApplications';
 import { FeedbackAdmin } from '../components/admin/AdminFeedback';
 import { MeetingsAdmin } from '../components/admin/AdminMeetings';
 import { RecruitmentAdmin } from '../components/admin/AdminRecruitment';
@@ -29,9 +31,9 @@ import {
 import {
   OrdersAdmin,
   RegistrationsAdmin,
-  InboxAdmin,
   isPaid,
 } from '../components/admin/AdminRecords';
+import { InboxAdmin } from '../components/admin/AdminInbox';
 import { Button, Field, FormActions, PageHeader } from '../components/admin/AdminUI';
 import { leaveOk } from '../components/admin/unsaved';
 
@@ -438,16 +440,33 @@ const TASKS = [
   { label: 'Change a page', icon: FileText, place: { tab: 'pages' } },
 ];
 
+/** Numbers of the dashboard. Each opens its section. */
+function StatCards({ items, setPlace }) {
+  return (
+    <div className="adm-stats">
+      {items.map(({ label, val, tab, view, icon: Icon, highlight }) => (
+        <button key={label} type="button" onClick={() => setPlace({ tab, ...(view ? { view } : {}) })} className={`adm-stat${highlight ? ' is-new' : ''}`}>
+          <Icon aria-hidden="true" />
+          <strong>{val ?? '–'}</strong>
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Overview({ setPlace }) {
   const { published } = useSiteData();
   const stats = useOverviewStats();
 
-  const activity = [
+  const todo = [
     { label: 'Merch to hand over', val: stats?.toHandOver, tab: 'orders', icon: Package, highlight: stats?.toHandOver > 0 },
     { label: 'New in the inbox', val: stats?.inbox, tab: 'inbox', icon: Inbox, highlight: stats?.inbox > 0 },
     { label: 'Reported chats', val: stats?.reports, tab: 'chats', view: 'reports', icon: Flag, highlight: stats?.reports > 0 },
     { label: 'New membership applications', val: stats?.applied, tab: 'members', view: 'applied', icon: UserRoundCheck, highlight: stats?.applied > 0 },
-    { label: 'EB candidates to schedule', val: stats?.toSchedule, tab: 'recruitment', icon: Award, highlight: stats?.toSchedule > 0 },
+    { label: 'EB candidates to schedule', val: stats?.toSchedule, tab: 'recruitment', view: 'times', icon: Award, highlight: stats?.toSchedule > 0 },
+  ];
+  const numbers = [
     { label: 'Memberships in process', val: stats?.inProcess, tab: 'members', view: 'in_process', icon: Hourglass },
     { label: 'Active members', val: stats?.active, tab: 'active-members', icon: Users },
     { label: 'Fest registrations', val: stats?.registrations, tab: 'registrations', icon: ClipboardList },
@@ -478,16 +497,10 @@ function Overview({ setPlace }) {
         <FindAnything setPlace={setPlace} />
       </section>
 
-      <h3 className="adm-section-title is-plain">Activity</h3>
-      <div className="adm-stats">
-        {activity.map(({ label, val, tab, view, icon: Icon, highlight }) => (
-          <button key={label} type="button" onClick={() => setPlace({ tab, ...(view ? { view } : {}) })} className={`adm-stat${highlight ? ' is-new' : ''}`}>
-            <Icon aria-hidden="true" />
-            <strong>{val ?? '–'}</strong>
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+      <h3 className="adm-section-title is-plain">Waiting for you</h3>
+      <StatCards items={todo} setPlace={setPlace} />
+      <h3 className="adm-section-title is-plain">Numbers</h3>
+      <StatCards items={numbers} setPlace={setPlace} />
       {stats && (
         <p className="adm-muted">
           ₹{stats.revenue.toLocaleString('en-IN')} collected online so far, without test payments
@@ -724,7 +737,8 @@ function SaveStatus() {
 }
 
 export default function AdminPage() {
-  const { reloadPublished } = useSiteData();
+  const { siteData, reloadPublished } = useSiteData();
+  const nameOfTab = ({ id, label }) => (id === 'dhyuthi' ? `${sharedWords(siteData).fest} fest` : label);
   const { search } = useLocation();
   const navigate = useNavigate();
   const [session, setSession] = useState(null);
@@ -831,7 +845,7 @@ export default function AdminPage() {
             onClick={() => setMenuOpen((v) => !v)}
           >
             <Menu aria-hidden="true" />
-            <span>{TABS.find((t) => t.id === place.tab).label}</span>
+            <span>{nameOfTab(TABS.find((t) => t.id === place.tab))}</span>
             <ChevronDown aria-hidden="true" />
           </button>
           <div className="adm-nav-groups">
@@ -847,7 +861,7 @@ export default function AdminPage() {
                     className={`adm-nav-item ${place.tab === id ? 'is-active' : ''}`}
                   >
                     <Icon aria-hidden="true" />
-                    {label}
+                    {nameOfTab({ id, label })}
                   </button>
                 ))}
               </div>

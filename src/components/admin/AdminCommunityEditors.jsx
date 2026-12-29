@@ -1,33 +1,37 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Images, Megaphone, MessageCircle, Pencil, Plus, Star, Trash2, XCircle } from 'lucide-react';
+import { Check, Copy, GripVertical, Megaphone, MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useSiteData } from '../../context/SiteDataContext';
 import {
   buildNormalizedPlanDiscounts,
   computeFestPlanPricing,
 } from '../../utils/pricing';
-import {
-  DEFAULT_FEST_NAME,
-  normalizeFormConfig,
-  normalizeCustomFields,
-} from '../../utils/dhyuthi';
+import { getDhyuthiFestEvents, normalizeCustomFields, normalizeFormConfig } from '../../utils/dhyuthi';
+import { formatEventDate, formatEventTime } from '../../utils/eventDetails';
+import { teamSizeText, twinOf } from '../../utils/events';
+import { UNTIL_GRADUATION, planDuration, planPerks } from '../../utils/plans';
+import { sharedWords } from '../../utils/siteText';
+import { useNow } from '../../utils/useEvents';
 import { PlanDiscountsEditor } from './AdminCatalogEditors';
+import { EventPanel, RegistrationFields, RegistrationSelect, ScheduleFields, useRegistrationSwitch } from './EventParts';
 import { AnnouncementTicker, safeAnnouncementLink } from '../AnnouncementBar';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
 import GroupLinksEditor from './GroupLinksEditor';
-import NextStepsForm from './NextStepsForm';
+import NextSteps, { AfterLine } from './NextStepsForm';
 import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks';
 import { areasIn, missingDetails } from '../../utils/people';
 import { uniqueSlug } from '../../utils/siteLayout';
 import ContentForm from './ContentForm';
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { LinkField } from './SchemaForm';
-import { Actions, Badge, Button, EditDelete, EditorForm, Field, MoveButtons, PageHeader, Tabs, moved, useOpenAtStart } from './AdminUI';
-import { EventQrButton } from './QrCodes';
+import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, PickList, PickRow, Tabs, TypedElsewhere, moved, useOpenAtStart } from './AdminUI';
+import { DragHandle, OrderList } from './DragOrder';
+import { StatusSelect } from './Status';
 
 export function WingsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const [selectedSlug, setSelectedSlug] = useState(siteData.projectWings[0]?.slug || '');
+  const [ordering, setOrdering] = useState(false); // the order of the wings is open
   const [editingWing, setEditingWing] = useState(false);
   const [newWingMode, setNewWingMode] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
@@ -37,11 +41,9 @@ export function WingsAdmin({ place, setPlace }) {
 
   const [wingForm, setWingForm] = useState({
     slug: '',
-    code: '',
     name: '',
     shortName: '',
     tagline: '',
-    lead: '',
     lab: '',
     meetingTime: '',
     image: '/images/hero-electronics-lab.jpg',
@@ -69,11 +71,9 @@ export function WingsAdmin({ place, setPlace }) {
     if (isNew) {
       setWingForm({
         slug: '',
-        code: `WING 0${siteData.projectWings.length + 1}`,
         name: '',
         shortName: '',
         tagline: '',
-        lead: '',
         lab: '',
         meetingTime: '',
         image: '/images/hero-electronics-lab.jpg',
@@ -98,11 +98,9 @@ export function WingsAdmin({ place, setPlace }) {
       : wing.slug;
     const record = {
       slug,
-      code: wingForm.code,
       name: wingForm.name,
       shortName: wingForm.shortName || wingForm.name,
       tagline: wingForm.tagline,
-      lead: wingForm.lead,
       lab: wingForm.lab,
       meetingTime: wingForm.meetingTime,
       image: (wingForm.images && wingForm.images[0]) || wingForm.image,
@@ -120,7 +118,7 @@ export function WingsAdmin({ place, setPlace }) {
     };
     updateSection(
       'projectWings',
-      (prev) => (newWingMode ? [...prev, record] : prev.map((w) => (w.slug === wing.slug ? { ...record, projects: w.projects } : w))),
+      (prev) => (newWingMode ? [...prev, record] : prev.map((w) => (w.slug === wing.slug ? { ...w, ...record, projects: w.projects } : w))),
       `Wing "${record.name}"`
     );
     setSelectedSlug(slug);
@@ -191,9 +189,8 @@ export function WingsAdmin({ place, setPlace }) {
     updateSection('projectWings', (prev) => prev.filter((w) => w.slug !== wing.slug), `Deleted the wing "${wing.name}"`);
     setSelectedSlug('');
   };
-  const moveWing = (step) =>
-    updateSection('projectWings', (prev) => moved(prev, prev.findIndex((w) => w.slug === wing.slug), step), 'Order of the wings');
-  const wingAt = siteData.projectWings.indexOf(wing);
+  const moveWing = (slug, step) =>
+    updateSection('projectWings', (prev) => moved(prev, prev.findIndex((w) => w.slug === slug), step), 'Order of the wings');
 
   const setW = (key) => ({ value: wingForm[key], onChange: (v) => setWingForm({ ...wingForm, [key]: v }) });
   const setP = (key) => ({ value: projForm[key], onChange: (v) => setProjForm({ ...projForm, [key]: v }) });
@@ -228,9 +225,8 @@ export function WingsAdmin({ place, setPlace }) {
           <Field label="Full name" required {...setW('name')} />
           <Field label="Short name" required placeholder="e.g. Quantum Wing" {...setW('shortName')} />
           {newWingMode && <Field label="Page address (made from the short name if left empty)" placeholder="e.g. quantum-tech" {...setW('slug')} />}
-          <Field label="Wing lead" {...setW('lead')} />
           <Field label="Lab" {...setW('lab')} />
-          <Field label="Weekly session" wide={!newWingMode} placeholder="e.g. Fridays · 3:30 PM" {...setW('meetingTime')} />
+          <Field label="Weekly session" wide={newWingMode} placeholder="e.g. Fridays · 3:30 PM" {...setW('meetingTime')} />
           <Field label="Tagline" wide required {...setW('tagline')} />
           <Field label="Overview" wide rows={3} {...setW('overview')} />
           <Field label="Tools (separate with commas)" wide {...setW('toolsText')} />
@@ -282,15 +278,15 @@ export function WingsAdmin({ place, setPlace }) {
             <Actions>
               <Button size="sm" icon={Pencil} onClick={() => openEditWing(false)}>Edit</Button>
               <Button size="sm" variant="danger" icon={Trash2} onClick={deleteWing}>Delete</Button>
-              <Button size="sm" icon={ArrowLeft} disabled={wingAt === 0} onClick={() => moveWing(-1)}>Earlier</Button>
-              <Button size="sm" icon={ArrowRight} disabled={wingAt === siteData.projectWings.length - 1} onClick={() => moveWing(1)}>Later</Button>
+              <Button size="sm" icon={ordering ? Check : GripVertical} disabled={siteData.projectWings.length < 2} aria-expanded={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</Button>
             </Actions>
           </div>
+          {ordering && <div className="adm-item"><OrderList items={siteData.projectWings.map((w) => ({ id: w.slug, name: w.name }))} onMove={moveWing} /></div>}
           {wing.projects.length === 0 && <p className="adm-empty">No projects in this wing yet.</p>}
           {wing.projects.map((p, i) => (
-            <div key={p.id} className="adm-item">
+            <div key={p.id} className="adm-item" data-drag-row>
               <div className="adm-item-body">
-                <MoveButtons
+                <DragHandle
                   name={p.title}
                   index={i}
                   count={wing.projects.length}
@@ -476,9 +472,9 @@ export function DirectoryAdmin({ place, setPlace, showToast }) {
       {!editing && <div className="adm-list">
         {siteData.directory.length === 0 && <p className="adm-empty">Nobody is listed yet.</p>}
         {siteData.directory.map((person, i) => (
-          <div key={person.id} className="adm-item">
+          <div key={person.id} className="adm-item" data-drag-row>
             <div className="adm-item-body">
-              <MoveButtons
+              <DragHandle
                 name={person.name}
                 index={i}
                 count={siteData.directory.length}
@@ -519,53 +515,24 @@ export function MembershipAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
   const view = place.view || 'plans';
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({
-    id: '',
-    year: '2nd Year',
-    name: '',
-    duration: '',
-    price: 813,
-    mrp: '',
-    badge: '',
-    description: '',
-    perksText: '',
-    whatsappLink: '',
-    groupLinks: [],
-    instructions: '',
-  });
+  const [form, setForm] = useState({});
   const startNew = () => {
     setEditing('new');
     setForm({
       id: `isf-${Date.now()}`,
       year: '2nd Year',
       name: '',
-      duration: '1 Year',
+      years: 1,
       price: 500,
       mrp: '',
-      badge: '',
       description: '',
       perksText: 'Member discounts on fest events\nJoin project wings & pitch projects',
-      whatsappLink: '',
-      groupLinks: [],
-      instructions: '',
     });
   };
 
   const startEdit = (plan) => {
     setEditing(plan.id);
-    setForm({
-      ...plan,
-      year: plan.year || '',
-      mrp: plan.mrp ?? '',
-      perksText: plan.perks.join('\n'),
-      whatsappLink: plan.whatsappLink || '',
-      groupLinks: groupLinksForEditor(
-        plan.groupLinks,
-        plan.whatsappLink,
-        plan.name ? `Join ${plan.name} WhatsApp Group` : 'Join Members WhatsApp Group'
-      ),
-      instructions: plan.instructions || '',
-    });
+    setForm({ ...plan, year: plan.year || '', mrp: plan.mrp ?? '', perksText: plan.perks.join('\n') });
   };
 
   useOpenAtStart(place, setPlace, ({ item }) => {
@@ -580,22 +547,19 @@ export function MembershipAdmin({ place, setPlace }) {
       id: form.id,
       year: form.year || '',
       name: form.name,
-      duration: form.duration,
+      years: form.years === UNTIL_GRADUATION ? UNTIL_GRADUATION : Number(form.years),
       price: Number(form.price) || 0,
       mrp: form.mrp !== '' && form.mrp !== null && Number(form.mrp) > Number(form.price) ? Number(form.mrp) : undefined,
-      badge: form.badge || (form.year ? form.year.toUpperCase() : ''),
       description: form.description,
       perks: form.perksText
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
-      whatsappLink: normalizeGroupLinks(form.groupLinks, '', 'Join Members WhatsApp Group')[0]?.url || '',
-      groupLinks: normalizeGroupLinks(form.groupLinks, '', 'Join Members WhatsApp Group'),
-      instructions: (form.instructions || '').trim(),
     };
+    // Its links and instructions are typed in the "After applying" tab, and stay as they are
     updateSection(
       'membershipPlans',
-      (prev) => (editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? record : p))),
+      (prev) => (editing === 'new' ? [...prev, record] : prev.map((p) => (p.id === editing ? { ...p, ...record } : p))),
       `Plan "${record.name}"`
     );
     setEditing(null);
@@ -610,7 +574,7 @@ export function MembershipAdmin({ place, setPlace }) {
 
   return (
     <>
-      {!editing && (
+      {!editing && !(view === 'after' && place.item) && (
         <>
           <PageHeader title="Membership" text="Plans and prices, what students see after applying, and the choices in the form.">
             {view === 'plans' && <Button variant="primary" icon={Plus} onClick={startNew}>Add plan</Button>}
@@ -629,15 +593,7 @@ export function MembershipAdmin({ place, setPlace }) {
       )}
 
       {view === 'choices' && <ContentForm title="Form choices" section={FORM_CHOICES} setPlace={setPlace} />}
-      {view === 'after' && (
-        <NextStepsForm
-          prefix="membership"
-          title="After applying"
-          note="Shown on the confirmation page right after a student applies. A plan can also have its own links."
-          linkName="Join IETE–ISF Members WhatsApp Group"
-          placeholder="e.g. Check your portal for your interview date & time."
-        />
-      )}
+      {view === 'after' && <NextSteps kind="membership" section="membershipPlans" place={place} setPlace={setPlace} />}
 
       {editing && (
         <EditorForm
@@ -669,22 +625,23 @@ export function MembershipAdmin({ place, setPlace }) {
           />
           <Field label="Price (₹)" type="number" min={0} required {...set('price')} />
           <Field label="Original price before discount (₹, optional)" type="number" min={0} {...set('mrp')} />
-          <Field label="Duration" {...set('duration')} />
-          <Field label="Badge" {...set('badge')} />
-          <Field label="Description" wide rows={2} {...set('description')} />
-          <Field label="Perks (one per line)" wide rows={4} {...set('perksText')} />
-          <h4 className="adm-section-title adm-wide">After application (optional plan-specific links &amp; notes)</h4>
-          <GroupLinksEditor
-            links={form.groupLinks || []}
-            onChange={(next) => setForm({ ...form, groupLinks: next })}
-            labelPlaceholder="e.g. Join 2nd Year Members WhatsApp Group"
-          />
           <Field
-            label="Important instructions for this plan (optional)"
+            label="Valid for"
             wide
-            rows={2}
-            placeholder="e.g. 2nd Year orientation schedule & interview details."
-            {...set('instructions')}
+            options={[
+              ...[...new Set([1, 2, 3, 4, ...(Number(form.years) ? [Number(form.years)] : [])])].map((n) => [n, `${n} ${n === 1 ? 'year' : 'years'}`]),
+              [UNTIL_GRADUATION, 'Until graduation, whatever the year of study'],
+            ]}
+            note={`Shown as "${planDuration(form)}". New memberships end by it.`}
+            {...set('years')}
+          />
+          <Field label="Description" wide rows={2} {...set('description')} />
+          <Field label="Perks (one per line)" wide rows={4} note={`"${planPerks(form)[0]}" is added above them by itself.`} {...set('perksText')} />
+          <AfterLine
+            kind="membership"
+            item={siteData.membershipPlans.find((p) => p.id === editing) || {}}
+            isNew={editing === 'new'}
+            onOpen={() => setPlace({ tab: 'membership', view: 'after', item: editing }, true) && setEditing(null)}
           />
         </EditorForm>
       )}
@@ -692,9 +649,9 @@ export function MembershipAdmin({ place, setPlace }) {
       {!editing && view === 'plans' && <div className="adm-list">
         {siteData.membershipPlans.length === 0 && <p className="adm-empty">No plans yet.</p>}
         {siteData.membershipPlans.map((plan, i) => (
-          <div key={plan.id} className="adm-item">
+          <div key={plan.id} className="adm-item" data-drag-row>
             <div className="adm-item-body">
-              <MoveButtons
+              <DragHandle
                 name={plan.name}
                 index={i}
                 count={siteData.membershipPlans.length}
@@ -702,7 +659,7 @@ export function MembershipAdmin({ place, setPlace }) {
               />
               <div>
                 <h3>{plan.name}</h3>
-                <div>{[plan.year || 'All years', plan.duration].filter(Boolean).join(' · ')}</div>
+                <div>{[plan.year || 'All years', planDuration(plan)].join(' · ')}</div>
               </div>
               <div className="adm-item-price">
                 ₹{plan.price}
@@ -720,6 +677,8 @@ export function MembershipAdmin({ place, setPlace }) {
     </>
   );
 }
+
+const LIVE_STATES = [['live', 'Shown in header', 'ok'], ['hidden', 'Hidden', undefined]];
 
 export function AnnouncementsAdmin({ place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
@@ -801,16 +760,7 @@ export function AnnouncementsAdmin({ place, setPlace }) {
     );
   };
 
-  const moveItem = (idx, delta) => {
-    updateSection('announcements', (prev) => {
-      const current = [...(Array.isArray(prev) ? prev : [])];
-      const target = idx + delta;
-      if (target < 0 || target >= current.length) return current;
-      const [moved] = current.splice(idx, 1);
-      current.splice(target, 0, moved);
-      return current;
-    });
-  };
+  const moveItem = (idx, step) => updateSection('announcements', (prev) => moved(Array.isArray(prev) ? prev : [], idx, step), 'Order of announcements');
 
   const deleteItem = (item) => {
     if (!window.confirm(`Delete the announcement "${item.text}"?`)) return;
@@ -896,114 +846,57 @@ export function AnnouncementsAdmin({ place, setPlace }) {
         </EditorForm>
       )}
 
-      {!editing && <div className="adm-list">
-        {list.length === 0 && (
+      {!editing && list.length === 0 && (
+        <div className="adm-list">
           <p className="adm-empty">
             No announcements yet. Click &ldquo;Add announcement&rdquo; to show updates in the header.
           </p>
-        )}
-        {list.map((item, idx) => {
-          const isLive = item.active !== false;
-          return (
-            <div key={item.id} className={`adm-item${isLive ? '' : ' adm-ann-hidden'}`}>
-              <div className="adm-item-body">
-                <div className="adm-ann-order">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveItem(idx, -1)}
-                    aria-label={`Move "${item.text}" up`}
-                    title="Move up"
-                    className="adm-ann-move"
-                  >
-                    <ArrowUp aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === list.length - 1}
-                    onClick={() => moveItem(idx, 1)}
-                    aria-label={`Move "${item.text}" down`}
-                    title="Move down"
-                    className="adm-ann-move"
-                  >
-                    <ArrowDown aria-hidden="true" />
-                  </button>
-                </div>
-                <div>
-                  <h3>{item.text}</h3>
-                  <div>{item.link || 'No link attached'}</div>
-                  <div className="adm-ann-badges">
-                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
-                    <Badge tone={isLive ? 'ok' : undefined}>
-                      {isLive ? 'Live' : 'Hidden'}
-                    </Badge>
+        </div>
+      )}
+      {!editing && list.length > 0 && (
+        <PickList edits className="is-wordy">
+          {list.map((item, idx) => {
+            const isLive = item.active !== false;
+            return (
+              <PickRow
+                key={item.id}
+                drags
+                name={item.text}
+                className={isLive ? undefined : 'is-off'}
+                title={(
+                  <div className="adm-cell-lead">
+                    <DragHandle name={`"${item.text}"`} index={idx} count={list.length} onMove={(step) => moveItem(idx, step)} />
+                    <div><strong>{item.text}</strong></div>
                   </div>
-                </div>
-              </div>
-              <Actions>
-                <Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.text}`}>
-                  Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={Trash2}
-                  onClick={() => deleteItem(item)}
-                  aria-label={`Delete ${item.text}`}
-                >
-                  Delete
-                </Button>
-                <Button
-                  size="sm"
-                  icon={isLive ? EyeOff : Eye}
-                  onClick={() => toggleActive(item.id)}
-                >
-                  {isLive ? 'Hide from header' : 'Show in header'}
-                </Button>
-              </Actions>
-            </div>
-          );
-        })}
-      </div>}
+                )}
+                info={(
+                  <>
+                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
+                    <div className="adm-muted">{item.link || 'No link attached'}</div>
+                  </>
+                )}
+                status={<StatusSelect name={item.text} value={isLive ? 'live' : 'hidden'} choices={LIVE_STATES} onPick={() => toggleActive(item.id)} />}
+                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.text}`}>Edit</Button>}
+                button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteItem(item)} aria-label={`Delete ${item.text}`}>Delete</Button>}
+              />
+            );
+          })}
+        </PickList>
+      )}
     </>
   );
 }
 
 export function DhyuthiAdmin({ showToast, place, setPlace }) {
   const { siteData, updateSection } = useSiteData();
-  const list = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
+  const [openId, setOpenId] = useState('');
+  const list = getDhyuthiFestEvents(siteData);
+  const now = useNow();
+  const festName = sharedWords(siteData).fest;
+  const switchRegistration = useRegistrationSwitch(showToast);
   const [editing, setEditing] = useState(null);
   const [formError, setFormError] = useState('');
-  const [form, setForm] = useState({
-    id: '',
-    title: '',
-    tag: '',
-    description: '',
-    link: '/fest-registrations',
-    linkLabel: 'Register Now',
-    festName: DEFAULT_FEST_NAME,
-    badge: '',
-    date: '',
-    time: '',
-    venue: '',
-    teamSize: '1 – 4 Members',
-    minTeam: 1,
-    maxTeam: 4,
-    isfFee: 0,
-    standardFee: 100,
-    planDiscounts: {},
-    prizePool: '',
-    tracksText: '',
-    rulesText: '',
-    defaultSlot: '',
-    whatsappLink: '',
-    groupLinks: [],
-    instructions: '',
-    registrationOpen: true,
-    formConfig: normalizeFormConfig({ minTeam: 1, maxTeam: 4 }),
-    customFields: [],
-    images: [],
-  });
+  const [form, setForm] = useState({});
 
   const startNew = () => {
     setFormError('');
@@ -1011,26 +904,23 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
     setForm({
       id: `dhy-${Date.now()}`,
       title: '',
-      tag: 'DHYUTHI Event',
       description: '',
       link: '/fest-registrations',
       linkLabel: 'Register Now',
-      festName: DEFAULT_FEST_NAME,
-      badge: 'DHYUTHI EVENT',
-      date: '',
-      time: '',
-      venue: `CBIT ${siteData.siteDetails.desk}`,
-      teamSize: '1 – 4 Members',
+      startDate: '',
+      endDate: '',
+      startTime: '',
+      endTime: '',
+      venue: '',
+      registrationDeadline: '',
       minTeam: 1,
       maxTeam: 4,
-      isfFee: 0,
       standardFee: 100,
       planDiscounts: {},
       prizePool: '',
       tracksText: '',
       rulesText: 'Carry valid college ID card.\nReport 15 mins before event start.',
       defaultSlot: '',
-      whatsappLink: '',
       groupLinks: [],
       instructions: '',
       registrationOpen: true,
@@ -1040,35 +930,37 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
     });
   };
 
-  const startEdit = (item) => {
+  // The list shows an event with the date and place of its calendar event. The form has what is saved here.
+  const startEdit = ({ id }) => {
+    const item = siteData.dhyuthiEvents.find((x) => x.id === id);
     setFormError('');
     setEditing(item.id);
     setForm({
       id: item.id,
       title: item.title || item.name || '',
-      tag: item.tag || '',
       description: item.description || '',
       link: item.link || '/fest-registrations',
       linkLabel: item.linkLabel || 'Register Now',
-      festName: item.festName || DEFAULT_FEST_NAME,
-      badge: item.badge || '',
-      date: item.date || '',
+      startDate: item.startDate || '',
+      endDate: item.endDate || '',
+      eventDateText: item.eventDateText || '',
+      startTime: item.startTime || '',
+      endTime: item.endTime || '',
       time: item.time || '',
       venue: item.venue || '',
-      teamSize: item.teamSize || '',
+      registrationDeadline: item.registrationDeadline || '',
       minTeam: Number(item.minTeam) || 1,
       maxTeam: Number(item.maxTeam) || 4,
-      isfFee: Number(item.isfFee) || 0,
+      isfFee: item.isfFee,
       standardFee: Number(item.standardFee) || 0,
       planDiscounts: item.planDiscounts || {},
       prizePool: item.prizePool || '',
       tracksText: Array.isArray(item.tracks) ? item.tracks.join(', ') : '',
       rulesText: Array.isArray(item.rules) ? item.rules.join('\n') : '',
       defaultSlot: item.defaultSlot || '',
-      whatsappLink: item.whatsappLink || '',
       groupLinks: groupLinksForEditor(
         item.groupLinks,
-        item.whatsappLink,
+        '',
         `Join ${item.title || 'Event'} WhatsApp Group`
       ),
       instructions: item.instructions || '',
@@ -1087,20 +979,6 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
     if (found) startEdit(found);
     else startNew();
   });
-
-  const toggleRegistration = (item) => {
-    const nextOpen = item.registrationOpen === false;
-    updateSection('dhyuthiEvents', (prev) =>
-      (Array.isArray(prev) ? prev : []).map((ev) =>
-        ev.id === item.id ? { ...ev, registrationOpen: nextOpen } : ev
-      )
-    );
-    showToast?.(
-      nextOpen
-        ? `Registrations reopened for "${item.title}".`
-        : `Registrations stopped for "${item.title}".`
-    );
-  };
 
   const setFc = (key, val) => {
     setForm((prev) => ({
@@ -1129,31 +1007,30 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
     const minTeam = Math.max(1, Number(form.minTeam) || 1);
     const maxTeam = Math.max(minTeam, Number(form.maxTeam) || minTeam);
     const stdFee = Math.max(0, Number(form.standardFee) || 0);
-    const isfFeeNum = Math.max(0, Number(form.isfFee) || 0);
     const mergedDiscounts = {
       ...(form.planDiscounts || {}),
-      ...buildNormalizedPlanDiscounts(siteData.membershipPlans || [], {
-        standardFee: stdFee,
-        isfFee: isfFeeNum,
-        planDiscounts: form.planDiscounts,
-      }),
+      ...buildNormalizedPlanDiscounts(
+        siteData.membershipPlans || [],
+        { standardFee: stdFee, isfFee: form.isfFee, planDiscounts: form.planDiscounts },
+        { defaultMode: 'free' }
+      ),
     };
     const record = {
       id: form.id,
       title,
-      tag: form.tag.trim(),
       description,
       link: cleanLink || '/fest-registrations',
       linkLabel: form.linkLabel.trim() || 'Register Now',
-      festName: form.festName.trim() || DEFAULT_FEST_NAME,
-      badge: form.badge.trim(),
-      date: form.date.trim(),
-      time: form.time.trim(),
+      startDate: form.startDate || '',
+      endDate: form.endDate || '',
+      eventDateText: form.startDate ? '' : (form.eventDateText || '').trim(),
+      startTime: form.startTime || '',
+      endTime: form.endTime || '',
+      time: form.startTime ? '' : (form.time || '').trim(),
       venue: form.venue.trim(),
-      teamSize: form.teamSize.trim(),
+      registrationDeadline: form.registrationDeadline || '',
       minTeam,
       maxTeam,
-      isfFee: isfFeeNum,
       standardFee: stdFee,
       planDiscounts: mergedDiscounts,
       prizePool: form.prizePool.trim(),
@@ -1166,7 +1043,6 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
         .map((s) => s.trim())
         .filter(Boolean),
       defaultSlot: form.defaultSlot.trim(),
-      whatsappLink: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`)[0]?.url || '',
       groupLinks: normalizeGroupLinks(form.groupLinks, '', `Join ${title} WhatsApp Group`),
       instructions: form.instructions.trim(),
       registrationOpen: form.registrationOpen !== false,
@@ -1186,22 +1062,13 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
       const current = Array.isArray(prev) ? prev : [];
       return editing === 'new'
         ? [...current, record]
-        : current.map((ev) => (ev.id === editing ? record : ev));
+        : current.map((ev) => (ev.id === editing ? { ...record, tag: ev.tag } : ev));
     });
     setEditing(null);
     setFormError('');
   };
 
-  const moveItem = (idx, delta) => {
-    updateSection('dhyuthiEvents', (prev) => {
-      const current = [...(Array.isArray(prev) ? prev : [])];
-      const target = idx + delta;
-      if (target < 0 || target >= current.length) return current;
-      const [moved] = current.splice(idx, 1);
-      current.splice(target, 0, moved);
-      return current;
-    });
-  };
+  const moveItem = (id, step) => updateSection('dhyuthiEvents', (prev) => moved(prev, prev.findIndex((x) => x.id === id), step), `Order of ${festName} events`);
 
   const deleteItem = (item) => {
     if (!window.confirm(`Delete "${item.title}"? Students who already registered stay in Fest registrations.`)) return;
@@ -1215,17 +1082,21 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
       setForm({ ...form, [key]: v });
     },
   });
+  // The same event on the Events page: it has the date, time and place
+  const twin = twinOf(siteData, form.id);
+  const prize = <Field label="Prize pool (optional)" wide={Boolean(twin)} placeholder="e.g. ₹10,000 + Certificates" {...set('prizePool')} />;
 
   return (
     <>
       {!editing && (
         <>
           <PageHeader
-            title="DHYUTHI fest"
+            title={`${festName} fest`}
             text="These events are shown on the Home page and on Fest Registrations."
           >
+            <Button icon={Pencil} onClick={() => setPlace({ tab: 'pages', page: 'home', section: 'fest' })}>Fest name</Button>
             <Button variant="primary" icon={Plus} onClick={startNew}>
-              Add DHYUTHI event
+              Add {festName} event
             </Button>
           </PageHeader>
         </>
@@ -1234,7 +1105,7 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
       {editing && (
         <EditorForm
           key={editing}
-          title={editing === 'new' ? 'New DHYUTHI event' : `Edit ${form.title || 'event'}`}
+          title={editing === 'new' ? `New ${festName} event` : `Edit ${form.title || 'event'}`}
           saveLabel="Save event"
           onSubmit={handleSave}
           onCancel={() => {
@@ -1251,16 +1122,11 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
           <h4 className="adm-section-title adm-wide">Showcase Details (Home page &amp; Fest card)</h4>
           <Field
             label="Event title"
+            wide
             required
             maxLength={80}
             placeholder="e.g. Quiz Zap"
             {...set('title')}
-          />
-          <Field
-            label="Subtitle / tag (optional)"
-            maxLength={60}
-            placeholder="e.g. DHYUTHI Event · Rapid-Fire Quiz"
-            {...set('tag')}
           />
           <Field
             label="Description"
@@ -1287,27 +1153,28 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
           </div>
 
           <h4 className="adm-section-title adm-wide">Registration Details (/fest-registrations)</h4>
-          <Field label="Fest name" placeholder={DEFAULT_FEST_NAME} {...set('festName')} />
-          <Field
-            label="Registrations status"
-            options={[
-              ['open', 'Accepting registrations'],
-              ['closed', 'Stopped (closed)'],
-            ]}
-            value={form.registrationOpen === false ? 'closed' : 'open'}
-            onChange={(val) => setForm({ ...form, registrationOpen: val !== 'closed' })}
-          />
-          <Field label="Prize pool (optional)" placeholder="e.g. ₹10,000 + Certificates" {...set('prizePool')} />
-          <Field label="Date (optional)" placeholder="e.g. 24 Feb 2027" {...set('date')} />
-          <Field label="Time (optional)" placeholder="e.g. 10:00 AM – 01:00 PM" {...set('time')} />
-          <Field label="Venue (optional)" wide placeholder="e.g. CBIT ECE Block" {...set('venue')} />
-          <div className="adm-fields adm-fields--3 adm-wide">
-            <Field label="Smallest team" type="number" min={1} {...set('minTeam')} />
-            <Field label="Largest team" type="number" min={1} {...set('maxTeam')} />
-            <Field label="Team size shown" placeholder="e.g. 2 – 4 Members" {...set('teamSize')} />
-          </div>
-          <Field label="Default member fee (₹)" type="number" min={0} {...set('isfFee')} />
-          <Field label="Non-member fee (₹)" type="number" min={0} {...set('standardFee')} />
+          {twin ? (
+            <TypedElsewhere label="Date, time, venue and last day to register" button="Change in Events" onOpen={() => setPlace({ tab: 'events', item: twin.id }, true)}>
+              {[formatEventDate(twin) || 'No date yet', formatEventTime(twin), twin.venue].filter(Boolean).join(' · ')}
+            </TypedElsewhere>
+          ) : (
+            <ScheduleFields form={form} setForm={setForm} now={now} />
+          )}
+          {twin ? (
+            <Field
+              label="Registrations"
+              options={[['open', 'Open'], ['closed', 'Closed']]}
+              value={form.registrationOpen === false ? 'closed' : 'open'}
+              onChange={(to) => setForm({ ...form, registrationOpen: to !== 'closed' })}
+            />
+          ) : (
+            <RegistrationFields form={form} setForm={setForm} />
+          )}
+          <Field label="Fee (₹)" type="number" min={0} {...set('standardFee')} />
+          {!twin && prize}
+          <Field label="Smallest team" type="number" min={1} {...set('minTeam')} />
+          <Field label="Largest team" type="number" min={1} note={`Shown as "${teamSizeText(form)}"`} {...set('maxTeam')} />
+          {twin && prize}
           <PlanDiscountsEditor
             plans={siteData.membershipPlans || []}
             standardFee={form.standardFee}
@@ -1374,108 +1241,83 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
             empty="No custom fields yet. Add fields like “Pitch Deck URL”, “Bot Weight (kg)”, or “Branch”."
           />
 
-          <h4 className="adm-section-title adm-wide">After registration (only shown on the Next Steps page)</h4>
+          <h4 className="adm-section-title adm-wide">After registration (only registered students see this)</h4>
           <Field label="Default slot or batch (optional)" wide placeholder="e.g. Slot A · 10:00 AM, Lab 204" {...set('defaultSlot')} />
           <GroupLinksEditor
             links={form.groupLinks || []}
             onChange={(next) => setForm({ ...form, groupLinks: next })}
+            title="Links"
             labelPlaceholder={`e.g. Join ${form.title || 'event'} WhatsApp group`}
           />
           <Field
-            label="Important instructions for registered students (optional)"
+            label="Important instructions (optional)"
             wide
             rows={2}
-            placeholder="e.g. Join the group before Friday, bring a laptop, and report at the ECE desk."
+            placeholder="e.g. Join the group before Friday and bring a laptop."
             {...set('instructions')}
           />
         </EditorForm>
       )}
 
-      {!editing && <div className="adm-list">
-        {list.length === 0 && (
+      {!editing && list.length === 0 && (
+        <div className="adm-list">
           <p className="adm-empty">
-            No DHYUTHI events yet. Click &ldquo;Add DHYUTHI event&rdquo; to post one.
+            No {festName} events yet. Click &ldquo;Add {festName} event&rdquo; to post one.
           </p>
-        )}
-        {list.map((item, idx) => {
-          const imgs = (Array.isArray(item.images) ? item.images : []).filter(Boolean);
-          const feeLabel = (siteData.membershipPlans || [])
-            .map((p) => {
-              const pp = computeFestPlanPricing(item, p.id);
-              if (!pp.hasDiscount) return null;
-              return `${p.year || p.badge || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
-            })
-            .filter(Boolean)
-            .join(' · ');
-          const stdFee = Number(item.standardFee) || 0;
-          const regOpen = item.registrationOpen !== false;
-          return (
-            <div key={item.id || idx} className="adm-item">
-              <div className="adm-item-body">
-                <div className="adm-ann-order">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveItem(idx, -1)}
-                    aria-label={`Move "${item.title}" up`}
-                    title="Move up"
-                    className="adm-ann-move"
-                  >
-                    <ArrowUp aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === list.length - 1}
-                    onClick={() => moveItem(idx, 1)}
-                    aria-label={`Move "${item.title}" down`}
-                    title="Move down"
-                    className="adm-ann-move"
-                  >
-                    <ArrowDown aria-hidden="true" />
-                  </button>
-                </div>
-                {imgs[0] && <img src={imgs[0]} alt="" />}
-                <div>
-                  <h3>
-                    {String(idx + 1).padStart(2, '0')} · {item.title}
-                  </h3>
-                  <div>
-                    {[item.date, item.venue, stdFee > 0 ? `Standard ₹${stdFee}` : 'Free'].filter(Boolean).join(' · ')}
-                    {feeLabel ? ` · ${feeLabel}` : ''}
-                  </div>
-                  <div className="adm-ann-badges">
-                    {!regOpen && <Badge tone="bad">Closed</Badge>}
-                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
-                    <Badge>{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</Badge>
-                  </div>
-                  <div className="adm-event-reg-bar">
-                    <Button
-                      size="sm"
-                      variant={regOpen ? 'danger' : 'success'}
-                      icon={regOpen ? XCircle : CheckCircle2}
-                      onClick={() => toggleRegistration(item)}
-                    >
-                      {regOpen ? 'Stop registrations' : 'Accept registrations'}
-                    </Button>
-                    <EventQrButton event={item} />
-                    <Button size="sm" icon={Star} onClick={() => setPlace({ tab: 'feedback', item: item.id })}>
-                      Feedback
-                    </Button>
-                    <Button size="sm" icon={Images} onClick={() => setPlace({ tab: 'albums', event: item.id })}>
-                      Photos
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              <EditDelete
+        </div>
+      )}
+      {!editing && list.length > 0 && (
+        <PickList edits>
+          {list.map((item, idx) => {
+            const imgs = item.images;
+            const discounts = (siteData.membershipPlans || [])
+              .map((p) => {
+                const pp = computeFestPlanPricing(item, p.id);
+                return pp.hasDiscount && `${p.year || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+              })
+              .filter(Boolean);
+            const isOpen = openId === item.id;
+            return (
+              <PickRow
+                key={item.id}
+                drags
                 name={item.title}
-                onEdit={() => startEdit(item)}
-                onDelete={() => deleteItem(item)}
-              />
-            </div>
-          );
-        })}
-      </div>}
+                title={(
+                  <div className="adm-cell-lead">
+                    <DragHandle name={`"${item.title}"`} index={idx} count={list.length} onStart={() => setOpenId('')} onMove={(step) => moveItem(item.id, step)} />
+                    {imgs[0] && <img src={imgs[0]} alt="" />}
+                    <div>
+                      <strong>{item.title}</strong>
+                      <div className="adm-muted">{[item.date, item.venue].filter(Boolean).join(' · ')}</div>
+                    </div>
+                  </div>
+                )}
+                info={(
+                  <>
+                    <div className="adm-cell-line">
+                      <strong>{item.standardFee > 0 ? `₹${item.standardFee}` : 'Free'}</strong>
+                      <span className="adm-muted">{item.teamSize}</span>
+                    </div>
+                    <div className="adm-muted">{[...discounts, `${imgs.length} ${imgs.length === 1 ? 'photo' : 'photos'}`].join(' · ')}</div>
+                  </>
+                )}
+                status={<RegistrationSelect event={item} onSwitch={switchRegistration} />}
+                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.title}`}>Edit</Button>}
+                open={isOpen}
+                onOpen={() => setOpenId(isOpen ? '' : item.id)}
+              >
+                <EventPanel
+                  event={item}
+                  feedbackId={item.id}
+                  onRegistrations={() => setPlace({ tab: 'registrations', event: item.id })}
+                  onDelete={() => deleteItem(item)}
+                  setPlace={setPlace}
+                />
+              </PickRow>
+            );
+          })}
+        </PickList>
+      )}
     </>
   );
 }

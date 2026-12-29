@@ -15,6 +15,7 @@ import {
 import { useSiteData, useText } from '../context/SiteDataContext';
 import { useStudentProfile, notifyStudentAuthChange } from '../utils/useStudentProfile';
 import { startCheckout } from '../utils/razorpay';
+import { planDuration } from '../utils/plans';
 import { saveNextSteps } from '../utils/nextStepsStorage';
 import { api } from '../utils/api';
 import {
@@ -509,16 +510,14 @@ export default function MembershipPage({ onOpenSimulator }) {
               <div className="mem-plans-grid">
                 {membershipPlans.map((plan) => (
                   <div key={plan.id} className="mem-plan-card">
-                    <span className="mem-plan-year">{plan.year || plan.badge}</span>
+                    <span className="mem-plan-year">{plan.year || 'All years'}</span>
                     <div className="mem-plan-price">₹{plan.price}</div>
                     {plan.mrp > plan.price && (
                       <div style={{ fontSize: '0.8rem', color: '#94a3b8', textDecoration: 'line-through' }}>
                         ₹{plan.mrp}
                       </div>
                     )}
-                    {String(plan.duration ?? '').trim() && (
-                      <p className="mem-plan-duration">{plan.duration}</p>
-                    )}
+                    <p className="mem-plan-duration">{planDuration(plan)}</p>
                   </div>
                 ))}
               </div>
@@ -675,7 +674,7 @@ export default function MembershipPage({ onOpenSimulator }) {
               <aside className="mem-summary-aside">
                 <div className="mem-summary-card">
                   <div className="mem-summary-head">
-                    <span className="mem-summary-year">{selectedPlan?.year || selectedPlan?.badge}</span>
+                    <span className="mem-summary-year">{selectedPlan && (selectedPlan.year || 'All years')}</span>
                     <div className="mem-summary-price">{finalPayable === 0 ? 'Free' : `₹${finalPayable}`}</div>
                     {selectedPlan?.mrp > planBasePrice && (
                       <div style={{ fontSize: '0.78rem', color: 'var(--color-iete-200)', textDecoration: 'line-through', marginTop: '0.15rem' }}>
@@ -683,9 +682,7 @@ export default function MembershipPage({ onOpenSimulator }) {
                       </div>
                     )}
                     <p className="mem-summary-name">{selectedPlan?.name}</p>
-                    {String(selectedPlan?.duration ?? '').trim() && (
-                      <p className="mem-summary-dur">{selectedPlan.duration}</p>
-                    )}
+                    {selectedPlan && <p className="mem-summary-dur">{planDuration(selectedPlan)}</p>}
                   </div>
                   <div className="mem-summary-body">
                     <ul className="mem-steps">

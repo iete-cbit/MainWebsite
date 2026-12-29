@@ -45,7 +45,8 @@ import {
   deleteKycFile,
   downloadPitchFile,
 } from './_lib/gdrive.js';
-import { saveSections } from './_lib/content.js';
+import { eventFacts } from '../src/utils/events.js';
+import { getRecentContent, saveSections } from './_lib/content.js';
 import { uploadApplications, uploadRecruitment } from './_lib/formUploads.js';
 import {
   getSettings as getInterviewSettings,
@@ -338,7 +339,7 @@ export default route(async (req, res) => {
     const rec = await getRecord('fest', passId);
     const expectedEventId = clean(body.expectedEventId, 80);
     if (expectedEventId && rec.eventId !== expectedEventId) {
-      throw httpError(400, `Wrong event: this pass belongs to "${rec.eventName || 'another event'}".`);
+      throw httpError(400, `Wrong event: this pass belongs to "${eventFacts(rec, await getRecentContent()).eventName}".`);
     }
     if (rec.status !== 'paid' && rec.status !== 'confirmed') {
       throw httpError(400, `Payment is not confirmed for ${rec.id} (status: ${rec.status || 'pending'}).`);

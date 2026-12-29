@@ -8,7 +8,7 @@ import { albumsForEvent, isPageHidden } from '../utils/siteLayout';
 export default function EventAlbums({ event }) {
   const { siteData } = useSiteData();
   if (isPageHidden(siteData, 'gallery')) return null;
-  const albums = [event.id, event.festLinkedId].flatMap((id) => albumsForEvent(siteData, id));
+  const albums = albumsForEvent(siteData, event.id);
   if (!albums.length) return null;
   return (
     <div className="ev-albums">

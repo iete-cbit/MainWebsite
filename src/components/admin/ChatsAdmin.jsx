@@ -3,7 +3,7 @@ import { Ban, Check, Copy, ExternalLink, Mail, Pencil, RefreshCw, Send, Trash2, 
 import { useSiteData } from '../../context/SiteDataContext';
 import { api } from '../../utils/api';
 import ContentForm from './ContentForm';
-import { Actions, Badge, Button, PageHeader, Tabs } from './AdminUI';
+import { Actions, Badge, Button, Facts, OpenHead, PageHeader, PickList, PickRow, Tabs } from './AdminUI';
 
 /** Chat with a Student: who answers, reported chats, and the rules that keep spam out. */
 
@@ -63,6 +63,7 @@ function EmailBox({ person, busy, onSave, label }) {
 
 function Students({ data, busy, act, setPlace }) {
   const { siteData, updateSection } = useSiteData();
+  const [openId, setOpenId] = useState('');
   const states = new Map(data.people.map((p) => [p.personId, p]));
 
   const invite = (person) =>
@@ -90,50 +91,67 @@ function Students({ data, busy, act, setPlace }) {
 
   if (!siteData.directory.length) return <p className="adm-empty">Nobody is listed yet. Add students under People.</p>;
   return (
-    <div className="adm-list adm-chat-people">
+    <PickList badges>
       {siteData.directory.map((person) => {
         const now = states.get(person.id) || { state: person.email ? 'not-invited' : 'no-email', chats: 0, waiting: 0 };
         const [label, tone] = STATES[now.state];
         const joined = now.state === 'ready' || now.state === 'away';
-        const details = [
-          person.title,
-          person.email,
-          now.state === 'invited' && `Invited on ${day(now.invitedAt)}`,
-          joined && (now.popUps ? 'Pop-ups are on' : 'Emails only'),
-          joined && `${now.chats} chat${now.chats === 1 ? '' : 's'}${now.waiting ? `, ${now.waiting} waiting for a reply` : ''}`,
-        ].filter(Boolean);
+        const isOpen = openId === person.id;
+        const next = {
+          'no-email': 'Add their email first. Then they get an invitation.',
+          'not-invited': 'Send the invitation by email, or copy the link and send it yourself, for example on WhatsApp.',
+          invited: `Invited on ${day(now.invitedAt)}. They have not opened the invitation yet.`,
+        }[now.state];
         return (
-          <div key={person.id} className="adm-item">
-            <div className="adm-item-body">
-              <div>
-                <h3>{person.name}</h3>
-                <div>{details.join(' · ')}</div>
-              </div>
-              <Badge tone={tone}>{label}</Badge>
-            </div>
-            {now.state === 'no-email' ? (
-              <EmailBox person={person} busy={busy === person.id} label={data.emailWorks ? 'Save and invite' : 'Save'} onSave={(email) => saveEmail(person, email)} />
-            ) : (
-              <Actions>
-                {joined ? (
-                  <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: person.id })} aria-label={`Edit ${person.name}`}>Edit</Button>
-                ) : (
+          <PickRow
+            key={person.id}
+            name={person.name}
+            title={<><div className="adm-cell-line"><strong>{person.name}</strong></div><div className="adm-muted">{person.title}</div></>}
+            info={joined
+              ? (
+                <>
+                  <div>{now.chats} chat{now.chats === 1 ? '' : 's'}</div>
+                  {now.waiting > 0 && <div className="adm-warn">{now.waiting} waiting for a reply</div>}
+                </>
+              )
+              : <div className="adm-muted">{person.email || 'Add an email to invite them'}</div>}
+            status={<Badge tone={tone}>{label}</Badge>}
+            open={isOpen}
+            onOpen={() => setOpenId(isOpen ? '' : person.id)}
+          >
+            <div className="adm-panel adm-person">
+              <OpenHead name={person.name} email={person.email} />
+              {next && <p>{next}</p>}
+              {now.state === 'no-email' && (
+                <EmailBox person={person} busy={busy === person.id} label={data.emailWorks ? 'Save and invite' : 'Save'} onSave={(email) => saveEmail(person, email)} />
+              )}
+              {joined && (
+                <Facts
+                  items={[
+                    ['Chats', `${now.chats}${now.waiting ? `, ${now.waiting} waiting for a reply` : ''}`],
+                    ['Told about new messages', now.popUps ? 'With pop-ups' : 'By email only'],
+                  ]}
+                />
+              )}
+              <div className="adm-person-do">
+                {!joined && now.state !== 'no-email' && (
                   <>
-                    <Button size="sm" icon={Copy} disabled={busy === person.id} onClick={() => copy(person)}>Copy link</Button>
                     <Button
                       size="sm" icon={Send} variant={now.state === 'invited' ? 'secondary' : 'primary'}
                       disabled={busy === person.id || !data.emailWorks} onClick={() => invite(person)}
                     >
                       {now.state === 'invited' ? 'Send again' : 'Send invite'}
                     </Button>
+                    <Button size="sm" icon={Copy} disabled={busy === person.id} onClick={() => copy(person)}>Copy link</Button>
                   </>
                 )}
-              </Actions>
-            )}
-          </div>
+                <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: person.id })} aria-label={`Edit ${person.name}`}>Edit person</Button>
+              </div>
+            </div>
+          </PickRow>
         );
       })}
-    </div>
+    </PickList>
   );
 }
 

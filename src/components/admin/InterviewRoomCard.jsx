@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleDashed, Copy, UserCheck, Video } from 'lucide-react';
 import { api } from '../../utils/api';
-import { Badge, Button, FormActions } from './AdminUI';
+import { Badge, Button, FormActions, Task } from './AdminUI';
 import { useAddress } from './QrCodes';
 import { fmtTime } from './memberHelpers';
 
@@ -84,18 +84,20 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
   };
   return (
     <div className="adm-card">
-      <div className="adm-card-head">
-        <h3>Interview room</h3>
-        <div className="adm-room-buttons">
-          <Button size="sm" icon={Copy} onClick={copy}>Copy link</Button>
-          <Button size="sm" icon={UserCheck} aria-expanded={choosing} disabled={!room} onClick={() => setChoosing(!choosing)}>Moderators</Button>
-          <a href="/interview/room" target="_blank" rel="noreferrer" className="adm-btn adm-btn--primary adm-btn--sm"><Video aria-hidden="true" /> Open room</a>
-        </div>
-      </div>
-      <p className="adm-head-text">
-        One call for all interviews. The panel joins once and stays, and candidates wait on their own page until a moderator admits them.
-        {room && <> Meeting ID <strong>{room.meetingId}</strong>. {names.length === 1 ? 'Moderator' : 'Moderators'}: <strong>{names.join(', ') || 'nobody yet'}</strong>.</>}
-      </p>
+      <Task
+        title="Interview room"
+        text={(
+          <>
+            One call for all interviews. {names.length ? <><strong>{names.join(', ').replace(/, ([^,]+)$/, ' and $1')}</strong> {names.length === 1 ? 'lets' : 'let'} the candidates in, one after the other.</> : 'A moderator lets the candidates in, one after the other.'}
+            {room && ' '}{room && <span className="adm-muted">Meeting ID {room.meetingId}</span>}
+          </>
+        )}
+        warnings={[room && !names.length && 'Nobody is a moderator yet. Choose one under Moderators.']}
+      >
+        <Button icon={Copy} onClick={copy}>Copy link</Button>
+        <Button icon={UserCheck} aria-expanded={choosing} disabled={!room} onClick={() => setChoosing(!choosing)}>Moderators</Button>
+        <a href="/interview/room" target="_blank" rel="noreferrer" className="adm-btn adm-btn--primary"><Video aria-hidden="true" /> Open room</a>
+      </Task>
       {choosing && (
         <ChooseModerators
           panel={panel}
@@ -107,7 +109,8 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
           }}
         />
       )}
-      {room && (
+      {room && !active && !waiting.length && <p className="adm-muted">Nobody is in the room or waiting right now.</p>}
+      {room && (active || waiting.length > 0) && (
         <div className="adm-room-now">
           <div>
             <h4 className="adm-section-title">In progress</h4>

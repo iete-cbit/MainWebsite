@@ -36,7 +36,7 @@ import {
   hasExtraEventDetails,
 } from '../utils/eventDetails';
 import { computeFestPlanPricing } from '../utils/pricing';
-import { getDhyuthiFestEvents } from '../utils/dhyuthi';
+import { isRegistrationOpen } from '../utils/events';
 import { getEventStatus } from '../utils/eventSchedule';
 import { feedbackAddress } from '../utils/feedback';
 import { useEventDivisions, useNow } from '../utils/useEvents';
@@ -54,7 +54,6 @@ export default function EventDivisionPage({ onOpenSimulator }) {
   const eventDivisions = useEventDivisions();
   const now = useNow();
   const division = eventDivisions.find((d) => d.slug === divisionSlug);
-  const festMap = new Map(getDhyuthiFestEvents(siteData).map((fe) => [fe.id, fe]));
   const hasActiveMember = Boolean(student?.authed && student?.hasActiveMembership && student?.activeMembership);
   const activePlanId = hasActiveMember ? String(student.activeMembership.planId || '') : '';
   const activePlanName = hasActiveMember ? String(student.activeMembership.planName || 'IETE-ISF Membership') : '';
@@ -101,7 +100,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('register');
     setSearchParams(nextParams, { replace: true });
-    if (!target || target.registrationOpen === false) return;
+    if (!target || !isRegistrationOpen(target)) return;
     if (registeredByEventId.has(target.id)) return;
     setRsvpEvent(target);
     setRsvpError('');
@@ -143,13 +142,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
 
   const getEventPricing = (evt) => {
     if (!evt) return { standardFee: 0, discountAmount: 0, finalFee: 0, hasDiscount: false, label: '' };
-    const linked = evt.festLinkedId ? festMap.get(evt.festLinkedId) : null;
-    const source = linked || {
-      standardFee: Number(evt.standardFee) || 0,
-      isfFee: evt.isfFee,
-      planDiscounts: evt.planDiscounts || {},
-    };
-    return computeFestPlanPricing(source, hasActiveMember ? activePlanId : '');
+    return computeFestPlanPricing(evt, hasActiveMember ? activePlanId : '');
   };
 
   const handleStartRegistration = (evt) => {
@@ -325,8 +318,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                     const evtStatus = getEventStatus(evt, now);
                     const evtSummary = txt(evt.summary);
 
-                    const linkedFest = evt.festLinkedId ? festMap.get(evt.festLinkedId) : null;
-                    const pricingSource = linkedFest || (hasStructuredPricing(evt) ? evt : null);
+                    const pricingSource = hasStructuredPricing(evt) ? evt : null;
                     const memberPricing =
                       pricingSource && hasActiveMember && activePlanId
                         ? computeFestPlanPricing(pricingSource, activePlanId)
@@ -337,7 +329,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                             .map((p) => {
                               const pp = computeFestPlanPricing(pricingSource, p.id);
                               if (!pp.hasDiscount) return null;
-                              return `${p.year || p.badge || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+                              return `${p.year || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
                             })
                             .filter(Boolean)
                         : [];
@@ -350,7 +342,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                           : memberPricing.hasDiscount
                           ? `Your fee: ₹${memberPricing.finalFee}`
                           : `₹${memberPricing.finalFee}`
-                        : formatEventFeeBadge(evt) || (linkedFest ? formatEventFeeBadge(linkedFest) : '')
+                        : formatEventFeeBadge(evt)
                     );
                     const feeIsFree = /^free\b/i.test(feeBadge);
                     const hasMore = hasExtraEventDetails(evt);
@@ -581,7 +573,7 @@ export default function EventDivisionPage({ onOpenSimulator }) {
                               );
                             }
                             if (evtStatus === 'Completed') return null;
-                            if (evt.registrationOpen === false || linkedFest?.registrationOpen === false) {
+                            if (!isRegistrationOpen(evt, now)) {
                               return (
                                 <span
                                   className="ev-pill"

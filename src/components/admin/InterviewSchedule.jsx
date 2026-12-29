@@ -34,6 +34,7 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
     until: settings.dayEnd, offDays: settings.offDays, email: canEmail,
   }));
   const [listOpen, setListOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const set = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }) });
 
   const plan = {
@@ -50,6 +51,8 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
   const most = Math.max(0, ...[...days.values()].map((list) => list.length));
   const n = chosen.length;
   const tooMany = !problem && times.length < n;
+  const cramped = minutesOf(plan.until) < minutesOf(form.time || '00:00') + plan.minutes;
+  const free = WEEK.filter(([, day]) => !form.offDays.includes(day)).map(([name]) => name);
   const after = (at, earlier) => (fmtDay(at) === fmtDay(earlier) ? fmtTime(at) : fmtSlot(at));
 
   return (
@@ -61,32 +64,40 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
       }}
     >
       <div className="adm-card-head">
-        <h3>Schedule all interviews automatically</h3>
+        <h3>{ticked ? `Give ${n === 1 ? 'the 1 ticked student' : `the ${n} ticked students`} a time` : n === 1 ? 'Give 1 student a time' : `Give all ${n} students a time`}</h3>
       </div>
-      <p className="adm-head-text">
-        Pick when the first interview starts. Everyone gets a time in the order they sent the form, and what does not fit in a day goes on at the same time on the next day.
-      </p>
-      <div className="adm-fields adm-fields--5">
+      <p className="adm-head-text">Pick when the first interview starts. The others follow by themselves, in the order they sent the form.</p>
+      <div className="adm-sched-first">
         <Field label="First day" type="date" required {...set('date')} />
         <Field label="First interview at" type="time" required {...set('time')} />
-        <Field label="Minutes per interview" type="number" min="5" max="120" required {...set('minutes')} />
-        <Field label="Minutes in between" type="number" min="0" max="60" required title="For the panel to decide the marks and the position" {...set('gap')} />
-        <Field label="Finish by" type="time" required {...set('until')} />
+        <p>
+          <strong>{plan.minutes} minutes each</strong>, {plan.gap} in between, until {form.until ? fmtTime(fromIstInput(`2026-01-01T${form.until}`)) : '?'}, {free.length === 7 ? 'every day' : free.join(', ') || 'no day'}.{' '}
+          <button type="button" className="adm-link" aria-expanded={more || cramped} onClick={() => setMore(!more)}>{more ? 'Done' : 'Change'}</button>
+        </p>
       </div>
+      {(more || cramped) && (
+        <div className="adm-panel">
+          <div className="adm-fields adm-fields--3">
+            <Field label="Minutes per interview" type="number" min="5" max="120" required {...set('minutes')} />
+            <Field label="Minutes in between" type="number" min="0" max="60" required title="For the panel to decide the marks and the position" {...set('gap')} />
+            <Field label="Finish by" type="time" required {...set('until')} />
+          </div>
+          <fieldset className="adm-sched-days">
+            <legend className="adm-label">Interview days</legend>
+            {WEEK.map(([name, day]) => (
+              <label key={day} className="adm-check">
+                <input
+                  type="checkbox"
+                  checked={!form.offDays.includes(day)}
+                  onChange={(e) => setForm({ ...form, offDays: e.target.checked ? form.offDays.filter((d) => d !== day) : [...form.offDays, day] })}
+                />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      )}
       <div className="adm-sched-more">
-        <fieldset className="adm-sched-days">
-          <legend className="adm-label">Interview days</legend>
-          {WEEK.map(([name, day]) => (
-            <label key={day} className="adm-check">
-              <input
-                type="checkbox"
-                checked={!form.offDays.includes(day)}
-                onChange={(e) => setForm({ ...form, offDays: e.target.checked ? form.offDays.filter((d) => d !== day) : [...form.offDays, day] })}
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
         <label className="adm-check">
           <input type="checkbox" checked={form.email} disabled={!canEmail} onChange={(e) => setForm({ ...form, email: e.target.checked })} />
           {canEmail ? 'Email each student their time' : 'Emails are not set up on this server. Students see their time on their dashboard.'}

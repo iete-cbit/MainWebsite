@@ -18,6 +18,13 @@ export function readField(content, key) {
   return (field.at ? getAt(content, field.at) : content?.siteText?.[key]) ?? field.value ?? '';
 }
 
+/** Names that many texts use. Each has one place in the admin panel, and replaces its {word} everywhere. */
+export const sharedWords = (content) => ({
+  desk: content?.siteDetails?.desk || 'IETE desk',
+  fest: String(readField(content, 'home.fest.title')).trim() || 'Fest',
+  motto: String(content?.aboutConfig?.mottoSanskrit ?? '').trim(),
+});
+
 /** Puts values in place of {desk}, {id} and so on. Unknown names are left as typed. */
 export function fillIn(value, vars) {
   if (typeof value === 'string') {
@@ -35,7 +42,7 @@ export function fillIn(value, vars) {
  * t.paragraphs('about.vision.text') the paragraphs of a long text.
  */
 export function makeText(content) {
-  const shared = { desk: content?.siteDetails?.desk || 'IETE desk' };
+  const shared = sharedWords(content);
   const read = (key, vars) => fillIn(readField(content, key), { ...shared, ...vars });
   const t = (key, vars) => String(read(key, vars)).trim();
   t.list = (key, vars) => {
@@ -43,6 +50,8 @@ export function makeText(content) {
     return Array.isArray(list) ? list.filter(Boolean) : [];
   };
   t.paragraphs = (key, vars) => toParagraphs(t(key, vars));
+  /** For words that are kept with an item, such as the pickup line of a product. */
+  t.fill = (words) => String(fillIn(String(words ?? ''), shared)).trim();
   return t;
 }
 

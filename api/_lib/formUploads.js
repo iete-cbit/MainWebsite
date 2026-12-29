@@ -24,11 +24,12 @@ import { formatAadhar, maskAadhar } from './gdrive.js';
 import { getSettings, roundKey, safeCustomer } from './interviews.js';
 import { computeMembershipValidity } from './memberAuth.js';
 import {
-  acceptMembership, activeCopyOf, computeDefaultExpiry, dateText, findMember, isLive, keepEmails, loadMembers, otherWithRoll, parseFlexibleDate, planForYear, rememberAs, saveMembership,
+  acceptMembership, activeCopyOf, dateText, findMember, isLive, keepEmails, loadMembers, otherWithRoll, parseFlexibleDate, planForYear, rememberAs, saveMembership,
 } from './memberships.js';
 import { KINDS, saveRecord } from './records.js';
 import { hfind } from './store.js';
 import { byStudent, compareSigns, differences, differentAnswers, membershipDetails, newestFirst, rollOf, sharedRolls, signsOf } from '../../src/utils/duplicates.js';
+import { membershipEnds } from '../../src/utils/plans.js';
 import { planMatchesYear } from '../../src/utils/pricing.js';
 import { RECRUITMENT_YEAR } from '../../src/utils/recruitment.js';
 import { currentStudyYear, rollYearNote, yearByRoll, yearIn, yearName } from '../../src/utils/studyYear.js';
@@ -193,7 +194,7 @@ function membershipFrom(row, { plans, hqStatus, now }) {
     paymentProof: driveLink(row.paymentProof),
     ...(accepted && {
       acceptedAt,
-      expiresAt: parseFlexibleDate(row.expiresAt) || computeDefaultExpiry(acceptedAt, plan?.id, planName, year),
+      expiresAt: parseFlexibleDate(row.expiresAt) || membershipEnds(acceptedAt, { planId: plan?.id, planName, customer: { year } }, plans),
       ieteMemberId: clean(row.ieteMemberId, 60),
       cardIssued: true,
       yearSetAt: now,
@@ -425,7 +426,7 @@ function recruitProblem(member, isUnpaid) {
   if (member.standing === 'rejected') return 'Their membership was rejected.';
   if (member.standing === 'expired') return 'Their membership has expired.';
   const year = currentStudyYear(member.rec);
-  if (!year) return 'Their year of study is not known. Set it under Membership applications with Edit.';
+  if (!year) return 'Their year of study is not known. Set it under Membership applications: press Open, then Edit details.';
   return year === RECRUITMENT_YEAR ? '' : `They are in ${yearName(year)}. Recruitment is only for ${yearName(RECRUITMENT_YEAR)}.`;
 }
 

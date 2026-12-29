@@ -8,7 +8,8 @@ import { embedAddress, safeLink } from '../../utils/links';
 import { getAt, setAt } from '../../utils/siteText';
 import { parseHeroVideoUrl } from '../WelcomeSection';
 import SiteIcon, { ICON_OPTIONS } from '../SiteIcon';
-import { Button, Field, FileButton, MoveButtons, moved, useMarkChanged } from './AdminUI';
+import { Button, Field, FileButton, moved, useMarkChanged } from './AdminUI';
+import { DragHandle } from './DragOrder';
 import ImagePickerField from './ImagePickerField';
 import MultiImagePickerField from './MultiImagePickerField';
 
@@ -212,17 +213,9 @@ export function ItemsField({ field, value, onChange }) {
         const image = photo && getAt(item, photo.key);
         const isOpen = open === i;
         return (
-          <div key={item.id || i} className={`adm-items-row${isOpen ? ' is-open' : ''}`}>
+          <div key={item.id || i} className={`adm-items-row${isOpen ? ' is-open' : ''}`} data-drag-row>
             <div className="adm-items-line">
-              <MoveButtons
-                name={name}
-                index={i}
-                count={list.length}
-                onMove={(step) => {
-                  set(moved(list, i, step));
-                  setOpen(null);
-                }}
-              />
+              <DragHandle name={name} index={i} count={list.length} onStart={() => setOpen(null)} onMove={(step) => set(moved(list, i, step))} />
               <button type="button" className="adm-items-name" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : i)}>
                 {image && <img src={image} alt="" />}
                 <span>{name}</span>

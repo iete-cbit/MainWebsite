@@ -40,6 +40,7 @@ import { CBIT_FULL_NAME } from '../utils/collegeValidation';
 import { STUDY_YEARS, rollYearNote, withRoll } from '../utils/studyYear';
 import CollegePicker from '../components/CollegePicker';
 import TextBlock from '../components/TextBlock';
+import { isWhatsAppUrl } from '../utils/groupLinks';
 import { useSiteData, useText } from '../context/SiteDataContext';
 import SiteLogo from '../components/SiteLogo';
 import DuePaymentCard from '../components/DuePaymentCard';
@@ -319,7 +320,7 @@ function CertificateModal({ cert, onClose }) {
 
 function paymentModeLabel(mode, amount) {
   if (mode === 'free' || Number(amount || 0) === 0) return 'Free / ISF Waiver';
-  if (mode === 'offline') return 'Offline (ECE Desk)';
+  if (mode === 'offline') return 'Offline (IETE desk)';
   if (mode === 'simulator') return 'Test Mode';
   if (mode === 'imported') return 'Paid outside the website';
   return 'Razorpay Online';
@@ -590,16 +591,18 @@ function EventPassCard({ f }) {
                 <Star size={16} /> {f.feedback.sent ? 'Your feedback' : 'Give feedback'}
               </Link>
             )}
-            {f.whatsappLink ? (
+            {(f.links || []).map((link) => (
               <a
-                href={f.whatsappLink}
+                key={link.url}
+                href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mp-btn mp-btn-whatsapp"
+                className={`mp-btn ${isWhatsAppUrl(link.url) ? 'mp-btn-whatsapp' : 'mp-btn-outline'}`}
               >
-                <MessageCircle size={16} /> Join Event WhatsApp Group <ExternalLink size={14} />
+                {isWhatsAppUrl(link.url) && <MessageCircle size={16} />} {link.label} <ExternalLink size={14} />
               </a>
-            ) : (
+            ))}
+            {!f.links?.length && (
               <span className="mp-empty" style={{ padding: 0 }}>
                 WhatsApp group link will appear here once shared by organizers.
               </span>
@@ -2127,7 +2130,7 @@ export default function MemberPortalPage({ cartCount, onOpenCart, onOpenSimulato
               <div className="mp-detail-label">Payment Type</div>
               <div className="mp-detail-value">
                 {m.paymentMode === 'offline'
-                  ? 'Offline (ECE Desk)'
+                  ? 'Offline (IETE desk)'
                   : m.paymentMode === 'simulator'
                   ? 'Test Mode'
                   : m.paymentMode === 'imported'

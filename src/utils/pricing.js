@@ -11,105 +11,63 @@ export class PricingError extends Error {
   }
 }
 
+const NO_RULE = { mode: 'none', value: 0 };
+const cleanRule = ({ mode, value }) => ({ mode, value: mode === 'free' ? 100 : mode === 'none' ? 0 : Math.max(0, Number(value) || 0) });
+
+/** The rule every plan has, when they all have the same one. */
+function sharedRule(planDiscounts) {
+  const rules = Object.values(planDiscounts || {}).filter((r) => r?.mode).map(cleanRule);
+  return rules.length > 0 && rules.every((r) => r.mode === rules[0].mode && r.value === rules[0].value) ? rules[0] : null;
+}
+
 /**
- * Computes unit/item price after applying `planDiscounts[planId]`.
- * Never uses the legacy fest `isfFee` fallback unless `allowLegacyIsfFee` is true.
+ * What the members of one plan get on an event or a product. The admin panel shows this rule and the
+ * server charges by it, so they cannot differ:
+ *   1. what the admin chose for the plan
+ *   2. on events only: the older single "member fee", or what every other plan gets (for a plan
+ *      that was added after the event)
+ *   3. `defaultMode`
  */
+export function resolvePlanDiscountRule(item, planId = '', { defaultMode = 'none', allowLegacyIsfFee = true } = {}) {
+  const chosen = planId ? item?.planDiscounts?.[planId] : null;
+  if (chosen?.mode) return cleanRule(chosen);
+
+  const base = Math.max(0, Number(item?.standardFee ?? item?.price) || 0);
+  if (allowLegacyIsfFee) {
+    if (item?.isfFee !== undefined && item.isfFee !== '' && item.isfFee !== null) {
+      const memberFee = Math.max(0, Number(item.isfFee) || 0);
+      if (memberFee >= base) return NO_RULE;
+      return memberFee === 0 ? cleanRule({ mode: 'free' }) : { mode: 'amount', value: Math.round(base - memberFee) };
+    }
+    const shared = sharedRule(item?.planDiscounts);
+    if (shared) return shared;
+  }
+  return defaultMode === 'free' && base > 0 ? cleanRule({ mode: 'free' }) : NO_RULE;
+}
+
+/** The price of one item for the members of a plan. Without a plan it is the full price. */
 export function computePlanDiscount(
   basePrice,
   planDiscounts,
   planId = '',
-  { allowLegacyIsfFee = false, legacyIsfFee } = {}
+  { allowLegacyIsfFee = false, legacyIsfFee, defaultMode } = {}
 ) {
   const standardFee = Math.max(0, Number(basePrice) || 0);
-  if (!planId) {
-    return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
-  }
-
-  const rule = planDiscounts?.[planId];
-  if (rule && typeof rule === 'object') {
-    const mode = rule.mode || 'none';
-    if (mode === 'none') {
-      return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
-    }
-    if (mode === 'free') {
-      return {
-        standardFee,
-        discountAmount: standardFee,
-        finalFee: 0,
-        hasDiscount: standardFee > 0,
-        label: 'Free',
-      };
-    }
-    if (mode === 'percent') {
-      const pct = Math.min(100, Math.max(0, Number(rule.value) || 0));
-      const discountAmount = Math.round((standardFee * pct) / 100);
-      const finalFee = Math.max(0, standardFee - discountAmount);
-      return {
-        standardFee,
-        discountAmount,
-        finalFee,
-        hasDiscount: discountAmount > 0,
-        label: pct >= 100 || finalFee === 0 ? 'Free' : pct > 0 ? `${pct}% off` : '',
-      };
-    }
-    if (mode === 'amount') {
-      const off = Math.min(standardFee, Math.max(0, Math.round(Number(rule.value) || 0)));
-      const finalFee = Math.max(0, standardFee - off);
-      return {
-        standardFee,
-        discountAmount: off,
-        finalFee,
-        hasDiscount: off > 0,
-        label: finalFee === 0 && off > 0 ? 'Free' : off > 0 ? `₹${off} off` : '',
-      };
-    }
-  }
-
-  if (allowLegacyIsfFee && legacyIsfFee !== undefined && legacyIsfFee !== null && legacyIsfFee !== '') {
-    const legacyFee = Math.max(0, Number(legacyIsfFee) || 0);
-    const discountAmount = Math.max(0, standardFee - legacyFee);
-    return {
-      standardFee,
-      discountAmount,
-      finalFee: legacyFee,
-      hasDiscount: discountAmount > 0,
-      label: legacyFee === 0 && discountAmount > 0 ? 'Free' : discountAmount > 0 ? `₹${discountAmount} off` : '',
-    };
-  }
-
-  return { standardFee, discountAmount: 0, finalFee: standardFee, hasDiscount: false, label: '' };
-}
-
-/**
- * Returns the explicit discount rule for `planId` on `item` (event or product),
- * or derives a clean default (respecting `defaultMode` so merch defaults to `'none'`).
- */
-export function resolvePlanDiscountRule(item, planId = '', { defaultMode = 'free', allowLegacyIsfFee = true } = {}) {
-  const existing = planId ? item?.planDiscounts?.[planId] : null;
-  if (existing && typeof existing === 'object' && existing.mode) {
-    const mode = existing.mode;
-    const value =
-      mode === 'free'
-        ? 100
-        : mode === 'none'
-        ? 0
-        : Math.max(0, Number(existing.value) || 0);
-    return { mode, value };
-  }
-
-  const base = Math.max(0, Number(item?.standardFee ?? item?.price) || 0);
-  if (allowLegacyIsfFee && item?.isfFee !== undefined && item?.isfFee !== '' && item?.isfFee !== null) {
-    const legacyFee = Math.max(0, Number(item.isfFee) || 0);
-    if (base > 0 && legacyFee === 0) return { mode: 'free', value: 100 };
-    if (base > 0 && legacyFee < base) {
-      return { mode: 'amount', value: Math.round(base - legacyFee) };
-    }
-    return { mode: 'none', value: 0 };
-  }
-
-  if (defaultMode === 'free' && base > 0) return { mode: 'free', value: 100 };
-  return { mode: 'none', value: 0 };
+  const { mode, value } = planId
+    ? resolvePlanDiscountRule({ standardFee, planDiscounts, isfFee: legacyIsfFee }, planId, { defaultMode, allowLegacyIsfFee })
+    : NO_RULE;
+  const off = mode === 'free' ? standardFee : mode === 'percent' ? (standardFee * Math.min(100, value)) / 100 : mode === 'amount' ? value : 0;
+  const discountAmount = Math.min(standardFee, Math.round(off));
+  const finalFee = standardFee - discountAmount;
+  const hasDiscount = discountAmount > 0;
+  const free = mode === 'free' || (hasDiscount && finalFee === 0);
+  return {
+    standardFee,
+    discountAmount,
+    finalFee,
+    hasDiscount,
+    label: free ? 'Free' : !hasDiscount ? '' : mode === 'percent' ? `${value}% off` : `₹${discountAmount} off`,
+  };
 }
 
 /** Builds a normalized `planDiscounts` map covering every current membership plan. */
@@ -211,6 +169,7 @@ export function computeFestPlanPricing(event, planId = '') {
   return computePlanDiscount(event?.standardFee, event?.planDiscounts, planId, {
     allowLegacyIsfFee: true,
     legacyIsfFee: event?.isfFee,
+    defaultMode: event?.memberDefault,
   });
 }
 
@@ -223,7 +182,7 @@ export function priceFest(events, eventId, opts = false) {
 
   const standardFee = Math.max(0, Number(event.standardFee) || 0);
   const mem = isIsfMember
-    ? computeFestPlanPricing(event, planId || '__legacy__')
+    ? computeFestPlanPricing(event, planId || 'no-plan')
     : { standardFee, discountAmount: 0, finalFee: standardFee, label: '' };
 
   return {

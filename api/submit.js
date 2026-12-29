@@ -13,6 +13,8 @@ import { getMemberSession, getStudentByEmail, getActiveMembershipStatus, normali
 import { getPublished } from './_lib/content.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { verifyPitchToken } from './_lib/gdrive.js';
+import { formatEventDate } from '../src/utils/eventDetails.js';
+import { findEvent, isRegistrationOpen } from '../src/utils/events.js';
 
 function safeUrl(value) {
   const v = clean(value, 300);
@@ -163,34 +165,15 @@ export default route(async (req, res) => {
     if (!isEmail(email)) throw httpError(400, 'Please enter a valid email address.');
 
     const { content } = await getPublished();
-    let matchedEvt = null;
-    let matchedDiv = divisionSlug;
-    for (const d of content.eventDivisions || []) {
-      if (divisionSlug && d.slug !== divisionSlug) continue;
-      const found = (d.events || []).find((e) => e.id === eventId);
-      if (found) {
-        matchedEvt = found;
-        matchedDiv = d.slug;
-        break;
-      }
-    }
-    if (!matchedEvt && eventId) {
-      for (const d of content.eventDivisions || []) {
-        const found = (d.events || []).find((e) => e.id === eventId);
-        if (found) {
-          matchedEvt = found;
-          matchedDiv = d.slug;
-          break;
-        }
-      }
-    }
+    const found = findEvent(content, eventId, divisionSlug);
+    const matchedEvt = found?.event;
 
     // Check if this email is already registered for this exact event — return their existing pass
     const existingList = await hgetall('records:fest');
     const already = existingList.find(
       (f) =>
         (f.status === 'paid' || f.status === 'confirmed') &&
-        ((eventId && f.eventId === eventId) || (!eventId && f.eventName === target)) &&
+        f.eventId === eventId &&
         [f.leader?.email, f.customer?.email].some((e) => normalizeEmail(e) === normalizeEmail(email))
     );
     if (already) {
@@ -202,14 +185,15 @@ export default route(async (req, res) => {
       });
     }
 
-    if (matchedEvt && matchedEvt.registrationOpen === false) {
+    if (!matchedEvt) throw httpError(404, 'This event is no longer on the website.');
+    if (!isRegistrationOpen(matchedEvt)) {
       throw httpError(403, 'Registrations for this event are currently closed.');
     }
     const seatSession = getMemberSession(req);
     if (!seatSession?.email) {
       throw httpError(401, 'Please sign in first to register for this event.');
     }
-    if (matchedEvt && (matchedEvt.festLinkedId || Number(matchedEvt.standardFee || 0) > 0)) {
+    if (found.isFest || matchedEvt.festLinkedId || Number(matchedEvt.standardFee || 0) > 0) {
       throw httpError(400, 'Please complete registration through the event checkout form.');
     }
 
@@ -218,11 +202,11 @@ export default route(async (req, res) => {
       kind: 'fest',
       source: 'seat',
       status: 'confirmed',
-      eventId: eventId || `seat-${Date.now()}`,
-      divisionSlug: matchedDiv || '',
-      eventName: matchedEvt?.title || target,
-      eventDate: matchedEvt?.date || '',
-      venue: matchedEvt?.venue || '',
+      eventId,
+      divisionSlug: found.divisionSlug,
+      eventName: matchedEvt.title || target,
+      eventDate: formatEventDate(matchedEvt),
+      venue: matchedEvt.venue || '',
       teamName: name,
       college: 'CBIT, Hyderabad',
       track: '',

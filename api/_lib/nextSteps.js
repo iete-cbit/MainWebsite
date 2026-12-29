@@ -3,11 +3,15 @@
  * custom-labeled group links (WhatsApp groups, rulebooks, Discord, etc.), reporting
  * slots, and important instructions.
  *
+ * Everything comes from the content as it is now: the admin types each link and instruction once, and
+ * the confirmation page and the student portal both show them from here.
+ *
  * Called ONLY after payment verification (/api/verify-payment), confirmed free
  * checkout (/api/create-order), seat reservation (/api/submit), or authenticated
  * student lookup (/api/member?action=next-steps).
  */
-import { getDhyuthiFestEvents } from '../../src/utils/dhyuthi.js';
+import { eventFacts, findEvent } from '../../src/utils/events.js';
+import { planNameOf } from '../../src/utils/plans.js';
 import { normalizeGroupLinks } from '../../src/utils/groupLinks.js';
 import { makeText } from '../../src/utils/siteText.js';
 
@@ -23,27 +27,6 @@ function dedupeLinks(groups) {
     }
   }
   return out;
-}
-
-function findEventAnywhere(content = {}, eventId = '', divisionSlug = '') {
-  const allFest = [...getDhyuthiFestEvents(content), ...(content.festEvents || [])];
-  if (eventId) {
-    const festMatch = allFest.find((e) => e.id === eventId);
-    if (festMatch) return { item: festMatch, isRegularEvent: false, divisionSlug: '' };
-  }
-  const divs = Array.isArray(content.eventDivisions) ? content.eventDivisions : [];
-  if (eventId) {
-    for (const d of divs) {
-      if (divisionSlug && d.slug !== divisionSlug) continue;
-      const found = (d.events || []).find((e) => e.id === eventId);
-      if (found) return { item: found, isRegularEvent: true, divisionSlug: d.slug };
-    }
-    for (const d of divs) {
-      const found = (d.events || []).find((e) => e.id === eventId);
-      if (found) return { item: found, isRegularEvent: true, divisionSlug: d.slug };
-    }
-  }
-  return { item: null, isRegularEvent: false, divisionSlug: divisionSlug || '' };
 }
 
 export function resolveNextSteps(record, content = {}) {
@@ -68,30 +51,23 @@ export function resolveNextSteps(record, content = {}) {
   };
 
   if (record.kind === 'fest') {
-    const { item: evt, isRegularEvent, divisionSlug } = findEventAnywhere(
-      content,
-      record.eventId,
-      record.divisionSlug
-    );
-    const labelName = evt?.title || evt?.name || record.eventName || 'Event';
+    const { event: evt, isFest, divisionSlug = record.divisionSlug || '' } = findEvent(content, record.eventId, record.divisionSlug) || {};
+    const { eventName: labelName, eventDate, venue } = eventFacts(record, content);
     const recordOverride = record.whatsappLink
       ? [{ label: `Join ${labelName} WhatsApp Group`, url: record.whatsappLink }]
       : [];
-    const eventLinks = normalizeGroupLinks(
-      evt?.groupLinks,
-      evt?.whatsappLink,
-      `Join ${labelName} WhatsApp Group`
-    );
+    const eventLinks = normalizeGroupLinks(evt?.groupLinks, '', `Join ${labelName} WhatsApp Group`);
     const groups = dedupeLinks([...recordOverride, ...eventLinks]);
-    const isSeat = record.source === 'seat' || isRegularEvent;
+    const isSeat = record.source === 'seat' || Boolean(evt && !isFest);
+    const note = String(record.specialNotes || '').trim();
 
     return {
       ...base,
-      badge: isSeat ? 'Event Registration Confirmed' : 'DHYUTHI Registration Confirmed',
+      badge: isSeat ? 'Event Registration Confirmed' : `${t('home.fest.title')} Registration Confirmed`,
       title: `You're registered for ${labelName}!`,
-      subtitle: [record.eventDate || evt?.date, record.venue || evt?.venue].filter(Boolean).join(' · '),
+      subtitle: [eventDate, venue].filter(Boolean).join(' · '),
       slot: String(record.slot || evt?.defaultSlot || '').trim(),
-      instructions: String(record.specialNotes || evt?.instructions || '').trim(),
+      instructions: [String(evt?.instructions || '').trim(), note && `Note for your team: ${note}`].filter(Boolean).join('\n\n'),
       whatsappGroups: groups,
       portalHint:
         'You can revisit your entry QR code, instructions, and group links anytime inside the Student Portal or straight from the event page.',
@@ -104,12 +80,12 @@ export function resolveNextSteps(record, content = {}) {
     const plan = (content.membershipPlans || []).find((p) => p.id === record.planId) || {};
     const planLinks = normalizeGroupLinks(
       plan.groupLinks,
-      plan.whatsappLink,
+      '',
       plan.name ? `Join ${plan.name} WhatsApp Group` : 'Join Members WhatsApp Group'
     );
     const defaultLinks = normalizeGroupLinks(
       about.membershipGroupLinks,
-      about.membershipWhatsappLink,
+      '',
       'Join IETE–ISF Members WhatsApp Group'
     );
     const groups = dedupeLinks([...planLinks, ...defaultLinks]);
@@ -122,7 +98,7 @@ export function resolveNextSteps(record, content = {}) {
       ...base,
       badge: t('shared.confirm.membershipBadge'),
       title: t('shared.confirm.membershipTitle'),
-      subtitle: record.planName || plan.name || 'IETE–ISF Membership',
+      subtitle: planNameOf(record, content.membershipPlans) || 'IETE–ISF Membership',
       slot: '',
       instructions,
       whatsappGroups: groups,
@@ -143,7 +119,7 @@ export function resolveNextSteps(record, content = {}) {
       itemLinks.push(
         ...normalizeGroupLinks(
           prod.groupLinks,
-          prod.whatsappLink,
+          '',
           `Join ${prod.title} WhatsApp Group`
         )
       );
@@ -153,7 +129,7 @@ export function resolveNextSteps(record, content = {}) {
     }
     const defaultLinks = normalizeGroupLinks(
       about.vaultGroupLinks,
-      about.vaultWhatsappLink,
+      '',
       'Join IETE Vault Updates Group'
     );
     const groups = dedupeLinks([...itemLinks, ...defaultLinks]);

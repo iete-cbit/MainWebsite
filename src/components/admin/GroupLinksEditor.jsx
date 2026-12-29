@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Button, Field } from './AdminUI';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button, Field, moved } from './AdminUI';
+import { DragHandle } from './DragOrder';
 
 /**
  * Reusable editor for any number of custom-labeled post-registration links
@@ -25,15 +26,6 @@ export default function GroupLinksEditor({
     onChange(list.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
   };
 
-  const move = (idx, delta) => {
-    const next = [...list];
-    const target = idx + delta;
-    if (target < 0 || target >= next.length) return;
-    const [moved] = next.splice(idx, 1);
-    next.splice(target, 0, moved);
-    onChange(next);
-  };
-
   const remove = (idx) => {
     onChange(list.filter((_, i) => i !== idx));
   };
@@ -50,7 +42,7 @@ export default function GroupLinksEditor({
       {list.length === 0 && <p className="adm-muted">{emptyText}</p>}
 
       {list.map((item, idx) => (
-        <div key={item.id || idx} className="adm-cf-card">
+        <div key={item.id || idx} className="adm-cf-card" data-drag-row>
           <div className="adm-fields">
             <Field
               label="Button label"
@@ -67,40 +59,17 @@ export default function GroupLinksEditor({
             />
           </div>
           <div className="adm-cf-actions">
+            <DragHandle name={item.label || `button ${idx + 1}`} index={idx} count={list.length} onMove={(step) => onChange(moved(list, idx, step))} />
             <span className="adm-muted">Button #{idx + 1}</span>
-            <div className="adm-cf-btns">
-              <button
-                type="button"
-                className="adm-ann-move"
-                disabled={idx === 0}
-                data-changes
-                onClick={() => move(idx, -1)}
-                title="Move up"
-                aria-label="Move link up"
-              >
-                <ArrowUp aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="adm-ann-move"
-                disabled={idx === list.length - 1}
-                data-changes
-                onClick={() => move(idx, 1)}
-                title="Move down"
-                aria-label="Move link down"
-              >
-                <ArrowDown aria-hidden="true" />
-              </button>
-              <Button
-                size="icon"
-                variant="danger"
-                icon={Trash2}
-                title="Remove link"
-                data-changes
-                aria-label="Remove link"
-                onClick={() => remove(idx)}
-              />
-            </div>
+            <Button
+              size="icon"
+              variant="danger"
+              icon={Trash2}
+              title="Remove link"
+              data-changes
+              aria-label="Remove link"
+              onClick={() => remove(idx)}
+            />
           </div>
         </div>
       ))}

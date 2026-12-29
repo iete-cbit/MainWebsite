@@ -114,7 +114,7 @@ export function parseHeroVideoUrl(rawUrl) {
 export default function WelcomeSection({ fullScreen = false }) {
   const { aboutConfig = {} } = useSiteData().siteData;
   const t = useText();
-  const tagline = t(fullScreen ? 'home.welcome.tagline' : 'about.welcome.tagline');
+  const tagline = t('home.welcome.tagline');
   const {
     chapterTitle,
     chapterSubtitle,

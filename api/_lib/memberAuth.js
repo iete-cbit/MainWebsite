@@ -12,6 +12,7 @@ import { KINDS } from './records.js';
 import { brevoConfigured, sendMemberOtpEmail } from './brevo.js';
 import { CBIT_FULL_NAME, CBIT_AISHE_CODE, validateFullCollegeName } from '../../src/utils/collegeValidation.js';
 import { STUDY_YEARS, rollMismatch, rollYear, withRoll, yearByRoll, yearNow } from '../../src/utils/studyYear.js';
+import { membershipEnds, planDuration, planYears } from '../../src/utils/plans.js';
 import { getPublished } from './content.js';
 import {
   getCollegeByCode,
@@ -416,26 +417,13 @@ export function computeMembershipValidity(rec, planObj) {
   if (rec.expiresAt && !Number.isNaN(new Date(rec.expiresAt).getTime())) {
     expiresDate = new Date(rec.expiresAt);
   } else {
-    const planText = `${rec.planId || ''} ${rec.planName || ''} ${planObj?.duration || ''}`.toLowerCase();
-    let years = 1;
-    if (planText.includes('2nd')) years = 3;
-    else if (planText.includes('3rd')) years = 2;
-    else if (planText.includes('4th')) years = 1;
-    else if (planText.includes('tenure') || planText.includes('graduation') || planText.includes('3–4') || planText.includes('3-4') || planText.includes('4 year')) {
-      const yearStr = String(rec.customer?.year || '').toLowerCase();
-      if (yearStr.includes('1st')) years = 4;
-      else if (yearStr.includes('2nd')) years = 3;
-      else if (yearStr.includes('3rd')) years = 2;
-      else if (yearStr.includes('4th')) years = 1;
-      else years = 4;
-    }
-    expiresDate = new Date(validStart);
-    expiresDate.setFullYear(expiresDate.getFullYear() + years);
+    expiresDate = new Date(membershipEnds(validStart, rec, planObj ? [planObj] : []));
   }
 
   const now = Date.now();
   const msDay = 24 * 60 * 60 * 1000;
   const totalDays = Math.max(1, Math.round((expiresDate.getTime() - validStart.getTime()) / msDay));
+  const years = Math.max(1, Math.round(totalDays / 365));
   const daysRemaining = Math.ceil((expiresDate.getTime() - now) / msDay);
   const isExpired = daysRemaining <= 0;
   const expiringSoon = !isExpired && daysRemaining <= 30;
@@ -444,7 +432,8 @@ export function computeMembershipValidity(rec, planObj) {
   return {
     takenAt: validStart.toISOString(),
     expiresAt: expiresDate.toISOString(),
-    durationLabel: planObj?.duration || (totalDays > 400 ? `${Math.round(totalDays / 365)} Years` : '1 Year'),
+    // The plan's words, unless this membership got another end date
+    durationLabel: planObj && planYears(planObj, rec.customer?.year) === years ? planDuration(planObj) : `${years} ${years === 1 ? 'Year' : 'Years'}`,
     totalDays,
     daysRemaining: Math.max(0, daysRemaining),
     elapsedPct,

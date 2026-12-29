@@ -1,20 +1,23 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, Copy, KeyRound, Mail, Pencil, Trash2, UsersRound } from 'lucide-react';
+import { Copy, KeyRound, Mail, Pencil, Trash2, UsersRound } from 'lucide-react';
 import { api } from '../../utils/api';
 import { CARDS, SHARED, TEAMS, cardName, marksOf, maxOf, openScorecards, sharedCardWith, votesFor } from '../../utils/interviewPanel';
-import { Badge, Button, Field, FormActions } from './AdminUI';
+import { Button, Field, FormActions, Task } from './AdminUI';
 
 /**
  * The interview panel in Admin → EB recruitment: who is on it, what they said on their scorecards, and
  * what the admin makes of it.
  */
 
+/** Closed at first: only how many there are, and what is missing. */
 export function PanelCard({ board, showToast, setPlace }) {
   const { panel = [], email } = board;
   const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState(false);
   const [links, setLinks] = useState(false);
   const { others, holder } = sharedCardWith(panel, board.settings.moderators);
   const noEmail = panel.filter((p) => !p.email).length;
+  const noHead = TEAMS.filter((team) => !panel.some((p) => p.teamId === team.id)).map((team) => team.name);
 
   const link = async (person, how) => {
     setBusy(person.id);
@@ -54,24 +57,20 @@ export function PanelCard({ board, showToast, setPlace }) {
 
   return (
     <div className="adm-card">
-      <div className="adm-card-head">
-        <h3>Interview panel</h3>
-        <div className="adm-pnl-buttons">
-          <Button size="sm" icon={KeyRound} aria-expanded={links} onClick={() => setLinks(!links)}>{links ? 'Hide sign-in links' : 'Sign-in links'}</Button>
-        </div>
-      </div>
-      <p className="adm-head-text">
-        {links
-          ? 'Only for someone who cannot get the login code by email. Each link signs in that one person and works for 30 days. A new link switches off the old one.'
-          : 'Nobody needs a link. Everyone here signs in on the website\'s login page with their email from People. Team heads then get their own dashboard, with the scorecard of their team.'}
-      </p>
-      {!email && <p className="adm-warn">Emails are not set up on this server, so login codes cannot be sent. Until they are, use the sign-in links.</p>}
-      {noEmail > 0 && (
-        <p className="adm-warn">
-          {noEmail === 1 ? '1 person has' : `${noEmail} people have`} no email yet, so they cannot sign in.
-        </p>
-      )}
-      <div className="adm-pnl">
+      <Task
+        title="Interview panel"
+        text={`${panel.length === 1 ? '1 person' : `${panel.length} people`}: everyone in the Core Committee. They sign in on the website's login page with their email.`}
+        warnings={[
+          !email && 'Emails are not set up on this server, so login codes cannot be sent. Until they are, use the sign-in links.',
+          noEmail > 0 && `${noEmail === 1 ? '1 person has' : `${noEmail} people have`} no email yet, so they cannot sign in.`,
+          !open && noHead.length > 0 && `No head yet for ${noHead.join(', ')}.`,
+        ]}
+      >
+        <Button icon={KeyRound} aria-expanded={links} onClick={() => { setLinks(!links); setOpen(!links); }}>{links ? 'Hide sign-in links' : 'Sign-in links'}</Button>
+        <Button icon={UsersRound} aria-expanded={open} onClick={() => { setOpen(!open); setLinks(false); }}>{open ? 'Hide people' : 'Show people'}</Button>
+      </Task>
+      {links && <p className="adm-muted">Only for someone who cannot get the login code by email. Each link signs in that one person and works for 30 days. A new link switches off the old one.</p>}
+      {open && <div className="adm-pnl">
         <div>
           <h4 className="adm-section-title">Team heads: a scorecard each</h4>
           <ul className="adm-pnl-list">
@@ -95,7 +94,7 @@ export function PanelCard({ board, showToast, setPlace }) {
             {!others.length && <li className="adm-muted">Nobody yet. Add them to the Core Committee under People.</li>}
           </ul>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -236,10 +235,4 @@ export function FinalChoice({ ivRow, teams, positions, name, busy, onChange, onT
       )}
     </div>
   );
-}
-
-export function EvaluatedBadge({ ivRow, all }) {
-  const n = new Set((ivRow.evaluations || []).map((e) => e.forTeam)).size;
-  if (!n) return null;
-  return <Badge tone={n >= all ? 'ok' : 'wait'} icon={n >= all ? ClipboardCheck : UsersRound}>{n} of {Math.max(n, all)} scorecards</Badge>;
 }

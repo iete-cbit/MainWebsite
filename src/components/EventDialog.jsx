@@ -1,8 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Clock, MapPin, Star, Ticket, Users, X } from 'lucide-react';
-import { useSiteData } from '../context/SiteDataContext';
-import { getDhyuthiFestEvents } from '../utils/dhyuthi';
+import { isRegistrationOpen } from '../utils/events';
 import EventAlbums from './EventAlbums';
 import { EventStatus } from './EventCalendar';
 import { getEventStatus } from '../utils/eventSchedule';
@@ -17,7 +16,6 @@ import {
 
 /** Details of the event picked on the calendar. */
 export default function EventDialog({ event, now, onClose }) {
-  const { siteData } = useSiteData();
   const { festRegistrations = [] } = useStudentProfile();
   const feedback = festRegistrations.find((r) => r.feedback && !r.feedback.sent && [event.id, event.festLinkedId].includes(r.eventId))?.feedback;
   const ref = useRef(null);
@@ -26,10 +24,7 @@ export default function EventDialog({ event, now, onClose }) {
     if (!ref.current.open) ref.current.showModal();
   }, []);
 
-  const linkedFest = event.festLinkedId
-    ? getDhyuthiFestEvents(siteData).find((fe) => fe.id === event.festLinkedId)
-    : null;
-  const isClosed = event.registrationOpen === false || linkedFest?.registrationOpen === false;
+  const isClosed = !isRegistrationOpen(event, now);
   const status = getEventStatus(event, now);
   const facts = [
     [Calendar, 'Date', formatEventDate(event)],

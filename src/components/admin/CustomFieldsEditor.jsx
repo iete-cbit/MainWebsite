@@ -1,8 +1,9 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { CUSTOM_FIELD_TYPES } from '../../utils/dhyuthi';
 import { RATING_TYPE } from '../../utils/feedback';
 import { Button, Field, moved } from './AdminUI';
+import { DragHandle } from './DragOrder';
 
 /** Adds, changes and reorders the fields of a form. `questions` is for whole questions, which need more room than an event's short labels. `ratings`: they may also be answered with stars. */
 export default function CustomFieldsEditor({ questions = false, ratings = false, empty, fields = [], onChange }) {
@@ -19,7 +20,7 @@ export default function CustomFieldsEditor({ questions = false, ratings = false,
       </div>
       {fields.length === 0 && <p className="adm-muted">{empty}</p>}
       {fields.map((cf, idx) => (
-        <div key={cf.id || idx} className="adm-cf-card">
+        <div key={cf.id || idx} className="adm-cf-card" data-drag-row>
           <div className="adm-fields adm-fields--3">
             <Field
               wide={questions}
@@ -52,19 +53,12 @@ export default function CustomFieldsEditor({ questions = false, ratings = false,
             )}
           </div>
           <div className="adm-cf-actions">
+            <DragHandle name={cf.label || `new ${word}`} index={idx} count={fields.length} onMove={(step) => onChange(moved(fields, idx, step))} />
             <label className="adm-check">
               <input type="checkbox" checked={Boolean(cf.required)} onChange={(e) => update(idx, { required: e.target.checked })} />
               Required
             </label>
-            <div className="adm-cf-btns">
-              <button type="button" className="adm-ann-move" disabled={idx === 0} data-changes onClick={() => onChange(moved(fields, idx, -1))} title="Move up" aria-label={`Move ${word} up`}>
-                <ArrowUp aria-hidden="true" />
-              </button>
-              <button type="button" className="adm-ann-move" disabled={idx === fields.length - 1} data-changes onClick={() => onChange(moved(fields, idx, 1))} title="Move down" aria-label={`Move ${word} down`}>
-                <ArrowDown aria-hidden="true" />
-              </button>
-              <Button size="icon" variant="danger" icon={Trash2} title={`Remove ${word}`} aria-label={`Remove ${word}`} data-changes onClick={() => onChange(fields.filter((_, i) => i !== idx))} />
-            </div>
+            <Button size="icon" variant="danger" icon={Trash2} title={`Remove ${word}`} aria-label={`Remove ${word}`} data-changes onClick={() => onChange(fields.filter((_, i) => i !== idx))} />
           </div>
         </div>
       ))}

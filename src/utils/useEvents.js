@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useSiteData } from '../context/SiteDataContext';
+import { divisionsNow } from './events';
 import { getSamples, subscribeSamples } from './sampleEvents';
 
 /** The current time, refreshed so an event's status changes while the page is open. */
@@ -12,19 +13,24 @@ export function useNow(everyMs = 30000) {
   return now;
 }
 
-/** Event divisions with their events, plus this browser's sample events during development. */
+/**
+ * Event divisions with their events, each with the fee and registration of the fest event it is linked
+ * to, plus this browser's sample events during development.
+ */
 export function useEventDivisions() {
-  const { eventDivisions } = useSiteData().siteData;
+  const { siteData } = useSiteData();
+  const { eventDivisions, dhyuthiEvents } = siteData;
+  const divisions = useMemo(() => divisionsNow({ eventDivisions, dhyuthiEvents }), [eventDivisions, dhyuthiEvents]);
   const samples = useSyncExternalStore(subscribeSamples, getSamples).events;
   return useMemo(
     () =>
       samples.length === 0
-        ? eventDivisions
-        : eventDivisions.map((d) => ({
+        ? divisions
+        : divisions.map((d) => ({
             ...d,
             events: [...d.events, ...samples.filter((e) => e.divisionSlug === d.slug)],
           })),
-    [eventDivisions, samples]
+    [divisions, samples]
   );
 }
 

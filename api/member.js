@@ -39,7 +39,9 @@ import { recruitmentStatus } from './_lib/recruitment.js';
 import { feedbackFor, hasCertificate } from './_lib/feedback.js';
 import { clearChatCookie } from './_lib/chat.js';
 import { clearPanelCookie } from './_lib/panel.js';
-import { getDhyuthiFestEvents } from '../src/utils/dhyuthi.js';
+import { asItIsNow } from '../src/utils/current.js';
+import { findEvent } from '../src/utils/events.js';
+import { planNameOf, planPerks } from '../src/utils/plans.js';
 import { resolveNextSteps } from './_lib/nextSteps.js';
 import { interviewPanel } from '../src/utils/interviewPanel.js';
 import { detailsStatus } from '../src/utils/people.js';
@@ -54,7 +56,7 @@ function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
     id: rec.id,
     ieteMemberId: String(rec.ieteMemberId || '').trim(),
     planId: rec.planId || '',
-    planName: rec.planName || planObj?.name || 'IETE-ISF Membership',
+    planName: planObj?.name || rec.planName || 'IETE-ISF Membership',
     amount: rec.amount || 0,
     paymentId: rec.paymentId || '',
     paymentMode: rec.paymentMode || 'live',
@@ -87,7 +89,7 @@ function sanitizeMembership(rec, planObj, fromActiveDataset = false) {
       wing: rec.customer?.wing || '',
       tshirtSize: rec.customer?.tshirtSize || '',
     },
-    perks: planObj?.perks || [],
+    perks: planObj ? planPerks(planObj) : [],
     ...validity,
   };
 }
@@ -260,13 +262,13 @@ export default route(async (req, res) => {
     const owed = [...allMembers, ...allActiveMembers].find((m) => dueOf(m) && isMine(m));
     if (owed) {
       const name = studentAccount?.name || owed.customer?.sscName || owed.customer?.name || '';
-      const { amount, paid, price, year, planName } = owed.due;
+      const { amount, paid, price, year } = owed.due;
       return sendJson(res, 200, {
         authed: true,
         panel,
         details,
         meetings,
-        due: { amount, paid, price, year, planName, paidPlan: owed.planName || '', rollNo: owed.customer?.rollNo || '' },
+        due: { amount, paid, price, year, planName: planNameOf(owed.due, content.membershipPlans), paidPlan: planNameOf(owed, content.membershipPlans), rollNo: owed.customer?.rollNo || '' },
         membershipState: 'dues',
         isMember: true,
         hasActiveMembership: false,
@@ -309,23 +311,17 @@ export default route(async (req, res) => {
       ? 'rejected'
       : 'none';
 
-    const festEventMap = new Map([
-      ...(content.eventDivisions || []).flatMap((d) =>
-        (d.events || []).map((evt) => [evt.id, { ...evt, name: evt.title, divisionSlug: d.slug }])
-      ),
-      ...(content.festEvents || []).map((evt) => [evt.id, evt]),
-      ...getDhyuthiFestEvents(content).map((evt) => [evt.id, evt]),
-    ]);
-
     const myAllFest = allFest
       .filter(isMine)
+      .map((f) => asItIsNow(f, content))
       .sort((a, b) => String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')));
 
     const feedback = await feedbackFor(myAllFest, content);
     const festRegistrations = myAllFest
       .filter((f) => isPaidStatus(f.status))
       .map((f) => {
-        const evt = festEventMap.get(f.eventId);
+        const event = findEvent(content, f.eventId, f.divisionSlug)?.event;
+        const steps = resolveNextSteps({ ...f, kind: 'fest' }, content);
         const leaderRoll = String(f.leader?.rollNo || f.customer?.rollNo || '').trim().toUpperCase();
         const certTitle = String(f.certificateTitle || '').trim();
         const certUrl = safeExternalUrl(f.certificateUrl || '');
@@ -333,10 +329,10 @@ export default route(async (req, res) => {
         return {
           id: f.id,
           eventId: f.eventId || '',
-          eventName: f.eventName || evt?.name || 'Fest Event',
-          eventDate: f.eventDate || evt?.date || '',
-          eventTime: evt?.time || '',
-          venue: f.venue || evt?.venue || '',
+          eventName: f.eventName,
+          eventDate: f.eventDate,
+          eventTime: f.eventTime,
+          venue: f.venue,
           teamName: f.teamName || '',
           college: f.college || '',
           track: f.track || '',
@@ -350,9 +346,9 @@ export default route(async (req, res) => {
           amount: f.amount || 0,
           isIsfMember: Boolean(f.isIsfMember),
           checkedIn: Boolean(f.checkedIn),
-          slot: String(f.slot || evt?.defaultSlot || '').trim(),
-          whatsappLink: safeExternalUrl(f.whatsappLink || evt?.whatsappLink || ''),
-          eventInstructions: String(evt?.instructions || '').trim(),
+          slot: steps.slot,
+          links: steps.whatsappGroups,
+          eventInstructions: String(event?.instructions || '').trim(),
           specialNotes: String(f.specialNotes || '').trim(),
           // Locked: it opens once they gave feedback
           certificateIssued: hasCertificate(f) && !locked,
@@ -491,7 +487,7 @@ export default route(async (req, res) => {
         category: 'membership',
         categoryLabel: 'Membership',
         title: `Difference for the ${t.year} plan`,
-        subtitle: t.planName || '',
+        subtitle: planNameOf(t, content.membershipPlans),
         amount: Number(t.amount || 0),
         subtotal: null,
         discount: null,
@@ -504,7 +500,7 @@ export default route(async (req, res) => {
         id: m.id,
         category: 'membership',
         categoryLabel: 'Membership',
-        title: m.planName || 'IETE-ISF Membership',
+        title: planNameOf(m, content.membershipPlans) || 'IETE-ISF Membership',
         subtitle: [m.customer?.wing, m.customer?.year].filter(Boolean).join(' · ') || 'Student Forum Membership',
         amount: Number(m.amount || 0) - topupsOf(m), // the rest has its own line
         subtotal: null,
@@ -518,7 +514,7 @@ export default route(async (req, res) => {
         id: f.id,
         category: 'fest',
         categoryLabel: 'Fest Event',
-        title: f.eventName || festEventMap.get(f.eventId)?.name || 'Fest Event Registration',
+        title: f.eventName,
         subtitle: [f.teamName && `Team: ${f.teamName}`, f.track].filter(Boolean).join(' · ') || 'Event Registration',
         amount: Number(f.amount || 0),
         subtotal: null,

@@ -1,5 +1,6 @@
 /** Which pages, sections and links the website shows. Used by the website, admin panel and server. */
 import { PAGES } from '../data/pageContent.js';
+import { findEvent, idsOf } from './events.js';
 import { makeText } from './siteText.js';
 
 /** Addresses the website itself uses, so an admin's own page cannot take them. */
@@ -54,11 +55,19 @@ export const isPageHidden = (content, pageId) => Boolean(content.pageLayouts?.[p
 export const isPartOff = (content, pageId, partId) =>
   (content.pageLayouts?.[pageId]?.off || []).includes(partId);
 
-export const visibleAlbums = (content) =>
-  (content.photoAlbums || []).filter((a) => a && !a.hidden && (a.photos || []).length > 0);
+/** Every photo album. An album of an event has its date, and its name unless the album has its own. */
+export const allAlbums = (content) =>
+  (content.photoAlbums || []).filter(Boolean).map((album) => {
+    const event = findEvent(content, album.event)?.event;
+    return event ? { ...album, title: album.title || event.title || event.name, date: event.startDate || album.date } : album;
+  });
 
-export const albumsForEvent = (content, eventId) =>
-  eventId ? visibleAlbums(content).filter((a) => a.event === eventId) : [];
+export const visibleAlbums = (content) => allAlbums(content).filter((a) => !a.hidden && (a.photos || []).length > 0);
+
+export function albumsForEvent(content, eventId) {
+  const ids = idsOf(content, eventId);
+  return ids.length ? visibleAlbums(content).filter((a) => ids.includes(a.event)) : [];
+}
 
 export const findCustomPage = (content, pathname) => {
   const slug = String(pathname || '').replace(/^\/+|\/+$/g, '');
@@ -73,12 +82,10 @@ export const eventAddress = (id) => `/e/${encodeURIComponent(id)}`;
 
 /** { event, path } with the page an event is shown on now, or null. */
 export function eventById(content, id) {
-  const division = content.eventDivisions.find((d) => d.events.some((e) => e.id === id));
-  if (division) {
-    return { event: division.events.find((e) => e.id === id), path: `/events/${division.slug}?event=${encodeURIComponent(id)}` };
-  }
-  const event = (content.dhyuthiEvents || []).find((e) => e.id === id);
-  return event ? { event, path: `/fest-registrations?event=${encodeURIComponent(id)}` } : null;
+  const found = findEvent(content, id);
+  if (!found) return null;
+  const page = found.isFest ? '/fest-registrations' : `/events/${found.divisionSlug}`;
+  return { event: found.event, path: `${page}?event=${encodeURIComponent(id)}` };
 }
 
 /** The website page an address belongs to, e.g. /projects/vlsi -> projects. */

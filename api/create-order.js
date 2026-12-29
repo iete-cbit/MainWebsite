@@ -18,11 +18,12 @@ import { paymentMode, publicKeyId, createRazorpayOrder } from './_lib/razorpay.j
 import { verifyKycToken, formatAadhar, maskAadhar } from './_lib/gdrive.js';
 import { isExecutiveBoard } from './_lib/interviews.js';
 import {
-  getDhyuthiFestEvents,
+  dhyuthiToFestEvent,
   normalizeFormConfig,
   validateAndCleanCustomAnswers,
 } from '../src/utils/dhyuthi.js';
 import { formatEventDate } from '../src/utils/eventDetails.js';
+import { festTwinOf, findEvent, isRegistrationOpen } from '../src/utils/events.js';
 import { makeText } from '../src/utils/siteText.js';
 import {
   accountYear, getActiveMembershipStatus, getMemberSession, getStudentByEmail, normalizeEmail, normalizeRollNo, updateStudentRollNo, updateStudentYear,
@@ -236,57 +237,44 @@ async function buildMembership(body, content, { session, student } = {}) {
   };
 }
 
+/** An event that is linked to a fest event is registered for there. */
 function findCheckoutEvent(content, eventId, divisionSlug = '') {
-  const festMatch = getDhyuthiFestEvents(content).find((e) => e.id === eventId);
-  if (festMatch) return { event: festMatch, isSeat: false };
-
-  const divs = Array.isArray(content.eventDivisions) ? content.eventDivisions : [];
-  const search = (restrictDiv) => {
-    for (const d of divs) {
-      if (restrictDiv && d.slug !== restrictDiv) continue;
-      const evt = (d.events || []).find((e) => e.id === eventId);
-      if (!evt) continue;
-      if (evt.festLinkedId) {
-        const linked = getDhyuthiFestEvents(content).find((fe) => fe.id === evt.festLinkedId);
-        if (linked) return { event: linked, isSeat: false };
-      }
-      const hasStd =
-        evt.standardFee !== '' && evt.standardFee !== null && evt.standardFee !== undefined;
-      return {
-        isSeat: true,
-        event: {
-          id: evt.id,
-          name: evt.title,
-          date: formatEventDate(evt) || evt.date || '',
-          venue: evt.venue || '',
-          divisionSlug: d.slug,
-          registrationOpen: evt.registrationOpen !== false,
-          standardFee: hasStd ? Math.max(0, Number(evt.standardFee) || 0) : 0,
-          isfFee: evt.isfFee,
-          planDiscounts: evt.planDiscounts && typeof evt.planDiscounts === 'object' ? evt.planDiscounts : {},
-          minTeam: 1,
-          maxTeam: 1,
-          tracks: [],
-          formConfig: normalizeFormConfig({
-            formConfig: {
-              showTeamName: false,
-              requireTeamName: false,
-              showCollege: true,
-              requireCollege: false,
-              showTrack: false,
-              requireTrack: false,
-              showTeammates: false,
-            },
-            minTeam: 1,
-            maxTeam: 1,
-          }),
-          customFields: [],
+  const asked = findEvent(content, eventId, divisionSlug);
+  if (!asked) return null;
+  const found = festTwinOf(content, asked.event) ? findEvent(content, asked.event.festLinkedId) : asked;
+  if (found.isFest) return { event: dhyuthiToFestEvent(found.event), isSeat: false };
+  const evt = found.event;
+  return {
+    isSeat: true,
+    event: {
+      id: evt.id,
+      name: evt.title,
+      date: formatEventDate(evt),
+      venue: evt.venue || '',
+      divisionSlug: found.divisionSlug,
+      registrationOpen: isRegistrationOpen(evt),
+      standardFee: Math.max(0, Number(evt.standardFee) || 0),
+      isfFee: evt.isfFee,
+      planDiscounts: evt.planDiscounts && typeof evt.planDiscounts === 'object' ? evt.planDiscounts : {},
+      minTeam: 1,
+      maxTeam: 1,
+      tracks: [],
+      formConfig: normalizeFormConfig({
+        formConfig: {
+          showTeamName: false,
+          requireTeamName: false,
+          showCollege: true,
+          requireCollege: false,
+          showTrack: false,
+          requireTrack: false,
+          showTeammates: false,
         },
-      };
-    }
-    return null;
+        minTeam: 1,
+        maxTeam: 1,
+      }),
+      customFields: [],
+    },
   };
-  return (divisionSlug && search(divisionSlug)) || search('');
 }
 
 async function buildFest(body, content, { session, student } = {}) {

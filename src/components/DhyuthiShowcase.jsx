@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import { useSiteData, useText } from '../context/SiteDataContext';
+import { getDhyuthiFestEvents } from '../utils/dhyuthi';
 import { safeAnnouncementLink } from './AnnouncementBar';
 
 function StackedGallery({ event, onOpen }) {
@@ -120,8 +121,8 @@ function EventStage({ event, index, isLast, onOpenGallery }) {
       : rawLink;
   const hasRedirect = Boolean(safeLink);
   const isExternal = safeLink.startsWith('http://') || safeLink.startsWith('https://');
-  const isClosed = event.registrationOpen === false;
-  const redirectLabel = String(event.linkLabel || '').trim() || 'Register Now';
+  const isClosed = !event.registrationOpen;
+  const redirectLabel = event.linkLabel || 'Register Now';
 
   return (
     <div
@@ -253,7 +254,7 @@ function GalleryLightbox({ gallery, onClose }) {
 export default function DhyuthiShowcase() {
   const { siteData } = useSiteData();
   const t = useText();
-  const events = Array.isArray(siteData.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
+  const events = getDhyuthiFestEvents(siteData);
   const [activeGallery, setActiveGallery] = useState(null);
 
   return (

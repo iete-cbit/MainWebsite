@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Linkedin, Instagram } from 'lucide-react';
 import { useSiteData, useText } from '../context/SiteDataContext';
+import { statValue } from '../utils/counts';
 import CampusGallery from '../components/CampusGallery';
 import WelcomeSection from '../components/WelcomeSection';
 import HeroCarousel from '../components/HeroCarousel';
@@ -48,7 +49,7 @@ export default function HomePage() {
           {impactStats.map((stat, i) => (
             <div key={i}>
               <div className="font-display font-extrabold text-3xl text-iete-950">
-                {stat.value}
+                {statValue(stat, siteData)}
               </div>
               <div className="text-sm font-medium text-slate-600 mt-1">{stat.label}</div>
             </div>
@@ -272,7 +273,7 @@ export default function HomePage() {
                 {t('home.vault.eyebrow')}
               </TextBlock>
               <TextBlock as="h2" className="font-display font-extrabold text-3xl text-iete-950">
-                {t('home.vault.title')}
+                {t('vault.shop.title')}
               </TextBlock>
             </div>
             <TextLink

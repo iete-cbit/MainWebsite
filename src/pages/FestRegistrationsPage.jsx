@@ -24,6 +24,7 @@ import {
   normalizeFormConfig,
   validateAndCleanCustomAnswers,
 } from '../utils/dhyuthi';
+import { eventFacts } from '../utils/events';
 import EventAlbums from '../components/EventAlbums';
 import PhotoGalleryStrip from '../components/PhotoGalleryStrip';
 import TextBlock from '../components/TextBlock';
@@ -160,7 +161,9 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
   const feeSummaryText =
     planFeeSummary.length > 0
       ? `${planFeeSummary.join(' · ')} · Non-Member: ₹${selectedEvent.standardFee}`
-      : `Member: ${Number(selectedEvent.isfFee) > 0 ? `₹${selectedEvent.isfFee}` : 'Free'} · Standard: ₹${selectedEvent.standardFee}`;
+      : selectedEvent.standardFee > 0
+      ? `Fee: ₹${selectedEvent.standardFee}`
+      : 'Free';
 
   const addMember = () => {
     if (members.length + 1 < selectedEvent.maxTeam) {
@@ -243,7 +246,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
         isTest: record.paymentMode === 'simulator',
         studentName: record.leader?.name || '',
         rollNo: record.leader?.rollNo || '',
-        badge: 'DHYUTHI Registration Confirmed',
+        badge: `${t('home.fest.title')} Registration Confirmed`,
         title: `You're registered for ${record.eventName || selectedEvent.name}!`,
         subtitle: [record.eventDate, record.venue].filter(Boolean).join(' · '),
         slot: '',
@@ -262,12 +265,15 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
     }
   };
 
+  /** The passes kept in this browser follow an event that was renamed or moved. */
+  const nowOf = (ticket) => eventFacts({ ...ticket, eventDate: ticket.date }, siteData);
+
   const exportCsv = () => {
     if (tickets.length === 0) return;
     const headers = ['TicketCode', 'Event', 'Team', 'Leader', 'RollNo', 'Email', 'Track', 'Fee'];
     const rows = tickets.map((t) => [
       t.ticketCode,
-      `"${t.eventName}"`,
+      `"${nowOf(t).eventName}"`,
       `"${t.teamName}"`,
       `"${t.leader.name}"`,
       t.leader.rollNo,
@@ -302,7 +308,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
               }`}
             >
               {evt.name.split('—')[0].trim()}
-              {evt.registrationOpen === false ? ' (Closed)' : ''}
+              {evt.registrationOpen ? '' : ' (Closed)'}
             </button>
           ))}
         </div>
@@ -312,7 +318,7 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid lg:grid-cols-12 gap-10 items-start">
         {/* Left: Clean Event Details */}
         {(() => {
-          const festNameLabel = String(selectedEvent.festName ?? '').trim();
+          const festNameLabel = t('fest.form.line');
           const prizePoolLabel = String(selectedEvent.prizePool ?? '').trim();
           const dateTimeLabel = [selectedEvent.date, selectedEvent.time]
             .map((v) => String(v ?? '').trim())
@@ -432,13 +438,13 @@ export default function FestRegistrationsPage({ onOpenSimulator }) {
                   >
                     <div>
                       <div className="font-mono-tech text-emerald-400 font-bold">{t.ticketCode}</div>
-                      <div className="font-semibold text-sm mt-0.5">{t.eventName}</div>
+                      <div className="font-semibold text-sm mt-0.5">{nowOf(t).eventName}</div>
                       <div className="text-slate-400">
                         {[t.teamName, t.track].map((v) => String(v ?? '').trim()).filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    {String(t.date ?? '').trim() && (
-                      <div className="font-mono-tech text-slate-300">{t.date}</div>
+                    {nowOf(t).eventDate && (
+                      <div className="font-mono-tech text-slate-300">{nowOf(t).eventDate}</div>
                     )}
                   </div>
                 ))}

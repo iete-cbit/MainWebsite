@@ -10,6 +10,7 @@
  */
 import { httpError } from './http.js';
 import { getPublished, mergeWithDefaults } from './content.js';
+import { asItIsNow } from '../../src/utils/current.js';
 import { makeText } from '../../src/utils/siteText.js';
 
 const apiKey = () => process.env.BREVO_API_KEY || '';
@@ -43,7 +44,7 @@ function formatInr(amount) {
 /** Texts from Admin → Pages → Other texts. */
 async function siteTexts() {
   const { content } = await getPublished().catch(() => ({ content: mergeWithDefaults() }));
-  return { t: makeText(content), desk: content.siteDetails.desk };
+  return { t: makeText(content), desk: content.siteDetails.desk, content };
 }
 
 /** Typed text inside an email. */
@@ -195,14 +196,15 @@ export async function sendPasswordChangedAlert({ via }) {
  * for paid Merch orders, ISF Memberships, and paid/free Fest registrations.
  * Never throws so a slow/failed email cannot break checkout or payment confirmation.
  */
-export async function sendRecordConfirmationEmails(record) {
-  if (!brevoConfigured() || !record) return false;
+export async function sendRecordConfirmationEmails(saved) {
+  if (!brevoConfigured() || !saved) return false;
+  const { t, desk, content } = await siteTexts();
+  const record = asItIsNow(saved, content);
   const clubTo = notifyEmail();
   const studentEmail = record.customer?.email || record.leader?.email || '';
   const testTag = record.paymentMode === 'simulator' ? '[TEST] ' : '';
 
   const jobs = [];
-  const { t, desk } = await siteTexts();
   const words = { id: record.id, event: record.eventName || '' };
   const lastLine = t('shared.email.signature');
 
@@ -432,8 +434,8 @@ export async function sendInboxNotification(record) {
 }
 
 /** Sends a friendly status email when an admin marks a membership application Accepted or Rejected by IETE HQ. */
-export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, expiresAt, ieteMemberId, reason } = {}) {
-  const to = String(rec?.customer?.email || '').trim();
+export async function sendMembershipDecisionEmail(saved, { decision, acceptedAt, expiresAt, ieteMemberId, reason } = {}) {
+  const to = String(saved?.customer?.email || '').trim();
   if (!brevoConfigured() || !to) return false;
 
   const fmtDate = (iso) => {
@@ -444,7 +446,8 @@ export async function sendMembershipDecisionEmail(rec, { decision, acceptedAt, e
       : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
-  const { t, desk } = await siteTexts();
+  const { t, desk, content } = await siteTexts();
+  const rec = asItIsNow(saved, content);
   const lastLine = t('shared.email.signature');
 
   if (decision === 'accepted') {

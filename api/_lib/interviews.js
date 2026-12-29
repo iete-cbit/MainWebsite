@@ -27,6 +27,7 @@ import {
 import { busyTimes, isAhead, minutesOf, planInterviews, timeOfDay } from '../../src/utils/interviewPlan.js';
 import { DEFAULT_QUESTIONS } from '../../src/utils/recruitment.js';
 import { rollOf } from '../../src/utils/duplicates.js';
+import { planNameOf } from '../../src/utils/plans.js';
 import { currentStudyYear, yearByRoll, yearDoubt, yearName } from '../../src/utils/studyYear.js';
 import { normalizeCustomFields } from '../../src/utils/dhyuthi.js';
 
@@ -237,7 +238,8 @@ const lostMembership = (app) =>
   Boolean(app) && (app.hqStatus === 'rejected' || app.hqStatus === 'in_process' || Boolean(app.stoppedAt) || app.status === 'pending' || app.status === 'cancelled');
 
 /** An accepted member who sent the recruitment form, with their interview, if it was saved before. */
-function candidateRow(key, form, app, existing) {
+function candidateRow(key, form, app, existing, plans) {
+  const planName = planNameOf({ planId: app?.planId, planName: form.planName }, plans);
   return {
     ...(existing || {
       id: `${key}__${form.candidateId}`,
@@ -247,7 +249,7 @@ function candidateRow(key, form, app, existing) {
       source: 'application',
       // The membership has the newest email; the form has the year they are in now
       customer: { ...safeCustomer(app?.customer || form.customer), year: form.customer?.year || '' },
-      planName: form.planName || '',
+      planName,
       appliedAt: form.submittedAt,
       status: '',
       scores: {},
@@ -256,7 +258,7 @@ function candidateRow(key, form, app, existing) {
     }),
     recruitment: { submittedAt: form.submittedAt, answers: form.answers || [] },
     member: {
-      id: form.candidateId, planName: form.planName || '', acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '',
+      id: form.candidateId, planName, acceptedAt: app?.acceptedAt || '', ieteMemberId: app?.ieteMemberId || '',
       year: yearName(app ? currentStudyYear(app) : 0) || form.customer?.year || '', // the year they are in today
       yearDoubt: app ? yearDoubt(app) : '',
     },
@@ -275,12 +277,13 @@ const onBoardWithoutForm = (rec, app) => rec.source === 'manual' || (rec.ebStatu
  */
 export async function loadBoard(settings, waiting = []) {
   const key = roundKey(settings.round);
-  const [apps, forms, records, evaluations, panel] = await Promise.all([
+  const [apps, forms, records, evaluations, panel, { membershipPlans }] = await Promise.all([
     hgetall(KINDS.membership),
     hfind(KINDS.recruitment, 'round', key),
     hgetall(KINDS.interview),
     evaluationsInRound(settings),
     loadPanel(),
+    getRecentContent(),
   ]);
   const appOf = new Map(apps.map((a) => [a.id, a]));
   const mine = new Map(records.filter((r) => r.round === key).map((r) => [r.candidateId, r]));
@@ -295,7 +298,7 @@ export async function loadBoard(settings, waiting = []) {
       if (app.hqStatus !== 'rejected' && app.status !== 'cancelled') waiting.push(form);
       continue;
     }
-    rows.push(candidateRow(key, form, app, existing));
+    rows.push(candidateRow(key, form, app, existing, membershipPlans));
   }
   for (const rec of mine.values()) if (onBoardWithoutForm(rec, appOf.get(rec.candidateId))) rows.push(rec);
   return rows.map((row) => {
@@ -339,14 +342,14 @@ function mustBeCandidate(row) {
 export async function getCandidate(settings, candidateId) {
   const key = roundKey(settings.round);
   const id = `${key}__${String(candidateId || '')}`;
-  const [app, form, existing, evaluations, panel] = await Promise.all([
+  const [app, form, existing, evaluations, content] = await Promise.all([
     hget(KINDS.membership, String(candidateId || '')), hget(KINDS.recruitment, id), hget(KINDS.interview, id), evaluationsOf(id),
     // Waiting candidates ask for this all the time, and it only decides whether everyone has scored them
-    getRecentContent().then(interviewPanel),
+    getRecentContent(),
   ]);
   if (form?.candidateId ? app && app.hqStatus !== 'accepted' : !existing?.candidateId || !onBoardWithoutForm(existing, app)) throw notInRound();
-  const row = mustBeCandidate(form?.candidateId ? candidateRow(key, form, app, existing) : existing);
-  return { ...row, evaluations, status: statusOf(row, evaluations, panel, settings) };
+  const row = mustBeCandidate(form?.candidateId ? candidateRow(key, form, app, existing, content.membershipPlans) : existing);
+  return { ...row, evaluations, status: statusOf(row, evaluations, interviewPanel(content), settings) };
 }
 
 /** The candidate is let into the interview room for the first time, or the moderator finished the interview. */

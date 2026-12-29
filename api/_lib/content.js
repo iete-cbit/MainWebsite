@@ -111,7 +111,7 @@ export function replaceContent(content, what) {
     const current = await getJSON(CONTENT_KEY);
     const next = keepPrivateFestDetails(
       mergeWithDefaults({ ...current?.content, ...content }),
-      current?.content
+      mergeWithDefaults(current?.content)
     );
     return store(current, next, CONTENT_SECTIONS, { what });
   });

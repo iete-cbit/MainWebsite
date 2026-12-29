@@ -1,32 +1,29 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  RefreshCw,
-  Download,
+  Check,
   CheckCircle2,
   CreditCard,
-  XCircle,
+  Download,
   FlaskConical,
-  Mail,
-  Trash2,
-  ShieldCheck,
-  ShieldAlert,
-  Check,
-  X,
-  UserCheck,
   PackageCheck,
-  Undo2,
+  RefreshCw,
   ScanLine,
-  ArrowLeft,
-  MessageCircle,
+  ShieldAlert,
+  ShieldCheck,
+  Undo2,
+  UserCheck,
+  XCircle,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
+import { asItIsNow } from '../../utils/current';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import QrCheckInScanner from './QrCheckInScanner';
-import { Actions, Badge, BulkBar, Button, Field, FormActions, PageHeader, SearchBar, Tabs, Tick } from './AdminUI';
+import { BackLink, Badge, Button, Facts, Field, FormActions, OpenHead, PageHeader, PickBar, PickList, PickRow, SearchBar, Tabs, Task } from './AdminUI';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import { StatusSelect, StatusTicked, choicesFor, questionBefore, sendStatus } from './Status';
+import { rupees, toCsv } from './memberHelpers';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -63,10 +60,16 @@ export function useRecords(kind) {
     return data;
   };
 
-  return { records, loading, error, reload, run, remove, add, replace };
+  // The names of events and plans as they are now
+  const { membershipPlans, dhyuthiEvents, eventDivisions } = useSiteData().siteData;
+  const shown = useMemo(
+    () => records.map((r) => asItIsNow(r, { membershipPlans, dhyuthiEvents, eventDivisions })),
+    [records, membershipPlans, dhyuthiEvents, eventDivisions]
+  );
+  return { records: shown, loading, error, reload, run, remove, add, replace };
 }
 
-const fmtDate = (iso) =>
+export const fmtDate = (iso) =>
   iso
     ? new Date(iso).toLocaleString('en-IN', {
         day: '2-digit',
@@ -76,15 +79,8 @@ const fmtDate = (iso) =>
       })
     : '—';
 
-const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-
 export function isPaid(r) {
   return r.status === 'paid' || r.status === 'confirmed';
-}
-
-function toCsv(rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  return rows.map((r) => r.map(esc).join(',')).join('\n');
 }
 
 /** How it was paid, where that is not Razorpay. */
@@ -93,64 +89,9 @@ function PaymentBadge({ record }) {
   return record.paymentMode === 'offline' && isPaid(record) ? <Badge>Paid offline</Badge> : null;
 }
 
-/** Top of every record screen: title and buttons, then tabs, then search. */
-function Toolbar({
-  title, text, search, setSearch, searchHint, filters, filter, setFilter, onRefresh, loading, onExport, actions, extraFilter,
-}) {
-  return (
-    <>
-      <PageHeader title={title} text={text}>
-        <Button icon={RefreshCw} spin={loading} onClick={onRefresh}>Refresh</Button>
-        <Button icon={Download} onClick={onExport}>Export CSV</Button>
-        {actions}
-      </PageHeader>
-      <Tabs items={filters} value={filter} onChange={setFilter} label={`Filter ${title}`} />
-      <SearchBar value={search} onChange={setSearch} placeholder={searchHint}>{extraFilter}</SearchBar>
-    </>
-  );
-}
-
-function Empty({ loading, error, children }) {
+export function Empty({ loading, error, children }) {
   if (error) return <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>;
   return <div className="adm-list adm-empty">{loading ? 'Loading...' : children}</div>;
-}
-
-/** Same columns on every record screen; only the buttons column is wider for members. */
-function RecordTable({ heads, wideActions, children }) {
-  return (
-    <div className="adm-table-wrap">
-      <table className="adm-table">
-        <colgroup>
-          <col className="adm-col-id" />
-          <col />
-          <col className="adm-col-status" />
-          <col className={`adm-col-actions ${wideActions ? 'adm-col-actions--wide' : ''}`} />
-        </colgroup>
-        <thead>
-          <tr>
-            {heads.map((h) => (
-              <th key={h} scope="col">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Opens under a record, across the full width of the table. */
-function PanelRow({ title, tone, children }) {
-  return (
-    <tr className="adm-panel-row">
-      <td colSpan={4}>
-        <div className={`adm-panel ${tone ? `adm-panel--${tone}` : ''}`}>
-          <h3>{title}</h3>
-          {children}
-        </div>
-      </td>
-    </tr>
-  );
 }
 
 function matches(rec, q, fields) {
@@ -159,7 +100,8 @@ function matches(rec, q, fields) {
   return hay.includes(q.trim().toLowerCase());
 }
 
-function useAction(showToast) {
+/** One action at a time, with its message. busyId: the record it is about, or 'many' */
+export function useAction(showToast) {
   const [busyId, setBusyId] = useState('');
   const wrap = async (id, fn, okMsg) => {
     setBusyId(id);
@@ -175,78 +117,123 @@ function useAction(showToast) {
   return [busyId, wrap];
 }
 
-/** The student portal shows a record to whoever owns its email, so a wrong one has to be fixable. */
-function ChangeEmailButton({ id, current, busyId, act, onSave }) {
-  const change = () => {
-    const next = window.prompt(
-      'Email for this record. The student sees it in their portal after signing in with this email.',
-      current || ''
-    );
-    if (next === null || !next.trim() || next.trim().toLowerCase() === String(current || '').toLowerCase()) return;
-    act(id, () => onSave(next.trim()), 'Email updated. The student can now see this after signing in with it.');
-  };
-  return (
-    <Button size="sm" icon={Mail} disabled={busyId === id} onClick={change}>Change email</Button>
-  );
-}
-
-function RecheckButton({ rec, run, busyId, act }) {
-  if (rec.status !== 'pending' || !rec.razorpayOrderId) return null;
-  return (
-    <Button
-      size="sm"
-      icon={CreditCard}
-      disabled={busyId === rec.id}
-      title="Ask Razorpay if this was paid"
-      onClick={() => act(rec.id, () => run('recheck', { id: rec.id }), (o) => o.message || 'Status updated from Razorpay.')}
-    >
-      Re-check
-    </Button>
-  );
-}
-
 /**
- * Changing the status of orders or registrations by hand: change([records], status).
- * choices: every status of the list. ends: what stops when a paid one is cancelled.
+ * What orders and registrations have in common: the ticked ones, the one that is open, the status by
+ * hand, and deleting.
+ * choices   every status of the list
+ * what      what is deleted, for the question
+ * ends      what stops when a paid one is cancelled
  */
-function useStatus({ choices, nameOf, ends, run, act, del }) {
-  return (list, to) => {
-    const name = list.length === 1 ? nameOf(list[0]) : `${list.length} of them`;
-    const question = questionBefore(list, to === 'pending' || to === 'cancelled' ? to : 'paid', { name, ends });
-    if (question && !window.confirm(question)) return;
-    act(list.length === 1 ? list[0].id : 'many', () => sendStatus(run, list.map((r) => r.id), to).finally(() => del.setPicked(new Set())), `${name}: ${choices.find(([id]) => id === to)[1]}.`);
-  };
-}
-
-/** Ticking and deleting orders or registrations. `what` is deleted, for the question. */
-function useDeleteRecords({ run, reload, showToast, what }) {
+function useRecordList(kind, { showToast, choices, nameOf, labelOf, what, ends }) {
+  const store = useRecords(kind);
+  const { run, reload } = store;
+  const [busyId, act] = useAction(showToast);
   const [picked, setPicked] = useState(() => new Set());
+  const [panel, setPanel] = useState({ id: '', part: '' });
+  /** Another list: nobody is ticked or open there. */
+  const fresh = () => {
+    setPicked(new Set());
+    setPanel({ id: '', part: '' });
+  };
+  const toDelete = (r) => ({ id: r.id, name: labelOf(r), pending: r.status === 'pending' });
   const del = useDelete({
     remove: (ids) => run('delete', { ids }),
     note: (rows) =>
       `${what}${rows.some((r) => r.pending) ? ' If a payment is still pending and gets paid later, it will not show up here.' : ''} Payments stay in Razorpay and are not refunded.`,
     showToast,
     onDone: () => {
-      setPicked(new Set());
+      fresh();
       reload();
     },
   });
-  return { picked, setPicked, ...del };
+  const change = (list, to) => {
+    const name = list.length === 1 ? nameOf(list[0]) : `${list.length} of them`;
+    const question = questionBefore(list, to === 'pending' || to === 'cancelled' ? to : 'paid', { name, ends });
+    if (question && !window.confirm(question)) return;
+    act(list.length === 1 ? list[0].id : 'many', () => sendStatus(run, list.map((r) => r.id), to).finally(() => setPicked(new Set())), `${name}: ${choices.find(([id]) => id === to)[1]}.`);
+  };
+  return { ...store, busyId, act, picked, setPicked, panel, setPanel, fresh, change, choices, askDelete: (rows) => del.ask(rows.map(toDelete)), toDelete, ask: del.ask, dialog: del.dialog };
 }
 
-/** The bar above orders or registrations. rows: what is shown now, [{ id, name, pending }] */
-function TickedBar({ rows, del, choices, busy, onStatus }) {
-  const ticked = rows.filter((r) => del.picked.has(r.id));
+/** Bar at the bottom for the ticked ones. next: { name, icon, status, for } the usual next step */
+function RecordBar({ list, visible, next }) {
+  const ticked = visible.filter((r) => list.picked.has(r.id));
+  if (!ticked.length) return list.dialog || null;
+  const busy = Boolean(list.busyId);
+  const due = ticked.filter(next.for);
   return (
     <>
-      <BulkBar rows={rows} picked={del.picked} setPicked={del.setPicked} hint="Tick rows to change or delete them">
-        <StatusTicked count={ticked.length} choices={choices} disabled={busy} onPick={(to) => onStatus(ticked.map((r) => r.id), to)} />
-        <DeleteTicked rows={ticked} onAsk={del.ask} disabled={busy} />
-      </BulkBar>
-      {del.dialog}
+      <PickBar count={ticked.length} onClear={() => list.setPicked(new Set())}>
+        <Button size="sm" variant="primary" icon={next.icon} disabled={!due.length || busy} onClick={() => list.change(due, next.status)}>{next.name} ({due.length})</Button>
+        <StatusTicked count={ticked.length} choices={list.choices} disabled={busy} onPick={(to) => list.change(ticked, to)} />
+        <DeleteTicked rows={ticked.map(list.toDelete)} onAsk={list.ask} disabled={busy} />
+      </PickBar>
+      {list.dialog}
     </>
   );
 }
+
+/** The student portal shows a record to whoever owns its email, so a wrong one has to be fixable. */
+function EmailEditor({ current = '', busy, onSave, onDone }) {
+  const [email, setEmail] = useState(current);
+  const next = email.trim();
+  return (
+    <form
+      className="adm-iv-sheet"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(next);
+      }}
+    >
+      <Field label="Email for this record" type="email" required value={email} onChange={setEmail} note="The student sees it in their portal after signing in with this email." />
+      <FormActions onCancel={onDone}>
+        <Button type="submit" variant="primary" disabled={busy || !next || next.toLowerCase() === current.toLowerCase()}>Save email</Button>
+      </FormActions>
+    </form>
+  );
+}
+
+/** What "Open" shows about an order or a registration. parts: [{ id, label, show }] */
+function RecordPanel({ list, record: r, name, email, phone, buttons, parts }) {
+  const busy = list.busyId === r.id;
+  const { part } = list.panel;
+  const close = () => list.setPanel({ id: '', part: '' });
+  const canRecheck = r.status === 'pending' && r.razorpayOrderId;
+  const all = [
+    ...parts,
+    {
+      id: 'email',
+      label: 'Change email',
+      show: () => (
+        <EmailEditor
+          current={email}
+          busy={busy}
+          onDone={close}
+          onSave={(contactEmail) => list.act(r.id, async () => { await list.run('update', { id: r.id, patch: { contactEmail } }); close(); }, 'Email updated. The student can now see this after signing in with it.')}
+        />
+      ),
+    },
+  ];
+  return (
+    <div className="adm-panel adm-person">
+      <OpenHead name={name} email={email} phone={phone} busy={busy} onDelete={() => list.askDelete([r])} />
+      {(buttons || canRecheck) && (
+        <div className="adm-person-do">
+          {buttons}
+          {canRecheck && (
+            <Button size="sm" icon={CreditCard} disabled={busy} title="Ask Razorpay if this was paid" onClick={() => list.act(r.id, () => list.run('recheck', { id: r.id }), (o) => o.message || 'Status updated from Razorpay.')}>
+              Re-check payment
+            </Button>
+          )}
+        </div>
+      )}
+      <Tabs items={all} value={part} onChange={(next) => list.setPanel({ id: r.id, part: next })} label={`About ${name}`} />
+      {all.find((p) => p.id === part)?.show({ busy, close })}
+    </div>
+  );
+}
+
+const paymentText = (r) => [r.paymentMode === 'simulator' ? 'Test payment' : r.paymentMode === 'offline' ? 'Paid offline' : '', r.status !== 'pending' && r.paymentId].filter(Boolean).join(' · ');
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'All' },
@@ -263,23 +250,90 @@ function statusFilter(filter) {
 
 const ORDER_STATUS = [['pending', 'Payment pending', 'wait'], ['to_collect', 'To hand over', 'info'], ['collected', 'Collected', 'ok'], ['cancelled', 'Cancelled', 'bad']];
 const orderStatus = (r) => (isPaid(r) ? (r.fulfilment === 'collected' ? 'collected' : 'to_collect') : r.status);
+const orderName = (r) => r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo;
+const itemText = (l) => `${l.qty} × ${l.title} (${l.size} · ${l.color})`;
+
+function OrderRow({ order: r, list }) {
+  const name = orderName(r) || r.id;
+  const busy = list.busyId === r.id;
+  const { rollNo } = r.printDetails?.rollNo ? r.printDetails : r.customer || {};
+  const open = list.panel.id === r.id;
+  const setCollected = (collected) =>
+    list.act(r.id, () => list.run('update', { id: r.id, patch: { fulfilment: collected ? 'collected' : 'to_collect' } }), collected ? `${r.id} marked collected.` : 'Marked as not collected.');
+  const toHandOver = orderStatus(r) === 'to_collect';
+  return (
+    <PickRow
+      id={r.id}
+      name={name}
+      title={(
+        <>
+          <div className="adm-cell-line"><strong>{name}</strong></div>
+          <div className="adm-muted">{[rollNo, r.ebMember?.role].filter(Boolean).join(' · ')}</div>
+        </>
+      )}
+      info={(
+        <>
+          {r.lines?.map((l, i) => <div key={i}><strong>{l.qty} × {l.title}</strong> ({l.size} · {l.color})</div>)}
+          <div className="adm-cell-line"><span className="adm-muted">{rupees(r.amount)} · {fmtDate(r.createdAt)}</span><PaymentBadge record={r} /></div>
+        </>
+      )}
+      status={<StatusSelect name={name} value={orderStatus(r)} choices={choicesFor(r, ORDER_STATUS)} disabled={busy} onPick={(to) => list.change([r], to)} />}
+      action={toHandOver && <Button size="sm" variant="primary" icon={PackageCheck} disabled={busy} onClick={() => setCollected(true)} aria-label={`Mark collected: ${name}`}>Collected</Button>}
+      open={open}
+      onOpen={() => list.setPanel(open ? { id: '', part: '' } : { id: r.id, part: 'order' })}
+    >
+      <RecordPanel
+        list={list}
+        record={r}
+        name={name}
+        email={r.customer?.email}
+        phone={r.customer?.phone}
+        buttons={orderStatus(r) === 'collected' && <Button size="sm" icon={Undo2} disabled={busy} onClick={() => setCollected(false)}>Undo collected</Button>}
+        parts={[{
+          id: 'order',
+          label: 'Order',
+          show: () => (
+            <Facts
+              items={[
+                ['Order ID', r.id],
+                ['Ordered on', fmtDate(r.createdAt)],
+                ['Payment', paymentText(r)],
+                ['Name to print', r.printDetails?.name || r.customer?.name],
+                ['Roll number to print', rollNo],
+                ['Executive Board post', r.ebMember?.role],
+                ['Before discounts', r.subtotal ? rupees(r.subtotal) : ''],
+                ['Discount', Number(r.memberDiscount) > 0 ? `${rupees(r.memberDiscount)} as a member${r.appliedPlanName ? ` (${r.appliedPlanName})` : ''}` : Number(r.discount) > 0 ? rupees(r.discount) : 'None'],
+                ['Total', rupees(r.amount)],
+                ...(r.adminNote ? [['Note', r.adminNote]] : []),
+              ]}
+            >
+              <div className="adm-wide">
+                <div className="adm-muted">Items</div>
+                {r.lines?.map((l, i) => <div key={i}><strong>{itemText(l)}</strong></div>)}
+              </div>
+            </Facts>
+          ),
+        }]}
+      />
+    </PickRow>
+  );
+}
 
 export function OrdersAdmin({ showToast }) {
-  const { records, loading, error, reload, run } = useRecords('merch');
+  const { desk } = useSiteData().siteData.siteDetails;
+  const list = useRecordList('merch', {
+    showToast,
+    choices: ORDER_STATUS,
+    nameOf: (r) => orderName(r) || r.id,
+    labelOf: (r) => `${r.id} (${orderName(r) || 'no name'})`,
+    what: 'The order disappears here and from the student portal.',
+    ends: 'The order leaves the list of things to hand over.',
+  });
+  const { records, loading, error, reload } = list;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('to_collect');
-  const [busyId, act] = useAction(showToast);
-  const del = useDeleteRecords({ run, reload, showToast, what: 'The order disappears here and from the student portal.' });
-  const nameOf = (r) => r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo;
-  const toDelete = (r) => ({ id: r.id, name: `${r.id} (${nameOf(r) || 'no name'})`, pending: r.status === 'pending' });
-  const change = useStatus({ choices: ORDER_STATUS, nameOf: (r) => nameOf(r) || r.id, ends: 'The order leaves the list of things to hand over.', run, act, del });
 
-  const inFilter = (id) => (r) =>
-    id === 'to_collect'
-      ? isPaid(r) && r.fulfilment !== 'collected'
-      : id === 'collected'
-        ? isPaid(r) && r.fulfilment === 'collected'
-        : statusFilter(id)(r);
+  const inFilter = (id) => (r) => (id === 'to_collect' || id === 'collected' ? orderStatus(r) === id : statusFilter(id)(r));
   const filters = [
     { id: 'to_collect', label: 'To hand over' },
     { id: 'collected', label: 'Collected' },
@@ -325,91 +379,20 @@ export function OrdersAdmin({ showToast }) {
 
   return (
     <>
-      <Toolbar
-        title="Merch orders"
-        text="Every merch checkout is saved here. Hand items over at the ECE Block desk, then mark them collected."
-        searchHint="Search by order ID, print name, roll number, email or item"
-        {...{ search, setSearch, filters, filter, setFilter, loading }}
-        onRefresh={reload}
-        onExport={exportCsv}
-      />
-      {visible.length > 0 && (
-        <TickedBar rows={visible.map(toDelete)} del={del} choices={ORDER_STATUS} busy={Boolean(busyId)} onStatus={(ids, to) => change(visible.filter((r) => ids.includes(r.id)), to)} />
-      )}
+      <PageHeader title="Merch orders" text={`Hand the items over at the ${desk} desk, then press Collected.`}>
+        <Button icon={RefreshCw} spin={loading} onClick={reload}>Refresh</Button>
+        <Button icon={Download} onClick={exportCsv}>Export CSV</Button>
+      </PageHeader>
+      <Tabs items={filters} value={filter} onChange={(next) => { setFilter(next); list.fresh(); }} label="Filter Merch orders" />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search by order ID, print name, roll number, email or item" />
       {visible.length === 0 ? (
-        <Empty loading={loading} error={error}>No orders in this view.</Empty>
+        <Empty loading={loading} error={error}>{search ? 'No order here matches your search.' : filter === 'to_collect' ? 'Nothing to hand over.' : 'No orders in this view.'}</Empty>
       ) : (
-        <RecordTable heads={['Order', 'Student and items', 'Status', 'Actions']}>
-          {visible.map((r) => {
-            const collected = r.fulfilment === 'collected';
-            const busy = busyId === r.id;
-            return (
-              <tr key={r.id} className="adm-row">
-                <td>
-                  <Tick id={r.id} picked={del.picked} setPicked={del.setPicked} />
-                  <div className="adm-id">{r.id}</div>
-                  <div className="adm-muted">{fmtDate(r.createdAt)}</div>
-                </td>
-                <td>
-                  <strong>{nameOf(r)}</strong>
-                  <div>
-                    Print Roll No: <strong>{r.printDetails?.rollNo || r.customer?.rollNo}</strong>
-                    {r.ebMember?.role ? ` · ${r.ebMember.role}` : ''}
-                  </div>
-                  <div>{r.customer?.email}</div>
-                  {r.lines?.map((l, i) => (
-                    <div key={i}>
-                      <strong>{l.qty} × {l.title}</strong> ({l.size} · {l.color})
-                    </div>
-                  ))}
-                  {Number(r.memberDiscount) > 0 && (
-                    <div className="adm-ok">
-                      Member discount{r.appliedPlanName ? ` (${r.appliedPlanName})` : ''}: −{rupees(r.memberDiscount)}
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <div className="adm-amount">{rupees(r.amount)}</div>
-                  <StatusSelect name={nameOf(r) || r.id} value={orderStatus(r)} choices={choicesFor(r, ORDER_STATUS)} disabled={busy} onPick={(to) => change([r], to)} />
-                  <div className="adm-badges"><PaymentBadge record={r} /></div>
-                  {r.paymentId && r.status !== 'pending' && <div className="adm-muted mt-1">{r.paymentId}</div>}
-                </td>
-                <td>
-                  <Actions stack>
-                    {isPaid(r) &&
-                      (collected ? (
-                        <Button
-                          size="sm"
-                          icon={Undo2}
-                          disabled={busy}
-                          onClick={() => act(r.id, () => run('update', { id: r.id, patch: { fulfilment: 'to_collect' } }), 'Marked as not collected.')}
-                        >
-                          Undo collected
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          icon={PackageCheck}
-                          disabled={busy}
-                          onClick={() => act(r.id, () => run('update', { id: r.id, patch: { fulfilment: 'collected' } }), `${r.id} marked collected.`)}
-                        >
-                          Mark collected
-                        </Button>
-                      ))}
-                    <RecheckButton {...{ rec: r, run, busyId, act }} />
-                    <ChangeEmailButton
-                      {...{ id: r.id, current: r.customer?.email, busyId, act }}
-                      onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
-                    />
-                    <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => del.ask([toDelete(r)])} aria-label={`Delete ${r.id}`}>Delete</Button>
-                  </Actions>
-                </td>
-              </tr>
-            );
-          })}
-        </RecordTable>
+        <PickList ids={visible.map((r) => r.id)} picked={list.picked} setPicked={list.setPicked} hasAction={visible.some((r) => orderStatus(r) === 'to_collect')}>
+          {visible.map((r) => <OrderRow key={r.id} order={r} list={list} />)}
+        </PickList>
       )}
+      <RecordBar list={list} visible={visible} next={{ name: 'Collected', icon: PackageCheck, status: 'collected', for: (r) => orderStatus(r) === 'to_collect' }} />
     </>
   );
 }
@@ -418,56 +401,149 @@ export function OrdersAdmin({ showToast }) {
 
 const PASS_STATUS = [['pending', 'Payment pending', 'wait'], ['confirmed', 'Confirmed', 'ok'], ['checked_in', 'Checked in', 'ok'], ['cancelled', 'Cancelled', 'bad']];
 const passStatus = (r) => (isPaid(r) ? (r.checkedIn ? 'checked_in' : 'confirmed') : r.status);
+const passName = (r) => r.teamName || r.leader?.name || r.id;
 
-export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
+function PassEditor({ pass: r, busy, onSave, onDone }) {
+  const [draft, setDraft] = useState({
+    slot: r.slot || '',
+    whatsappLink: r.whatsappLink || '',
+    specialNotes: r.specialNotes || '',
+    certificateIssued: Boolean(r.certificateIssued),
+    certificateTitle: r.certificateTitle || '',
+    certificateUrl: r.certificateUrl || '',
+  });
+  const set = (key) => ({ value: draft[key], onChange: (v) => setDraft({ ...draft, [key]: v }) });
+  return (
+    <>
+      <div className="adm-fields">
+        <Field label="Their own slot or lab (instead of the event's)" placeholder="e.g. Slot B · 11:30 AM · Lab 204" {...set('slot')} />
+        <Field label="Extra link only for this team (optional)" type="url" placeholder="https://chat.whatsapp.com/..." {...set('whatsappLink')} />
+        <Field label="Note only for this team (optional)" wide rows={2} placeholder="e.g. Bench 4, problem statement pack B." {...set('specialNotes')} />
+        <Field label="Certificate title (optional)" placeholder="e.g. Certificate of Merit · 1st Place" {...set('certificateTitle')} />
+        <Field label="Certificate PDF or Drive link (optional)" type="url" placeholder="https://drive.google.com/..." {...set('certificateUrl')} />
+        <label className="adm-check adm-wide">
+          <input type="checkbox" checked={draft.certificateIssued} onChange={(e) => setDraft({ ...draft, certificateIssued: e.target.checked })} />
+          Issue the event certificate now (also issued automatically at check-in)
+        </label>
+      </div>
+      <FormActions onCancel={onDone}>
+        <Button variant="primary" disabled={busy} onClick={() => onSave(draft)}>Save pass details</Button>
+      </FormActions>
+    </>
+  );
+}
+
+/** One registration. ofOne: the list is about a single event, so its name need not be in every line. */
+function PassRow({ pass: r, list, ofOne, hasFees }) {
+  const name = passName(r);
+  const busy = list.busyId === r.id;
+  const open = list.panel.id === r.id;
+  const isSeat = r.source === 'seat';
+  const leader = r.leader || {};
+  const idUnknown = r.isIsfMember && !r.waiverVerified;
+  const setCheckedIn = (checkedIn) => list.act(r.id, () => list.run('update', { id: r.id, patch: { checkedIn } }));
+  const fee = Number(r.amount) > 0 ? rupees(r.amount) : 'Free';
+  return (
+    <PickRow
+      id={r.id}
+      name={name}
+      title={(
+        <>
+          <div className="adm-cell-line"><strong>{name}</strong></div>
+          <div className="adm-muted">{[leader.name !== name && leader.name, leader.rollNo, !isSeat && r.college].filter(Boolean).join(' · ')}</div>
+        </>
+      )}
+      info={(
+        <>
+          {!ofOne && <div><strong>{r.eventName}</strong></div>}
+          <div className="adm-cell-line">
+            <span className="adm-muted">{[(hasFees || !ofOne) && fee, fmtDate(r.createdAt), r.teammates?.length > 0 && `${r.teammates.length + 1} people`].filter(Boolean).join(' · ')}</span>
+            <PaymentBadge record={r} />
+          </div>
+          {idUnknown && <div className="adm-warn">ISF ID not found. Check their ID card.</div>}
+        </>
+      )}
+      status={<StatusSelect name={name} value={passStatus(r)} choices={choicesFor(r, PASS_STATUS)} disabled={busy} onPick={(to) => list.change([r], to)} />}
+      action={passStatus(r) === 'confirmed' && <Button size="sm" variant="primary" icon={UserCheck} disabled={busy} onClick={() => setCheckedIn(true)} aria-label={`Check in ${name}`}>Check in</Button>}
+      open={open}
+      onOpen={() => list.setPanel(open ? { id: '', part: '' } : { id: r.id, part: 'pass' })}
+    >
+      <RecordPanel
+        list={list}
+        record={r}
+        name={leader.name || name}
+        email={leader.email}
+        phone={leader.phone}
+        buttons={passStatus(r) === 'checked_in' && <Button size="sm" icon={Undo2} disabled={busy} onClick={() => setCheckedIn(false)}>Undo check-in</Button>}
+        parts={[
+          {
+            id: 'pass',
+            label: 'Registration',
+            show: () => (
+              <>
+                {(r.certificateIssued || r.certificateUrl || r.checkedIn || r.isIsfMember) && (
+                  <div className="adm-cell-line">
+                    {(r.certificateIssued || r.certificateUrl || r.checkedIn) && <Badge tone="info" icon={Check}>Certificate ready</Badge>}
+                    {r.isIsfMember && <Badge tone={r.waiverVerified ? 'ok' : 'wait'} icon={r.waiverVerified ? ShieldCheck : ShieldAlert}>{r.waiverVerified ? 'ISF member' : 'ISF ID not found'}</Badge>}
+                  </div>
+                )}
+                <Facts
+                  items={[
+                    ['Pass', r.id],
+                    ['Event', r.eventName],
+                    ['Registered on', fmtDate(r.createdAt)],
+                    ...(r.track ? [['Track', r.track]] : []),
+                    [isSeat ? 'Participant' : 'Leader', leader.name],
+                    ['Roll number', leader.rollNo],
+                    ['College', r.college || leader.college],
+                    ...(r.teammates?.length ? [['Teammates', r.teammates.join(', ')]] : []),
+                    ['Fee and payment', [fee, paymentText(r)].filter(Boolean).join(' · ')],
+                    ...(r.isIsfMember ? [['ISF member ID', r.isfMemberId, idUnknown && 'Not on the members list. Check their ID card at the desk.']] : []),
+                    ...(r.customAnswers || []).map((a) => [a.label, a.value]),
+                    ...(r.slot ? [['Slot', r.slot]] : []),
+                    ...(r.whatsappLink ? [['WhatsApp link of their own', r.whatsappLink]] : []),
+                    ...(r.specialNotes ? [['Note in their portal', r.specialNotes]] : []),
+                  ]}
+                />
+              </>
+            ),
+          },
+          ...(isPaid(r) ? [{
+            id: 'slot',
+            label: 'Slot, pass and certificate',
+            show: ({ close }) => (
+              <PassEditor
+                pass={r}
+                busy={busy}
+                onDone={close}
+                onSave={(patch) => list.act(r.id, async () => { await list.run('update', { id: r.id, patch }); close(); }, 'Pass details saved. The student sees them in their portal.')}
+              />
+            ),
+          }] : []),
+        ]}
+      />
+    </PickRow>
+  );
+}
+
+/** lockedEvent: opened from one event under Events, with only its registrations. */
+export function RegistrationsAdmin({ showToast, place, lockedEvent = null }) {
   const { siteData } = useSiteData();
-  const { records, loading, error, reload, run, replace } = useRecords('fest');
+  const list = useRecordList('fest', {
+    showToast,
+    choices: PASS_STATUS,
+    nameOf: passName,
+    labelOf: (r) => `${passName(r)} (${r.eventName || r.id})`,
+    what: 'The registration and its entry pass stop working.',
+    ends: 'The entry pass stops working.',
+  });
+  const { records, loading, error, reload, replace } = list;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState(lockedEvent && !lockedEvent.hasPayments ? 'all' : 'paid');
-  const [eventId, setEventId] = useState('all');
+  const [eventId, setEventId] = useState(place?.event || 'all');
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [busyId, act] = useAction(showToast);
-  const del = useDeleteRecords({ run, reload, showToast, what: 'The registration and its entry pass stop working.' });
-  const toDelete = (r) => ({ id: r.id, name: `${r.teamName || r.leader?.name || r.id} (${r.eventName || r.id})`, pending: r.status === 'pending' });
-  const change = useStatus({ choices: PASS_STATUS, nameOf: (r) => r.teamName || r.leader?.name || r.id, ends: 'The entry pass stops working.', run, act, del });
-  const [editingPassId, setEditingPassId] = useState('');
-  const [passDraft, setPassDraft] = useState({
-    slot: '',
-    whatsappLink: '',
-    specialNotes: '',
-    certificateIssued: false,
-    certificateTitle: '',
-    certificateUrl: '',
-  });
 
-  const openPassEditor = (r) => {
-    if (editingPassId === r.id) {
-      setEditingPassId('');
-      return;
-    }
-    setEditingPassId(r.id);
-    setPassDraft({
-      slot: r.slot || '',
-      whatsappLink: r.whatsappLink || '',
-      specialNotes: r.specialNotes || '',
-      certificateIssued: Boolean(r.certificateIssued),
-      certificateTitle: r.certificateTitle || '',
-      certificateUrl: r.certificateUrl || '',
-    });
-  };
-
-  const savePassDetails = (id) => {
-    act(
-      id,
-      async () => {
-        await run('update', { id, patch: passDraft });
-        setEditingPassId('');
-      },
-      'Pass details saved — student will see them in their portal.'
-    );
-  };
-
-  // Keep regular event registrations (source === 'seat') strictly inside Events -> View registrations
+  // Keep regular event registrations (source === 'seat') strictly inside Events -> Open -> Registrations
   const baseRecords = useMemo(
     () =>
       lockedEvent
@@ -538,58 +614,19 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
   const scanTargetLabel = lockedEvent?.name || (eventId !== 'all' ? (events.find(([id]) => id === eventId)?.[1] || '') : '');
   const regOpen = lockedEvent ? lockedEvent.registrationOpen !== false : true;
 
-  const setPass = (key) => ({ value: passDraft[key], onChange: (v) => setPassDraft({ ...passDraft, [key]: v }) });
-
   return (
     <>
-      <Toolbar
+      {lockedEvent && <BackLink onClick={lockedEvent.onBack}>Back to Events</BackLink>}
+      <PageHeader
         title={lockedEvent ? lockedEvent.name : 'Fest registrations'}
-        text={
-          lockedEvent
-            ? `${confirmed.length} confirmed registration${confirmed.length === 1 ? '' : 's'} · ${confirmed.filter((r) => r.checkedIn).length} checked in · ${regOpen ? 'Accepting registrations' : 'Registrations stopped'}.`
-            : `${confirmed.length} confirmed team${confirmed.length === 1 ? '' : 's'} in this view · ${confirmed.filter((r) => r.checkedIn).length} checked in.`
-        }
-        searchHint="Search by name, team, roll number, email or pass ID"
-        {...{ search, setSearch, loading, filters }}
-        filter={activeFilter}
-        setFilter={setFilter}
-        onRefresh={reload}
-        onExport={exportCsv}
-        actions={
-          <>
-            {lockedEvent && (
-              <>
-                <Button icon={ArrowLeft} onClick={lockedEvent.onBack}>Back to Events</Button>
-                <Button
-                  variant={regOpen ? 'danger' : 'success'}
-                  icon={regOpen ? XCircle : CheckCircle2}
-                  onClick={lockedEvent.onToggleOpen}
-                >
-                  {regOpen ? 'Stop registrations' : 'Accept registrations'}
-                </Button>
-              </>
-            )}
-            <Button
-              variant={scannerOpen ? 'secondary' : 'primary'}
-              icon={ScanLine}
-              aria-expanded={scannerOpen}
-              onClick={() => setScannerOpen((v) => !v)}
-            >
-              {scannerOpen ? 'Hide scanner' : 'Scan QR'}
-            </Button>
-          </>
-        }
-        extraFilter={
-          lockedEvent ? undefined : (
-            <select className="adm-input" value={eventId} onChange={(e) => setEventId(e.target.value)} aria-label="Event">
-              <option value="all">All events</option>
-              {events.map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))}
-            </select>
-          )
-        }
-      />
+        text={`${confirmed.length} confirmed ${lockedEvent ? 'registration' : 'team'}${confirmed.length === 1 ? '' : 's'} · ${confirmed.filter((r) => r.checkedIn).length} checked in. Scan their QR code at the entry, or press Check in.`}
+      >
+        <Button icon={RefreshCw} spin={loading} onClick={reload}>Refresh</Button>
+        <Button icon={Download} onClick={exportCsv}>Export CSV</Button>
+        <Button variant={scannerOpen ? 'secondary' : 'primary'} icon={ScanLine} aria-expanded={scannerOpen} onClick={() => setScannerOpen((v) => !v)}>
+          {scannerOpen ? 'Hide scanner' : 'Scan QR'}
+        </Button>
+      </PageHeader>
 
       {scannerOpen && (
         <QrCheckInScanner
@@ -599,395 +636,40 @@ export function RegistrationsAdmin({ showToast, lockedEvent = null }) {
           onClose={() => setScannerOpen(false)}
         />
       )}
-
-      {visible.length > 0 && (
-        <TickedBar rows={visible.map(toDelete)} del={del} choices={PASS_STATUS} busy={Boolean(busyId)} onStatus={(ids, to) => change(visible.filter((r) => ids.includes(r.id)), to)} />
+      {lockedEvent && (
+        <div className="adm-card">
+          <Task
+            title="Registrations on the website"
+            badge={regOpen ? <Badge tone="ok" icon={CheckCircle2}>Open</Badge> : <Badge tone="bad" icon={XCircle}>Stopped</Badge>}
+            text={regOpen ? 'Students can register on the page of this event.' : 'Nobody can register for this event now.'}
+          >
+            <Button variant={regOpen ? 'danger' : 'success'} icon={regOpen ? XCircle : CheckCircle2} onClick={lockedEvent.onToggleOpen}>
+              {regOpen ? 'Stop registrations' : 'Accept registrations'}
+            </Button>
+          </Task>
+        </div>
       )}
-      {visible.length === 0 ? (
-        <Empty loading={loading} error={error}>
-          {lockedEvent ? 'No registrations in this view.' : 'No registrations in this view.'}
-        </Empty>
-      ) : (
-        <RecordTable heads={['Pass', lockedEvent ? 'Participant / Team' : 'Team', showPaymentFilters ? 'Fee and status' : 'Status', 'Actions']}>
-          {visible.map((r) => {
-            const busy = busyId === r.id;
-            const isSeat = r.source === 'seat';
-            return (
-              <React.Fragment key={r.id}>
-                <tr className="adm-row">
-                  <td>
-                    <Tick id={r.id} picked={del.picked} setPicked={del.setPicked} />
-                    <div className="adm-id">{r.id}</div>
-                    <div className="adm-muted">{fmtDate(r.createdAt)}</div>
-                    <strong>{r.eventName}</strong>
-                    {r.track && <div className="adm-muted">{r.track}</div>}
-                  </td>
-                  <td>
-                    <strong>{r.teamName}</strong>{!isSeat && r.college && ` · ${r.college}`}
-                    <div>{isSeat ? 'Participant' : 'Leader'}: {r.leader?.name} ({r.leader?.rollNo})</div>
-                    <div>{[r.leader?.email, r.leader?.phone].filter(Boolean).join(' · ')}</div>
-                    {r.teammates?.length > 0 && <div>Team: {r.teammates.join(', ')}</div>}
-                    {r.customAnswers?.length > 0 && (
-                      <div className="mt-1 space-y-0.5">
-                        {r.customAnswers.map((a) => (
-                          <div key={a.id || a.label} className="adm-muted">
-                            <strong>{a.label}:</strong> {a.value}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {r.slot && <div>Slot: <strong>{r.slot}</strong></div>}
-                    {r.whatsappLink && <div className="adm-ok">Custom WhatsApp link set</div>}
-                    {r.specialNotes && <div>Portal note: {r.specialNotes}</div>}
-                  </td>
-                  <td>
-                    <div className="adm-amount">{r.amount === 0 ? 'Free' : rupees(r.amount)}</div>
-                    <StatusSelect name={r.teamName || r.leader?.name || r.id} value={passStatus(r)} choices={choicesFor(r, PASS_STATUS)} disabled={busy} onPick={(to) => change([r], to)} />
-                    <div className="adm-badges">
-                      <PaymentBadge record={r} />
-                      {(r.certificateIssued || r.certificateUrl || r.checkedIn) && (
-                        <Badge tone="info" icon={Check}>Certificate ready</Badge>
-                      )}
-                      {r.isIsfMember && (
-                        <Badge tone={r.waiverVerified ? 'ok' : 'wait'} icon={r.waiverVerified ? ShieldCheck : ShieldAlert}>
-                          {r.waiverVerified ? 'ISF member' : 'ISF ID not found'}
-                        </Badge>
-                      )}
-                    </div>
-                    {r.isIsfMember && <div className="adm-muted mt-1">{r.isfMemberId}</div>}
-                    {r.isIsfMember && !r.waiverVerified && (
-                      <div className="adm-muted">Not on the members list. Check their ID card at the desk.</div>
-                    )}
-                  </td>
-                  <td>
-                    <Actions stack>
-                      {isPaid(r) && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant={r.checkedIn ? 'secondary' : 'primary'}
-                            icon={r.checkedIn ? Undo2 : UserCheck}
-                            disabled={busy}
-                            onClick={() => act(r.id, () => run('update', { id: r.id, patch: { checkedIn: !r.checkedIn } }))}
-                          >
-                            {r.checkedIn ? 'Undo check-in' : 'Check in'}
-                          </Button>
-                          <Button size="sm" aria-expanded={editingPassId === r.id} onClick={() => openPassEditor(r)}>
-                            Slot &amp; pass
-                          </Button>
-                        </>
-                      )}
-                      <RecheckButton {...{ rec: r, run, busyId, act }} />
-                      <ChangeEmailButton
-                        {...{ id: r.id, current: r.leader?.email, busyId, act }}
-                        onSave={(contactEmail) => run('update', { id: r.id, patch: { contactEmail } })}
-                      />
-                      <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={() => del.ask([toDelete(r)])} aria-label={`Delete ${r.id}`}>Delete</Button>
-                    </Actions>
-                  </td>
-                </tr>
-                {editingPassId === r.id && (
-                  <PanelRow title={`Slot, pass and certificate for ${r.teamName}`}>
-                    <div className="adm-fields">
-                      <Field label="Slot or lab (replaces the event default)" placeholder="e.g. Slot B · 11:30 AM · Lab 204" {...setPass('slot')} />
-                      <Field label="WhatsApp group link (optional)" type="url" placeholder="https://chat.whatsapp.com/..." {...setPass('whatsappLink')} />
-                      <Field
-                        label="Note shown in the student portal"
-                        wide
-                        rows={2}
-                        placeholder="e.g. Bench 4, problem statement pack B."
-                        {...setPass('specialNotes')}
-                      />
-                      <Field label="Certificate title (optional)" placeholder="e.g. Certificate of Merit · 1st Place" {...setPass('certificateTitle')} />
-                      <Field label="Certificate PDF or Drive link (optional)" type="url" placeholder="https://drive.google.com/..." {...setPass('certificateUrl')} />
-                      <label className="adm-check adm-wide">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(passDraft.certificateIssued)}
-                          onChange={(e) => setPassDraft({ ...passDraft, certificateIssued: e.target.checked })}
-                        />
-                        Issue the event certificate now (also issued automatically at check-in)
-                      </label>
-                    </div>
-                    <FormActions onCancel={() => setEditingPassId('')}>
-                      <Button variant="primary" disabled={busy} onClick={() => savePassDetails(r.id)}>
-                        Save pass details
-                      </Button>
-                    </FormActions>
-                  </PanelRow>
-                )}
-              </React.Fragment>
-            );
-          })}
-        </RecordTable>
-      )}
-    </>
-  );
-}
 
-/* ---------------------------------------------------------------- Inbox */
-
-const PROFILE_STATUS = [['pending', 'Waiting', 'wait'], ['approved', 'Listed', 'ok'], ['rejected', 'Declined', 'bad']];
-
-export function InboxAdmin({ showToast, setPlace }) {
-  const { applyServerChange } = useSiteData();
-  const messages = useRecords('message');
-  const profiles = useRecords('profile');
-  const [view, setView] = useState('requests');
-  const [busyId, act] = useAction(showToast);
-
-  const isRequest = (m) => m.category === 'seat' || m.category === 'join';
-  const chats = messages.records.filter((m) => !isRequest(m));
-  const requests = messages.records.filter(isRequest);
-  const newCount = (list) => list.filter((m) => m.status === 'new').length || undefined;
-  const visibleMessages = view === 'requests' ? requests : chats;
-  const pendingProfiles = profiles.records.filter((p) => p.status === 'pending').length || undefined;
-
-  const exportRequests = () => {
-    const rows = [
-      ['Received', 'Type', 'Event / wing', 'Project Title', 'Name', 'Roll No', 'College', 'Email', 'Teammates', 'Links', 'Attachments', 'Message', 'Status'],
-    ];
-    requests.forEach((m) =>
-      rows.push([
-        m.createdAt,
-        m.topic,
-        m.personName,
-        m.projectTitle || '',
-        m.senderName,
-        m.rollNo,
-        m.college || '',
-        m.senderContact,
-        m.teamMembers || '',
-        (m.links || []).map((l) => `${l.label || l.url}: ${l.url}`).join(' | '),
-        (m.attachments || []).map((a) => a.fileName).join(' | '),
-        m.message,
-        m.status,
-      ])
-    );
-    downloadTextFile('cbit-iete-seat-and-join-requests.csv', toCsv(rows), 'text/csv;charset=utf-8');
-  };
-
-  const approve = (p) =>
-    act(p.id, async () => {
-      const data = await api('/api/admin?action=approve-profile', { method: 'POST', body: { id: p.id } });
-      profiles.replace(data.record);
-      applyServerChange(
-        (content) => ({ ...content, directory: [data.person, ...content.directory.filter((x) => x.id !== data.person.id)] }),
-        data.updatedAt
-      );
-      const { sent } = await api('/api/chat?action=admin-invite', { method: 'POST', body: { personId: data.person.id, how: 'email' } }).catch(() => ({}));
-      return sent;
-    }, (sent) => `${p.name} is now listed. ${sent ? 'They got an invitation to chat by email.' : 'Send them an invitation under Chats.'}`);
-
-  const setProfile = (p, status) => {
-    if (status === 'approved') return approve(p);
-    if (p.status === 'approved' && !window.confirm(`Take ${p.name} off People? They disappear from Chat with a Student, and what you changed about them there is lost.`)) return undefined;
-    return act(p.id, async () => {
-      const { removed, updatedAt } = await sendStatus(profiles.run, [p.id], status);
-      if (removed) applyServerChange((content) => ({ ...content, directory: content.directory.filter((x) => x.id !== removed) }), updatedAt);
-    }, `${p.name}: ${PROFILE_STATUS.find(([id]) => id === status)[1]}.`);
-  };
-
-  const del = (store, rec) =>
-    window.confirm('Delete this permanently?') &&
-    act(rec.id, async () => {
-      await store.run('delete', { id: rec.id });
-      store.remove(rec.id);
-    }, 'Deleted.');
-
-  return (
-    <>
-      <PageHeader title="Inbox" text="Seat and join requests, and people asking to be listed on the Chat with a Student page.">
-        <Button
-          icon={RefreshCw}
-          spin={messages.loading || profiles.loading}
-          onClick={() => {
-            messages.reload();
-            profiles.reload();
-          }}
-        >
-          Refresh
-        </Button>
-        {view === 'requests' && (
-          <Button icon={Download} disabled={requests.length === 0} onClick={exportRequests}>Export CSV</Button>
-        )}
-      </PageHeader>
-      <Tabs
-        label="Inbox sections"
-        value={view}
-        onChange={setView}
-        items={[
-          { id: 'requests', label: 'Seats & join requests', count: newCount(requests) },
-          { id: 'profiles', label: 'Profile requests', count: pendingProfiles },
-          // From before private chats
-          ...(chats.length ? [{ id: 'messages', label: 'Older messages', count: newCount(chats) }] : []),
-        ]}
-      />
-
-      {view !== 'profiles' &&
-        (visibleMessages.length === 0 ? (
-          <Empty loading={messages.loading} error={messages.error}>
-            {view === 'requests' ? 'No seat or join requests yet.' : 'No messages yet.'}
-          </Empty>
-        ) : (
-          <div className="adm-list">
-            {visibleMessages.map((m) => {
-              const isNew = m.status === 'new';
-              return (
-                <div key={m.id} className="adm-item is-top">
-                  <div className="adm-item-body">
-                    <div>
-                      <h3>
-                        {m.projectTitle || m.senderName}{' '}
-                        {m.category === 'join' && (
-                          <Badge tone={m.pitchMode === 'pitch' ? 'paid' : 'neutral'}>
-                            {m.pitchMode === 'pitch' ? 'Project Pitch' : 'Wing Join'}
-                          </Badge>
-                        )}{' '}
-                        {isNew && <Badge tone="new">New</Badge>}
-                      </h3>
-                      <div>
-                        {m.projectTitle ? `By: ${m.senderName} · ` : ''}
-                        To: {m.personName}{m.topic && ` · ${m.topic}`}
-                      </div>
-                      <div>
-                        Reply to: {m.senderContact}
-                        {m.rollNo && ` · Roll No ${m.rollNo}`}
-                        {m.college && ` · ${m.college}`} · {fmtDate(m.createdAt)}
-                      </div>
-                      {m.teamMembers && (
-                        <div className="mt-1 text-xs text-slate-600">
-                          <strong>Team:</strong> {m.teamMembers}
-                        </div>
-                      )}
-                      <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap">{m.message}</p>
-
-                      {Array.isArray(m.links) && m.links.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.65rem' }}>
-                          {m.links.map((lnk, idx) => (
-                            <a
-                              key={idx}
-                              href={lnk.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                padding: '0.26rem 0.65rem',
-                                borderRadius: '999px',
-                                backgroundColor: '#eef1ff',
-                                border: '1px solid #c7d2fe',
-                                color: '#0304d2',
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                textDecoration: 'none',
-                              }}
-                            >
-                              {lnk.label || lnk.url} ↗
-                            </a>
-                          ))}
-                        </div>
-                      )}
-
-                      {Array.isArray(m.attachments) && m.attachments.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.5rem' }}>
-                          {m.attachments.map((att) => (
-                            <a
-                              key={att.fileId}
-                              href={`/api/admin?action=pitch-file&id=${encodeURIComponent(m.id)}&fileId=${encodeURIComponent(att.fileId)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                padding: '0.26rem 0.65rem',
-                                borderRadius: '999px',
-                                backgroundColor: '#f8fafc',
-                                border: '1px solid #cbd5e1',
-                                color: '#0f172a',
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                textDecoration: 'none',
-                              }}
-                            >
-                              {att.fileName}
-                              {att.size ? ` (${Math.max(1, Math.round(att.size / 1024))} KB)` : ''}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <Actions stack>
-                    <Button
-                      size="sm"
-                      variant={isNew ? 'primary' : 'secondary'}
-                      icon={isNew ? Check : Undo2}
-                      disabled={busyId === m.id}
-                      onClick={() => act(m.id, () => sendStatus(messages.run, [m.id], isNew ? 'handled' : 'new'))}
-                    >
-                      {isNew ? 'Mark handled' : 'Mark as new'}
-                    </Button>
-                    <Button size="sm" variant="danger" icon={Trash2} disabled={busyId === m.id} onClick={() => del(messages, m)}>
-                      Delete
-                    </Button>
-                  </Actions>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-
-      {view === 'profiles' &&
-        (profiles.records.length === 0 ? (
-          <Empty loading={profiles.loading} error={profiles.error}>No profile requests yet.</Empty>
-        ) : (
-          <div className="adm-list">
-            {profiles.records.map((p) => (
-              <div key={p.id} className="adm-item is-top">
-                <div className="adm-item-body">
-                  <div>
-                    <h3>{p.name}</h3>
-                    <div>{[p.roleType, p.batch, p.title, p.wing, p.email].filter(Boolean).join(' · ')}</div>
-                    {p.topics && <div>Topics: {p.topics}</div>}
-                    <p className="mt-2 text-sm text-slate-700">{p.bio}</p>
-                    <div className="flex gap-3">
-                      {p.linkedin && <a href={p.linkedin} target="_blank" rel="noreferrer" className="adm-link">LinkedIn</a>}
-                      {p.instagram && <a href={p.instagram} target="_blank" rel="noreferrer" className="adm-link">Instagram</a>}
-                    </div>
-                    <div className="adm-muted">{fmtDate(p.createdAt)}</div>
-                  </div>
-                </div>
-                <Actions stack>
-                  <StatusSelect name={p.name} value={p.status} choices={PROFILE_STATUS} disabled={busyId === p.id} onPick={(to) => setProfile(p, to)} />
-                  {p.status === 'approved' && (
-                    <Button size="sm" icon={MessageCircle} onClick={() => setPlace({ tab: 'chats' })}>Open Chats</Button>
-                  )}
-                  {p.status !== 'approved' && (
-                    <Button size="sm" variant="primary" icon={Check} disabled={busyId === p.id} onClick={() => approve(p)}>
-                      Approve &amp; list
-                    </Button>
-                  )}
-                  {p.status !== 'approved' && p.status !== 'rejected' && (
-                    <Button
-                      size="sm"
-                      icon={X}
-                      disabled={busyId === p.id}
-                      onClick={() => setProfile(p, 'rejected')}
-                    >
-                      Decline
-                    </Button>
-                  )}
-                  <Button size="sm" variant="danger" icon={Trash2} disabled={busyId === p.id} onClick={() => del(profiles, p)}>
-                    Delete
-                  </Button>
-                </Actions>
-              </div>
+      <Tabs items={filters} value={activeFilter} onChange={(next) => { setFilter(next); list.fresh(); }} label={`Filter ${lockedEvent ? lockedEvent.name : 'Fest registrations'}`} />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search by name, team, roll number, email or pass ID">
+        {!lockedEvent && (
+          <select className="adm-input" value={eventId} onChange={(e) => { setEventId(e.target.value); list.fresh(); }} aria-label="Event">
+            <option value="all">All events</option>
+            {events.map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
             ))}
-          </div>
-        ))}
+          </select>
+        )}
+      </SearchBar>
+
+      {visible.length === 0 ? (
+        <Empty loading={loading} error={error}>{search ? 'No registration here matches your search.' : 'No registrations in this view.'}</Empty>
+      ) : (
+        <PickList ids={visible.map((r) => r.id)} picked={list.picked} setPicked={list.setPicked} hasAction={visible.some((r) => passStatus(r) === 'confirmed')}>
+          {visible.map((r) => <PassRow key={r.id} pass={r} list={list} ofOne={Boolean(lockedEvent) || eventId !== 'all'} hasFees={showPaymentFilters} />)}
+        </PickList>
+      )}
+      <RecordBar list={list} visible={visible} next={{ name: 'Check in', icon: UserCheck, status: 'checked_in', for: (r) => passStatus(r) === 'confirmed' }} />
     </>
   );
 }

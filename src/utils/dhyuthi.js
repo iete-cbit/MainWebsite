@@ -5,7 +5,8 @@
  * POST /api/create-order.
  */
 
-export const DEFAULT_FEST_NAME = 'DHYUTHI · CBIT IETE Fest';
+import { formatEventDate, formatEventTime } from './eventDetails.js';
+import { festEventsNow, isRegistrationOpen, teamSizeText } from './events.js';
 
 export const CUSTOM_FIELD_TYPES = [
   ['text', 'Short text'],
@@ -139,19 +140,23 @@ export function dhyuthiToFestEvent(evt = {}) {
 
   return {
     id,
-    badge: String(evt.badge || evt.tag || 'DHYUTHI EVENT').trim(),
     name: title,
     title,
     tag: String(evt.tag || '').trim(),
-    festName: String(evt.festName || DEFAULT_FEST_NAME).trim(),
     description: String(evt.description || '').trim(),
-    date: String(evt.date || '').trim(),
-    time: String(evt.time || '').trim(),
+    date: formatEventDate(evt),
+    time: formatEventTime(evt) || String(evt.time || '').trim(),
+    startDate: evt.startDate || '',
+    endDate: evt.endDate || '',
+    eventDateText: evt.eventDateText || '',
+    startTime: evt.startTime || '',
+    endTime: evt.endTime || '',
     venue: String(evt.venue || '').trim(),
-    teamSize: String(evt.teamSize || '').trim(),
+    teamSize: teamSizeText({ minTeam, maxTeam }),
     minTeam,
     maxTeam,
-    isfFee: Math.max(0, Number(evt.isfFee) || 0),
+    isfFee: evt.isfFee,
+    memberDefault: 'free', // what members of a plan get when nothing was chosen for it
     standardFee: Math.max(0, Number(evt.standardFee) || 0),
     planDiscounts: evt.planDiscounts && typeof evt.planDiscounts === 'object' ? evt.planDiscounts : {},
     prizePool: String(evt.prizePool || '').trim(),
@@ -162,16 +167,14 @@ export function dhyuthiToFestEvent(evt = {}) {
     linkLabel: String(evt.linkLabel || 'Register Now').trim(),
     formConfig: normalizeFormConfig({ ...evt, minTeam, maxTeam }),
     customFields: normalizeCustomFields(evt.customFields),
-    registrationOpen: evt.registrationOpen !== false,
+    registrationDeadline: evt.registrationDeadline || '',
+    registrationOpen: isRegistrationOpen(evt),
     // Student-only fields (stripped from public GET /api/content)
     defaultSlot: evt.defaultSlot,
-    whatsappLink: evt.whatsappLink,
     groupLinks: Array.isArray(evt.groupLinks) ? evt.groupLinks : undefined,
     instructions: evt.instructions,
   };
 }
 
-export function getDhyuthiFestEvents(siteData) {
-  const list = Array.isArray(siteData?.dhyuthiEvents) ? siteData.dhyuthiEvents : [];
-  return list.filter((e) => e && String(e.id || '').trim()).map(dhyuthiToFestEvent);
-}
+/** Every fest event, with the date and place of the event on the Events page that is linked to it. */
+export const getDhyuthiFestEvents = (siteData) => festEventsNow(siteData).map(dhyuthiToFestEvent);
