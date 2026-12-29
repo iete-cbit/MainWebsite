@@ -42,7 +42,11 @@ function MessageRow({ message: m, open, busy, onOpen, onStatus, onDelete }) {
       onOpen={onOpen}
     >
       <div className="adm-panel adm-person">
-        <OpenHead name={m.senderName} email={/^\S+@\S+$/.test(m.senderContact || '') ? m.senderContact : ''} busy={busy} onDelete={onDelete} />
+        <OpenHead name={m.senderName} email={/^\S+@\S+$/.test(m.senderContact || '') ? m.senderContact : ''} busy={busy} onDelete={onDelete}>
+          <Button size="sm" variant={isNew ? 'primary' : 'secondary'} icon={isNew ? Check : Undo2} disabled={busy} onClick={() => onStatus(isNew ? 'handled' : 'new')}>
+            {isNew ? 'Mark handled' : 'Mark as new'}
+          </Button>
+        </OpenHead>
         <p className="adm-letter">{m.message}</p>
         {(m.links?.length > 0 || m.attachments?.length > 0) && (
           <div className="adm-links">
@@ -66,11 +70,6 @@ function MessageRow({ message: m, open, busy, onOpen, onStatus, onDelete }) {
             ...(m.teamMembers ? [['Team', m.teamMembers]] : []),
           ]}
         />
-        <div className="adm-person-do">
-          <Button size="sm" variant={isNew ? 'primary' : 'secondary'} icon={isNew ? Check : Undo2} disabled={busy} onClick={() => onStatus(isNew ? 'handled' : 'new')}>
-            {isNew ? 'Mark handled' : 'Mark as new'}
-          </Button>
-        </div>
       </div>
     </PickRow>
   );
@@ -97,7 +96,12 @@ function ProfileRow({ profile: p, open, busy, onOpen, onStatus, onDelete, onChat
       onOpen={onOpen}
     >
       <div className="adm-panel adm-person">
-        <OpenHead name={p.name} email={p.email} busy={busy} onDelete={onDelete} />
+        <OpenHead name={p.name} email={p.email} busy={busy} onDelete={onDelete}>
+          {p.status === 'approved'
+            ? <Button size="sm" icon={MessageCircle} onClick={onChats}>Open Chats</Button>
+            : <Button size="sm" variant="primary" icon={Check} disabled={busy} onClick={() => onStatus('approved')}>Approve &amp; list</Button>}
+          {p.status === 'pending' && <Button size="sm" icon={X} disabled={busy} onClick={() => onStatus('rejected')}>Decline</Button>}
+        </OpenHead>
         <p className="adm-letter">{p.bio}</p>
         {(p.linkedin || p.instagram) && (
           <div className="adm-links">
@@ -106,12 +110,6 @@ function ProfileRow({ profile: p, open, busy, onOpen, onStatus, onDelete, onChat
           </div>
         )}
         <Facts items={[['Topics', p.topics], ['Area', p.wing], ['Asked on', fmtDate(p.createdAt)]]} />
-        <div className="adm-person-do">
-          {p.status === 'approved'
-            ? <Button size="sm" icon={MessageCircle} onClick={onChats}>Open Chats</Button>
-            : <Button size="sm" variant="primary" icon={Check} disabled={busy} onClick={() => onStatus('approved')}>Approve &amp; list</Button>}
-          {p.status === 'pending' && <Button size="sm" icon={X} disabled={busy} onClick={() => onStatus('rejected')}>Decline</Button>}
-        </div>
       </div>
     </PickRow>
   );

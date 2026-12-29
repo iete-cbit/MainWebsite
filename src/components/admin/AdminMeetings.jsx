@@ -237,16 +237,17 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, showToast, onRe
       onOpen={toggle}
     >
       <div className="adm-panel adm-person">
-        <OpenHead name={m.title} busy={Boolean(busy)} onDelete={() => onDelete(m)} />
+        <OpenHead name={m.title} busy={Boolean(busy)} onDelete={() => onDelete(m)}>
+          {!past && (
+            <>
+              <Button size="sm" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>
+              <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
+                {cancelled ? 'Bring back' : 'Cancel meeting'}
+              </Button>
+            </>
+          )}
+        </OpenHead>
         {m.about && <p className="adm-letter">{m.about}</p>}
-        {!past && (
-          <div className="adm-person-do">
-            <Button size="sm" icon={Pencil} disabled={Boolean(busy)} onClick={() => onEdit(m)} aria-label={`Edit ${m.title}`}>Edit</Button>
-            <Button size="sm" icon={cancelled ? Undo2 : Ban} disabled={Boolean(busy)} onClick={() => onCancel(m, !cancelled)} aria-label={`${cancelled ? 'Bring back' : 'Cancel'} ${m.title}`}>
-              {cancelled ? 'Bring back' : 'Cancel meeting'}
-            </Button>
-          </div>
-        )}
         <Tabs
           label={`About ${m.title}`}
           value={shown}

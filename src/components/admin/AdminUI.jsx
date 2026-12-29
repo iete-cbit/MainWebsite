@@ -234,16 +234,25 @@ export function OpenButton({ name, open, onClick }) {
   );
 }
 
-/** The top of what "Open" shows: who it is, how to reach them, and Delete far from everything else. */
-export function OpenHead({ name, email, phone, busy, onDelete }) {
+/** The top of what "Open" shows: who it is, how to reach them, and what can be done, with Delete at the end. */
+export function OpenHead({ name, email, phone, busy, onDelete, children }) {
   return (
     <div className="adm-person-head">
-      <p>
+      <div>
         <strong>{name}</strong>
-        {email && <a className="adm-link" href={`mailto:${email}`}>{email}</a>}
-        {phone && <a className="adm-link" href={`tel:${phone}`}>{phone}</a>}
-      </p>
-      {onDelete && <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={onDelete} aria-label={`Delete ${name}`}>Delete</Button>}
+        {(email || phone) && (
+          <p>
+            {email && <a className="adm-link" href={`mailto:${email}`}>{email}</a>}
+            {phone && <a className="adm-link" href={`tel:${phone}`}>{phone}</a>}
+          </p>
+        )}
+      </div>
+      {(children || onDelete) && (
+        <div className="adm-person-do">
+          {children}
+          {onDelete && <Button size="sm" variant="danger" icon={Trash2} disabled={busy} onClick={onDelete} aria-label={`Delete ${name}`}>Delete</Button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -261,6 +270,17 @@ export function Facts({ items, children }) {
       ))}
       {children}
     </div>
+  );
+}
+
+/** One group of details with its name above it: fields as children, or `items` to look at (see Facts). */
+export function Part({ title, note, items, children }) {
+  return (
+    <section className="adm-part">
+      <h4>{title}</h4>
+      {note && <p className="adm-muted">{note}</p>}
+      {items ? <Facts items={items}>{children}</Facts> : <div className="adm-fields adm-fields--3">{children}</div>}
+    </section>
   );
 }
 

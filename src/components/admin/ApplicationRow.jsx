@@ -1,6 +1,5 @@
 import React from 'react';
 import { Check, CheckCircle2, CreditCard, FlaskConical, Hourglass, IdCard, X } from 'lucide-react';
-import { membershipDetails } from '../../utils/duplicates';
 import { yearDoubt } from '../../utils/studyYear';
 import { Badge, Button, OpenHead, PickRow, Tabs } from './AdminUI';
 import EditDetails from './EditDetails';
@@ -14,22 +13,20 @@ import { dueOfRow, isLaterYear, statusesOf, toDelete } from './useMembers';
  * behind "Open".
  */
 
-/** The IETE HQ decisions somebody can still get, or a new look at an unpaid online payment. */
+/** The IETE HQ decisions somebody can still get, or a new look at an unpaid online payment: buttons for OpenHead. */
 function Decide({ row, kind, isBusy, open, store }) {
   if (!row.isPaid) {
-    return row.app.status === 'pending' && row.app.razorpayOrderId ? (
-      <div className="adm-person-do">
-        <Button size="sm" icon={CreditCard} disabled={isBusy} onClick={() => store.recheck(row)}>Re-check payment</Button>
-      </div>
-    ) : null;
+    return row.app.status === 'pending' && row.app.razorpayOrderId
+      ? <Button size="sm" icon={CreditCard} disabled={isBusy} onClick={() => store.recheck(row)}>Re-check payment</Button>
+      : null;
   }
   const { hqStatus } = row;
   return (
-    <div className="adm-person-do" role="group" aria-label="IETE HQ decision">
+    <>
       {hqStatus !== 'in_process' && <Button size="sm" variant="wait" icon={Hourglass} disabled={isBusy} onClick={() => store.setStatus([row], 'in_process')}>In process</Button>}
       {hqStatus !== 'accepted' && <Button size="sm" variant="success" icon={Check} disabled={isBusy} aria-expanded={kind === 'accept'} onClick={() => open('accept')}>Accept</Button>}
       {hqStatus !== 'rejected' && <Button size="sm" variant="danger" icon={X} disabled={isBusy} aria-expanded={kind === 'reject'} onClick={() => open('reject')}>Reject</Button>}
-    </div>
+    </>
   );
 }
 
@@ -42,6 +39,7 @@ function Person({ row, kind, isBusy, store, showToast, active }) {
   const open = (next) => setPanel({ id: row.id, kind: next, back: true });
   // Back to what was open before, or closed again when the status in the line asked
   const back = () => (store.panel.back ? open('details') : closePanel());
+  const deciding = kind === 'accept' || kind === 'reject';
   // Members whose application was deleted have nothing but their details
   const parts = [
     active && app && { id: 'card', label: 'HQ ID card' },
@@ -52,7 +50,9 @@ function Person({ row, kind, isBusy, store, showToast, active }) {
   ].filter(Boolean);
   return (
     <div className="adm-panel adm-person">
-      <OpenHead name={name} email={c.email} phone={c.phone} busy={isBusy} onDelete={() => store.ask([toDelete(row)])} />
+      <OpenHead name={name} email={c.email} phone={c.phone} busy={isBusy} onDelete={() => store.ask([toDelete(row)])}>
+        {!active && !deciding && <Decide {...{ row, kind, isBusy, open, store }} />}
+      </OpenHead>
 
       {kind === 'accept' && (
         <div className="adm-panel adm-panel--ok">
@@ -67,33 +67,16 @@ function Person({ row, kind, isBusy, store, showToast, active }) {
         </div>
       )}
 
-      {kind !== 'accept' && kind !== 'reject' && (
-        <>
-          {!active && <Decide {...{ row, kind, isBusy, open, store }} />}
-          <Tabs items={parts} value={kind} onChange={open} label={`About ${name}`} />
-        </>
-      )}
+      {!deciding && <Tabs items={parts} value={kind} onChange={open} label={`About ${name}`} />}
       {kind === 'card' && <CardEditor row={row} busy={isBusy} onDone={closePanel} onSave={(patch, done) => update(row, patch, done)} />}
       {kind === 'cert' && (
         <CertificateEditor row={row} busy={isBusy} onDone={closePanel} onSave={async (draft) => { if (await update(row, draft, 'Certificate details saved.')) closePanel(); }} />
       )}
       {kind === 'details' && (
-        <Details
-          row={row}
-          more={[
-            ['In process since', row.hqStatus === 'in_process' && app.processingAt && fmtShortDate(app.processingAt)],
-            ['Accepted on', row.hqStatus === 'accepted' && row.acceptedAt && fmtShortDate(row.acceptedAt)],
-            ['Valid until', row.hqStatus === 'accepted' && row.expiresAt && fmtShortDate(row.expiresAt)],
-            ['Application ID', row.id],
-            ['IETE HQ member ID', row.ieteMemberId],
-            ['Roll number before', app.rollNoBefore && `${app.rollNoBefore}, changed on ${fmtShortDate(app.rollNoChangedAt)}`],
-          ]}
-          busy={isBusy}
-          onDeleteAadhaar={() => store.deleteAadhaar(row)}
-        />
+        <Details row={row} busy={isBusy} onDeleteAadhaar={() => store.deleteAadhaar(row)} />
       )}
       {kind === 'due' && due && <DuePanel row={row} busy={isBusy} onDone={closePanel} onSettle={(how) => store.settleDue(row, how)} />}
-      {kind === 'edit' && <EditDetails id={row.id} details={membershipDetails(app || row.active)} full showToast={showToast} onSaved={store.detailsSaved} onCancel={closePanel} />}
+      {kind === 'edit' && <EditDetails id={row.id} rec={app || row.active} hasCard={Boolean(active && app)} showToast={showToast} onSaved={store.detailsSaved} onCancel={closePanel} />}
     </div>
   );
 }

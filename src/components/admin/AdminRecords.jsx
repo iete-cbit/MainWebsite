@@ -20,6 +20,8 @@ import { useSiteData } from '../../context/SiteDataContext';
 import { keyOf } from '../../utils/arrange';
 import { asItIsNow } from '../../utils/current';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
+import { findEvent } from '../../utils/events';
+import EditRecord, { orderEdit, passEdit } from './EditRecord';
 import QrCheckInScanner from './QrCheckInScanner';
 import { BackLink, Badge, Button, Facts, Field, FormActions, OpenHead, PageHeader, PickBar, PickList, PickRow, Tabs, Task } from './AdminUI';
 import { DeleteTicked, useDelete } from './DeleteRecords';
@@ -170,28 +172,8 @@ function RecordBar({ list, visible, next }) {
   );
 }
 
-/** The student portal shows a record to whoever owns its email, so a wrong one has to be fixable. */
-function EmailEditor({ current = '', busy, onSave, onDone }) {
-  const [email, setEmail] = useState(current);
-  const next = email.trim();
-  return (
-    <form
-      className="adm-iv-sheet"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(next);
-      }}
-    >
-      <Field label="Email for this record" type="email" required value={email} onChange={setEmail} note="The student sees it in their portal after signing in with this email." />
-      <FormActions onCancel={onDone}>
-        <Button type="submit" variant="primary" disabled={busy || !next || next.toLowerCase() === current.toLowerCase()}>Save email</Button>
-      </FormActions>
-    </form>
-  );
-}
-
-/** What "Open" shows about an order or a registration. parts: [{ id, label, show }] */
-function RecordPanel({ list, record: r, name, email, phone, buttons, parts }) {
+/** What "Open" shows about an order or a registration. parts: [{ id, label, show }], edit: the fields that can be corrected */
+function RecordPanel({ list, record: r, name, email, phone, buttons, parts, edit }) {
   const busy = list.busyId === r.id;
   const { part } = list.panel;
   const close = () => list.setPanel({ id: '', part: '' });
@@ -199,31 +181,21 @@ function RecordPanel({ list, record: r, name, email, phone, buttons, parts }) {
   const all = [
     ...parts,
     {
-      id: 'email',
-      label: 'Change email',
-      show: () => (
-        <EmailEditor
-          current={email}
-          busy={busy}
-          onDone={close}
-          onSave={(contactEmail) => list.act(r.id, async () => { await list.run('update', { id: r.id, patch: { contactEmail } }); close(); }, 'Email updated. The student can now see this after signing in with it.')}
-        />
-      ),
+      id: 'edit',
+      label: 'Edit details',
+      show: () => <EditRecord {...edit} busy={busy} onDone={close} onSave={(patch) => list.act(r.id, async () => { await list.run('update', { id: r.id, patch }); close(); }, `Details of ${name} saved.`)} />,
     },
   ];
   return (
     <div className="adm-panel adm-person">
-      <OpenHead name={name} email={email} phone={phone} busy={busy} onDelete={() => list.askDelete([r])} />
-      {(buttons || canRecheck) && (
-        <div className="adm-person-do">
-          {buttons}
-          {canRecheck && (
-            <Button size="sm" icon={CreditCard} disabled={busy} title="Ask Razorpay if this was paid" onClick={() => list.act(r.id, () => list.run('recheck', { id: r.id }), (o) => o.message || 'Status updated from Razorpay.')}>
-              Re-check payment
-            </Button>
-          )}
-        </div>
-      )}
+      <OpenHead name={name} email={email} phone={phone} busy={busy} onDelete={() => list.askDelete([r])}>
+        {buttons}
+        {canRecheck && (
+          <Button size="sm" icon={CreditCard} disabled={busy} title="Ask Razorpay if this was paid" onClick={() => list.act(r.id, () => list.run('recheck', { id: r.id }), (o) => o.message || 'Status updated from Razorpay.')}>
+            Re-check payment
+          </Button>
+        )}
+      </OpenHead>
       <Tabs items={all} value={part} onChange={(next) => list.setPanel({ id: r.id, part: next })} label={`About ${name}`} />
       {all.find((p) => p.id === part)?.show({ busy, close })}
     </div>
@@ -289,6 +261,7 @@ function OrderRow({ order: r, list }) {
         name={name}
         email={r.customer?.email}
         phone={r.customer?.phone}
+        edit={orderEdit(r)}
         buttons={orderStatus(r) === 'collected' && <Button size="sm" icon={Undo2} disabled={busy} onClick={() => setCollected(false)}>Undo collected</Button>}
         parts={[{
           id: 'order',
@@ -305,7 +278,7 @@ function OrderRow({ order: r, list }) {
                 ['Before discounts', r.subtotal ? rupees(r.subtotal) : ''],
                 ['Discount', Number(r.memberDiscount) > 0 ? `${rupees(r.memberDiscount)} as a member${r.appliedPlanName ? ` (${r.appliedPlanName})` : ''}` : Number(r.discount) > 0 ? rupees(r.discount) : 'None'],
                 ['Total', rupees(r.amount)],
-                ...(r.adminNote ? [['Note', r.adminNote]] : []),
+                ...(r.adminNote ? [['Note (only admins see it)', r.adminNote]] : []),
               ]}
             >
               <div className="adm-wide">
@@ -425,6 +398,7 @@ function PassEditor({ pass: r, busy, onSave, onDone }) {
 
 /** One registration. ofOne: the list is about a single event, so its name need not be in every line. */
 function PassRow({ pass: r, list, ofOne, hasFees }) {
+  const { siteData } = useSiteData();
   const name = passName(r);
   const busy = list.busyId === r.id;
   const open = list.panel.id === r.id;
@@ -464,6 +438,7 @@ function PassRow({ pass: r, list, ofOne, hasFees }) {
         name={leader.name || name}
         email={leader.email}
         phone={leader.phone}
+        edit={passEdit(r, findEvent(siteData, r.eventId, r.divisionSlug)?.event)}
         buttons={passStatus(r) === 'checked_in' && <Button size="sm" icon={Undo2} disabled={busy} onClick={() => setCheckedIn(false)}>Undo check-in</Button>}
         parts={[
           {
@@ -493,6 +468,7 @@ function PassRow({ pass: r, list, ofOne, hasFees }) {
                     ...(r.slot ? [['Slot', r.slot]] : []),
                     ...(r.whatsappLink ? [['WhatsApp link of their own', r.whatsappLink]] : []),
                     ...(r.specialNotes ? [['Note in their portal', r.specialNotes]] : []),
+                    ...(r.adminNote ? [['Note (only admins see it)', r.adminNote]] : []),
                   ]}
                 />
               </>

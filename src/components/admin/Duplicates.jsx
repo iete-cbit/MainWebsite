@@ -50,7 +50,7 @@ function SharedRoll({ rows, note, showToast, onChanged, onBack }) {
       {row && (
         <div className="adm-panel">
           <h3>Edit details: {nameOf(row)}</h3>
-          <EditDetails key={row.id} id={row.id} details={detailsOf(row)} full showToast={showToast} onSaved={() => { setEditing(''); onChanged(); }} onCancel={() => setEditing('')} />
+          <EditDetails key={row.id} id={row.id} rec={recordOf(row)} brief showToast={showToast} onSaved={() => { setEditing(''); onChanged(); }} onCancel={() => setEditing('')} />
         </div>
       )}
     </CompareCard>

@@ -112,7 +112,15 @@ function Person({ row, part, setPart, board, interviews, runIv, busy, isBusy, ca
       )}
       {part === 'score' && <EvaluationSummary ivRow={row} board={board} runIv={runIv} busy={busy} />}
       {part === 'edit' && (
-        <EditDetails id={row.candidateId} details={{ ...c, year: row.member?.year || c.year }} showToast={showToast} onSaved={onSaved} onCancel={onClose} />
+        <EditDetails
+          id={row.candidateId}
+          details={{ ...c, year: row.member?.year || c.year }}
+          questions={isCandidate ? board.settings.recruitment.questions : []}
+          answers={row.recruitment?.answers}
+          showToast={showToast}
+          onSaved={onSaved}
+          onCancel={onClose}
+        />
       )}
     </div>
   );

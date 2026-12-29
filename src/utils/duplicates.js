@@ -159,7 +159,7 @@ export function membershipDetails(rec) {
 }
 
 /** The day of a moment in India, "2026-12-26". */
-const dayOf = (iso) => (Number.isNaN(new Date(iso).getTime()) ? '' : new Date(new Date(iso).getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10));
+export const dayOf = (iso) => (Number.isNaN(new Date(iso).getTime()) ? '' : new Date(new Date(iso).getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10));
 const dayText = (iso) => new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const masked = (number) => (digits(number).length === 12 ? `XXXX XXXX ${digits(number).slice(-4)}` : 'Not complete');
 

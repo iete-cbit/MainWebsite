@@ -108,6 +108,19 @@ export function isEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || ''));
 }
 
+/** A web address somebody typed, or ''. */
+export function cleanUrl(value) {
+  const s = clean(value, 400);
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    // fall through
+  }
+  throw httpError(400, 'Enter a valid https:// or http:// link.');
+}
+
 export function makeId(prefix) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';

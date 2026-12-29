@@ -11,7 +11,8 @@
  *   GET  interview-room   – who is in the interview room now, whose marks are saved, and who waits
  *   POST interview-*      – Executive Board interviews: times, statuses, emails, marks, seats, teams and positions
  *   POST add-member       – record a member who paid offline
- *   POST edit-student     – { id, details } correct a student's details everywhere
+ *   POST edit-student     – { id, details, answers } correct anything about a student everywhere
+ *   POST replace-photo    – { id, slot, dataUrl } another photo in the place of one the student sent
  *   POST upload-*         – applications and recruitment forms from a spreadsheet, or accepted members
  *   POST merge-members    – { keep, remove } two records of the same student; keep-apart { ids } when they are not
  *   GET  feedback[&event=] – feedback after events: all events, or the answers for one
@@ -21,7 +22,7 @@
  *                           delivery (what became of the emails)
  *   POST approve-profile  – { id } add a requested profile to the live directory
  */
-import { route, sendJson, readBody, httpError, getQuery, clean, isEmail } from './_lib/http.js';
+import { route, sendJson, readBody, httpError, getQuery, clean, cleanUrl, isEmail } from './_lib/http.js';
 import {
   isAdmin,
   requireAdmin,
@@ -45,7 +46,8 @@ import {
   deleteKycFile,
   downloadPitchFile,
 } from './_lib/gdrive.js';
-import { eventFacts } from '../src/utils/events.js';
+import { correctAnswers } from '../src/utils/dhyuthi.js';
+import { eventFacts, findEvent } from '../src/utils/events.js';
 import { getRecentContent, saveSections } from './_lib/content.js';
 import { uploadApplications, uploadRecruitment } from './_lib/formUploads.js';
 import {
@@ -64,7 +66,7 @@ import {
   loadPanel,
 } from './_lib/interviews.js';
 import {
-  acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
+  acceptMembership, activeCopyOf, addMember, changeMany, checkDates, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership, replacePhoto,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
 import { followTimes, rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
@@ -88,7 +90,7 @@ function portalUrl(req) {
 }
 
 const PATCHABLE = {
-  merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', contactEmail: 'email' },
+  merch: { fulfilment: ['to_collect', 'collected'], adminNote: 'text', person: 'person', print: 'print' },
   membership: {
     ieteMemberId: 'id60',
     cardIssued: 'bool',
@@ -98,7 +100,12 @@ const PATCHABLE = {
     certificateUrl: 'url',
   },
   fest: {
-    contactEmail: 'email',
+    person: 'person',
+    teamName: 'text',
+    teammates: 'names',
+    college: 'text',
+    track: 'text',
+    answers: 'answers',
     checkedIn: 'bool',
     adminNote: 'text',
     slot: 'text',
@@ -112,27 +119,35 @@ const PATCHABLE = {
   profile: { adminNote: 'text' },
 };
 
-function cleanUrl(value) {
-  const s = clean(value, 400);
-  if (!s) return '';
-  try {
-    const u = new URL(s);
-    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
-  } catch {
-    // fall through
-  }
-  throw httpError(400, 'Enter a valid https:// or http:// link.');
+const PERSON = { name: 100, rollNo: 30, phone: 20, email: 120 };
+const NEEDED = { name: 'Enter the name.', rollNo: 'Enter the roll number.' };
+const personFrom = (input = {}) => {
+  const person = Object.fromEntries(Object.entries(PERSON).filter(([key]) => input?.[key] !== undefined).map(([key, max]) => [key, clean(input[key], max)]));
+  for (const [key, message] of Object.entries(NEEDED)) if (person[key] === '') throw httpError(400, message);
+  if (person.rollNo) person.rollNo = person.rollNo.toUpperCase();
+  if (person.email !== undefined && !isEmail(person.email)) throw httpError(400, 'Please enter a valid email address.');
+  if (person.email) person.email = person.email.toLowerCase();
+  return person;
+};
+
+/** Whose record it is. The student portal shows it to whoever owns the email. */
+function setPerson(rec, input) {
+  const person = personFrom(input);
+  const { name = '', rollNo = '' } = rec.leader || rec.customer || {};
+  // Someone alone is their own team, and has a pass with the roll number of before on their phone
+  if (person.name && rec.teamName === name) rec.teamName = person.name;
+  if (rec.kind === 'fest' && person.rollNo && rollNo && person.rollNo !== rollNo) rec.rollNosBefore = [...new Set([...(rec.rollNosBefore || []), rollNo])];
+  rec.customer = { ...rec.customer, ...person };
+  if (rec.leader) rec.leader = { ...rec.leader, ...person };
 }
 
-/** The student portal shows a record to whoever owns its email, so admins can correct it here. */
-function setContactEmail(rec, value) {
-  const email = clean(value, 120).toLowerCase();
-  if (!isEmail(email)) throw httpError(400, 'Please enter a valid email address.');
-  rec.customer = { ...rec.customer, email };
-  if (rec.leader) rec.leader = { ...rec.leader, email };
+function setAnswers(rec, changes, questions) {
+  const { answers, error } = correctAnswers(rec.customAnswers, questions, changes);
+  if (error) throw httpError(400, error);
+  rec.customAnswers = answers;
 }
 
-function applyPatch(rec, patch = {}) {
+function applyPatch(rec, patch = {}, questions = []) {
   const rules = PATCHABLE[rec.kind] || {};
   for (const [key, value] of Object.entries(patch)) {
     const rule = rules[key];
@@ -140,7 +155,10 @@ function applyPatch(rec, patch = {}) {
     if (rule === 'text') rec[key] = clean(value, 500);
     else if (rule === 'id60') rec[key] = clean(value, 60);
     else if (rule === 'url') rec[key] = cleanUrl(value);
-    else if (rule === 'email') setContactEmail(rec, value);
+    else if (rule === 'person') setPerson(rec, value);
+    else if (rule === 'print') rec.printDetails = { ...rec.printDetails, ...personFrom({ name: value?.name, rollNo: value?.rollNo }) };
+    else if (rule === 'names') rec[key] = (Array.isArray(value) ? value : []).map((name) => clean(name, 100)).filter(Boolean).slice(0, 30);
+    else if (rule === 'answers') setAnswers(rec, value, questions);
     else if (rule === 'bool') rec[key] = Boolean(value);
     else if (Array.isArray(rule) && rule.includes(value)) rec[key] = value;
     else throw httpError(400, `Invalid value for ${key}.`);
@@ -344,7 +362,7 @@ export default route(async (req, res) => {
       throw httpError(400, `Payment is not confirmed for ${rec.id} (status: ${rec.status || 'pending'}).`);
     }
     const recRoll = String(rec.leader?.rollNo || rec.customer?.rollNo || '').trim().toUpperCase();
-    if (qrRoll && recRoll && qrRoll !== recRoll) {
+    if (qrRoll && recRoll && qrRoll !== recRoll && !rec.rollNosBefore?.some((roll) => roll.toUpperCase() === qrRoll)) {
       throw httpError(400, 'QR pass roll number does not match this registration.');
     }
     if (rec.checkedIn) {
@@ -370,7 +388,8 @@ export default route(async (req, res) => {
 
   if (action === 'update') {
     const rec = await getRecord(body.kind, body.id);
-    applyPatch(rec, body.patch);
+    const questions = body.patch?.answers ? findEvent(await getRecentContent(), rec.eventId, rec.divisionSlug)?.event?.customFields : [];
+    applyPatch(rec, body.patch, questions);
     const saved = await saveRecord(rec);
     if (saved.kind === 'membership' && saved.hqStatus === 'accepted') await saveRecord(activeCopyOf(saved));
     return sendJson(res, 200, { record: saved });
@@ -383,10 +402,12 @@ export default route(async (req, res) => {
     if (!isPaid(rec)) {
       throw httpError(400, 'Only paid or confirmed membership applications can be accepted.');
     }
+    checkDates(body);
     return sendJson(res, 200, await acceptMembership(rec, body));
   }
 
   if (action === 'bulk-accept-members') {
+    checkDates(body);
     const { updated, skipped } = await changeMany(body.ids, (rec) =>
       acceptMembership(rec, { acceptedAt: body.acceptedAt, expiresAt: body.expiresAt, sendEmails: body.sendEmails })
     );
@@ -460,6 +481,7 @@ export default route(async (req, res) => {
 
   if (action === 'add-member') return sendJson(res, 200, await addMember(body));
   if (action === 'edit-student') return sendJson(res, 200, await editStudent(body));
+  if (action === 'replace-photo') return sendJson(res, 200, await replacePhoto(body));
   if (action === 'settle-due') return sendJson(res, 200, await settleByAdmin(body));
   if (action === 'merge-members') return sendJson(res, 200, await mergeMembers(body));
   if (action === 'keep-apart') return sendJson(res, 200, await keepApart(body));

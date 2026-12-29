@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Check, IdCard, Trash2, Undo2, X } from 'lucide-react';
+import { Check, IdCard, ImageUp, Trash2, Undo2, X } from 'lucide-react';
+import { prepareImage } from '../../utils/imageFiles';
 import { STUDY_YEARS, currentStudyYear, withRoll, yearDoubt, yearName } from '../../utils/studyYear';
 import { useSiteData } from '../../context/SiteDataContext';
 import YearNote from '../YearNote';
-import { Button, Facts, Field, FormActions } from './AdminUI';
+import { Button, Field, FileButton, FormActions, Part } from './AdminUI';
 import { dueOfRow } from './useMembers';
 import { fmtShortDate, todayIst, rupees } from './memberHelpers';
 
@@ -64,7 +65,7 @@ export function AcceptPanel({ row, busy, onConfirm, onCancel }) {
   return (
     <>
       <div className="adm-fields adm-fields--3">
-        <Field label="Accepted on" type="date" {...set('acceptedAt')} />
+        <Field label="Accepted on" type="date" max={todayIst()} {...set('acceptedAt')} />
         <Field label="Expires on (blank = auto from plan)" type="date" {...set('expiresAt')} />
         <Field label="IETE HQ member ID (optional)" placeholder="e.g. ISF-2026-104" {...set('ieteMemberId')} />
       </div>
@@ -90,40 +91,131 @@ export function RejectPanel({ row, busy, onConfirm, onCancel }) {
   );
 }
 
-/** Everything the student wrote and uploaded. more: [[label, value]] to show with it. */
-export function Details({ row, more = [], busy, onDeleteAadhaar }) {
+export const PHOTOS = { passport: 'Passport size photo', aadhaarFront: 'Aadhaar front', aadhaarBack: 'Aadhaar back' };
+
+/** One photo of an application. With onChoose another can take its place: `chosen` is shown until it is saved. */
+export function Photo({ rec, slot, chosen, onChoose, showToast }) {
+  const [busy, setBusy] = useState(false);
+  const meta = rec.kyc?.[slot];
+  const label = PHOTOS[slot];
+  const saved = meta?.fileId && `/api/admin?action=kyc-file&id=${encodeURIComponent(rec.id)}&slot=${slot}&v=${encodeURIComponent(meta.fileId)}`;
+  const inDrive = !(slot !== 'passport' && rec.aadhaarPurgedAt) && meta?.webViewLink;
+  const choose = async (e) => {
+    const [file] = e.target.files;
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      onChoose(await prepareImage(file, 1280));
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="adm-id-photo">
+      <span className="adm-muted">{label}</span>
+      <div className="adm-id-photo-box">
+        {chosen || saved ? <img src={chosen || saved} alt={label} />
+          : inDrive ? null
+          : slot !== 'passport' && rec.aadhaarPurgedAt ? 'Deleted after review'
+          : slot === 'aadhaarBack' && rec.kyc?.aadhaarFront?.webViewLink ? 'Only one file was sent' : 'No photo uploaded'}
+        {chosen ? <span className="adm-id-photo-note adm-ok">New, not saved yet</span>
+          : inDrive && <a href={inDrive} target="_blank" rel="noopener noreferrer" className={`adm-link${saved ? ' adm-id-photo-note' : ''}`} aria-label={`Open in Drive: ${label}`}>Open in Drive</a>}
+      </div>
+      {onChoose && (
+        <FileButton size="sm" icon={ImageUp} accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={choose} aria-label={`${meta || chosen ? 'Replace' : 'Add'}: ${label}`}>
+          {busy ? 'One moment...' : meta || chosen ? 'Replace photo' : 'Add photo'}
+        </FileButton>
+      )}
+    </div>
+  );
+}
+
+/** Everything about an application, in the same groups as the form that corrects it (EditDetails.jsx). */
+export function Details({ row, busy, onDeleteAadhaar }) {
   const [showAadhaar, setShowAadhaar] = useState(false);
-  const { app } = row;
+  const { app, hqStatus } = row;
   const c = row.customer;
-  const doubt = yearDoubt(app);
   const hasAadhaar = app.kyc?.aadhaarFront || app.kyc?.aadhaarBack || c.aadharNumber;
+  const isAccepted = hqStatus === 'accepted';
+  const known = (items) => items.filter(([, value]) => value);
   return (
     <>
-      <Facts
+      <Part
+        title="Student"
         items={[
-          ['Name (SSC)', c.sscName || c.name],
-          ["Father's name", c.fatherName],
-          ['Date of birth', c.dob],
+          ['Full name', c.sscName || c.name],
           ['Roll number', c.rollNo],
-          ['Year of study today', yearText(row), doubt],
-          ['Branch and section', [c.branch, c.section && `Sec ${c.section}`].filter(Boolean).join(' · ')],
-          ['Contact number', c.phone],
-          ['Personal email', c.email],
-          ['Official email', c.officialEmail],
+          ['Year of study today', yearText(row), yearDoubt(app)],
+          ['Branch', c.branch],
+          ['Section', c.section],
+          ["Father's name", c.fatherName],
+          ['Date of birth', /^\d{4}-\d{2}-\d{2}$/.test(c.dob || '') ? fmtShortDate(c.dob) : c.dob],
           ['Wing', c.wing],
-          ['Plan', app.planName],
-          ['Amount and payment', [rupees(app.amount), app.paymentId, ...(app.topups || []).map((t) => `then ${rupees(t.amount)} ${t.paymentId}`)].filter(Boolean).join(' · ')],
-          ['Applied on', fmtShortDate(row.appliedAt)],
-          ...more.filter(([, value]) => value),
-          ...(c.tshirtSize ? [['T-shirt size', c.tshirtSize]] : []),
-          ...(c.formEmail ? [['Google account of the form', c.formEmail]] : []),
-          ...(c.otherEmails?.length ? [['Also signs in with', c.otherEmails.join(', ')]] : []),
-          ...(app.transactionId ? [['Transaction ID', app.transactionId]] : []),
-          ...(app.utr ? [['UTR', app.utr]] : []),
-          ...(app.adminNote ? [['Note', app.adminNote]] : []),
-          ['Name (Aadhaar)', c.aadharName],
+          ['T-shirt size', c.tshirtSize],
+          ...known([
+            ['Roll number before', app.rollNoBefore && `${app.rollNoBefore}, changed on ${fmtShortDate(app.rollNoChangedAt)}`],
+          ]),
+        ]}
+      />
+      <Part
+        title="Contact"
+        items={[
+          ['Phone', c.phone],
+          ['Email they sign in with', c.email],
+          ['Official email', c.officialEmail],
+          ...known([['Google account of the form', c.formEmail], ['Also signs in with', c.otherEmails?.join(', ')]]),
         ]}
       >
+        <div className="adm-wide">
+          <div className="adm-muted">Address</div>
+          <strong className="adm-wrap">{c.address || '—'}</strong>
+        </div>
+      </Part>
+      <Part
+        title="Membership"
+        items={[
+          ['Application ID', row.id],
+          ['Applied on', fmtShortDate(row.appliedAt)],
+          ...known([
+            ['In process since', hqStatus === 'in_process' && app.processingAt && fmtShortDate(app.processingAt)],
+            ['Accepted on', isAccepted && row.acceptedAt && fmtShortDate(row.acceptedAt)],
+            ['Valid until', isAccepted && row.expiresAt && fmtShortDate(row.expiresAt)],
+            ['Rejected on', hqStatus === 'rejected' && app.rejectedAt && fmtShortDate(app.rejectedAt)],
+            ['Reason shown to the student', hqStatus === 'rejected' && app.rejectionReason],
+          ]),
+          ['Plan', app.planName],
+          ['IETE HQ member ID', row.ieteMemberId],
+        ]}
+      >
+        {app.adminNote && (
+          <div className="adm-wide">
+            <div className="adm-muted">Note (only admins see it)</div>
+            <strong className="adm-wrap">{app.adminNote}</strong>
+          </div>
+        )}
+      </Part>
+      <Part
+        title="Payment"
+        items={[
+          [row.isPaid ? 'Amount paid' : 'Amount', rupees(app.amount)],
+          ...known([
+            ['Payment ID', app.paymentId !== app.utr && app.paymentId !== app.transactionId && app.paymentId],
+            ['UTR', app.utr],
+            ['Transaction ID', app.transactionId],
+            ['Paid later', app.topups?.map((t) => `${rupees(t.amount)} ${t.paymentId}`).join(', ')],
+          ]),
+        ]}
+      >
+        {app.paymentProof && (
+          <div>
+            <div className="adm-muted">Payment proof</div>
+            <a href={app.paymentProof} target="_blank" rel="noopener noreferrer" className="adm-link">Open in Drive</a>
+          </div>
+        )}
+      </Part>
+      <Part title="Aadhaar and photos" items={[['Name on the Aadhaar card', c.aadharName]]}>
         <div>
           <div className="adm-muted">Aadhaar number</div>
           <strong>{(showAadhaar && c.aadharNumber) || c.aadharMasked || '—'}</strong>
@@ -131,47 +223,10 @@ export function Details({ row, more = [], busy, onDeleteAadhaar }) {
             <button type="button" onClick={() => setShowAadhaar(!showAadhaar)} className="adm-link ml-2">{showAadhaar ? 'Hide' : 'Show'}</button>
           )}
         </div>
-        <div className="adm-wide">
-          <div className="adm-muted">Residential address</div>
-          <strong>{c.address || '—'}</strong>
+        <div className="adm-wide adm-id-photos">
+          {Object.keys(PHOTOS).map((slot) => <Photo key={slot} rec={app} slot={slot} />)}
         </div>
-        {app.paymentProof && (
-          <div className="adm-wide">
-            <div className="adm-muted">Payment proof</div>
-            <a href={app.paymentProof} target="_blank" rel="noopener noreferrer" className="adm-link">Open in Drive</a>
-          </div>
-        )}
-        {[
-          ['passport', 'Passport size photo'],
-          ['aadhaarFront', 'Aadhaar front'],
-          ['aadhaarBack', 'Aadhaar back'],
-        ].map(([slot, label]) => {
-          const meta = app.kyc?.[slot];
-          return (
-            <div key={slot}>
-              <div className="adm-card-head mb-1">
-                <span className="adm-muted">{label}</span>
-                {meta?.webViewLink && (
-                  <a href={meta.webViewLink} target="_blank" rel="noopener noreferrer" className="adm-link">Open in Drive</a>
-                )}
-              </div>
-              {meta?.fileId ? (
-                <img
-                  src={`/api/admin?action=kyc-file&id=${encodeURIComponent(row.id)}&slot=${slot}`}
-                  alt={label}
-                  className="w-full h-36 object-cover rounded-lg border border-slate-200 bg-white"
-                />
-              ) : (
-                <div className="w-full h-36 rounded-lg border border-dashed border-slate-200 bg-white flex items-center justify-center adm-muted">
-                  {slot !== 'passport' && app.aadhaarPurgedAt ? 'Deleted after review'
-                    : meta?.webViewLink ? 'Only in Google Drive'
-                    : slot === 'aadhaarBack' && app.kyc?.aadhaarFront?.webViewLink ? 'Only one file was sent' : 'No photo uploaded'}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </Facts>
+      </Part>
       {hasAadhaar && (
         <FormActions>
           <Button variant="danger" icon={Trash2} disabled={busy} onClick={onDeleteAadhaar}>Delete Aadhaar</Button>

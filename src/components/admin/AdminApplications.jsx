@@ -86,7 +86,7 @@ function TickedStudents({ list, ticked, store, canEmail }) {
           {open === 'in_process' && <p>They stay pending until IETE HQ answers. No email is sent.</p>}
           {open === 'accepted' && (
             <div className="adm-fields">
-              <Field label="Accepted on" type="date" value={acceptedAt} onChange={setAcceptedAt} />
+              <Field label="Accepted on" type="date" max={todayIst()} value={acceptedAt} onChange={setAcceptedAt} />
               <Field label="Expires on (blank = auto from plan)" type="date" value={expiresAt} onChange={setExpiresAt} />
             </div>
           )}

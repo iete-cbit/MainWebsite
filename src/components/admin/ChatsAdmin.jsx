@@ -126,20 +126,7 @@ function Students({ data, busy, act, setPlace }) {
                 onOpen={() => setOpenId(isOpen ? '' : person.id)}
               >
                 <div className="adm-panel adm-person">
-                  <OpenHead name={person.name} email={person.email} />
-                  {next && <p>{next}</p>}
-                  {now.state === 'no-email' && (
-                    <EmailBox person={person} busy={busy === person.id} label={data.emailWorks ? 'Save and invite' : 'Save'} onSave={(email) => saveEmail(person, email)} />
-                  )}
-                  {joined && (
-                    <Facts
-                      items={[
-                        ['Chats', `${now.chats}${now.waiting ? `, ${now.waiting} waiting for a reply` : ''}`],
-                        ['Told about new messages', now.popUps ? 'With pop-ups' : 'By email only'],
-                      ]}
-                    />
-                  )}
-                  <div className="adm-person-do">
+                  <OpenHead name={person.name} email={person.email}>
                     {!joined && now.state !== 'no-email' && (
                       <>
                         <Button
@@ -152,7 +139,19 @@ function Students({ data, busy, act, setPlace }) {
                       </>
                     )}
                     <Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'directory', item: person.id })} aria-label={`Edit ${person.name}`}>Edit person</Button>
-                  </div>
+                  </OpenHead>
+                  {next && <p>{next}</p>}
+                  {now.state === 'no-email' && (
+                    <EmailBox person={person} busy={busy === person.id} label={data.emailWorks ? 'Save and invite' : 'Save'} onSave={(email) => saveEmail(person, email)} />
+                  )}
+                  {joined && (
+                    <Facts
+                      items={[
+                        ['Chats', `${now.chats}${now.waiting ? `, ${now.waiting} waiting for a reply` : ''}`],
+                        ['Told about new messages', now.popUps ? 'With pop-ups' : 'By email only'],
+                      ]}
+                    />
+                  )}
                 </div>
               </PickRow>
             );

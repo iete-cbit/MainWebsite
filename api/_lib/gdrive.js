@@ -179,6 +179,26 @@ export async function getOrCreateStudentFolder(rollNo, studentName) {
   return created.id;
 }
 
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024; // photos are made smaller in the browser, to about 150-250 KB
+
+function matchesMagicBytes(buf, mimeType) {
+  if (buf.length < 12) return false;
+  if (mimeType === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (mimeType === 'image/png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+}
+
+/** A photo sent by the browser as a data URL: { mimeType, bytes }. Refuses anything that is not a photo. */
+export function photoFrom(dataUrl) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!match) throw httpError(400, 'Only JPEG, PNG, or WebP images are supported.');
+  const mimeType = match[1];
+  const bytes = Buffer.from(match[2], 'base64');
+  if (!bytes.length || bytes.length > MAX_PHOTO_BYTES) throw httpError(400, 'Image must be smaller than 3 MB.');
+  if (!matchesMagicBytes(bytes, mimeType)) throw httpError(400, 'The uploaded file is not a valid image.');
+  return { mimeType, bytes };
+}
+
 /** Uploads a private image file directly to Google Drive (or `.data/kyc/` in local dev). */
 export async function uploadKycFile({ slot, rollNo, studentName, mimeType, bytes }) {
   const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };

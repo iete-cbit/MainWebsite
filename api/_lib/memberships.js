@@ -6,16 +6,18 @@
  * the recruitment form and the interview. `saveMembership` is the one way to change them, so the copies
  * never say different things.
  */
-import { clean, httpError, inGroups, isEmail, makeId } from './http.js';
+import { clean, cleanUrl, httpError, inGroups, isEmail, makeId } from './http.js';
 import { sendMembershipDecisionEmail, sendRecordConfirmationEmails } from './brevo.js';
 import { getPublished, getRecentContent } from './content.js';
 import { deleteMember } from './deleteRecords.js';
 import { dueNote, setDue } from './dues.js';
-import { recruitmentRecordsOf, safeCustomer, syncInterviewWithMembership } from './interviews.js';
+import { deleteKycFile, formatAadhar, maskAadhar, photoFrom, uploadKycFile } from './gdrive.js';
+import { getSettings, recruitmentRecordsOf, roundKey, safeCustomer, syncInterviewWithMembership } from './interviews.js';
 import { computeMembershipValidity, correctAccount, emailsOn } from './memberAuth.js';
 import { KINDS, getRecord, saveRecord } from './records.js';
 import { hdel, hfind, hget, hgetall } from './store.js';
-import { byStudent, compareSigns, membershipDetails, nearIn, rollOf, signatureOf, signsOf } from '../../src/utils/duplicates.js';
+import { correctAnswers } from '../../src/utils/dhyuthi.js';
+import { byStudent, compareSigns, dayOf, membershipDetails, nearIn, rollOf, signatureOf, signsOf } from '../../src/utils/duplicates.js';
 import { membershipEnds } from '../../src/utils/plans.js';
 import { planMatchesYear } from '../../src/utils/pricing.js';
 import { STUDY_YEARS, rollYear, yearByRoll, yearIn } from '../../src/utils/studyYear.js';
@@ -40,6 +42,26 @@ export function parseFlexibleDate(value) {
   if (ymd) return atNoon(ymd[1], ymd[2], ymd[3]);
   const parsed = new Date(s);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+/** A day an admin typed. Refuses what cannot be right, such as year 0202. `what`: "they were accepted" */
+function dayFrom(value, what, { mayCome } = {}) {
+  const iso = parseFlexibleDate(value);
+  if (!iso || !/^20\d\d-/.test(iso)) throw httpError(400, `Enter the day ${what}.`);
+  if (!mayCome && dayOf(iso) > dayOf(Date.now())) throw httpError(400, `The day ${what} is still to come (${dateText(iso)}). Please check the date.`);
+  return iso;
+}
+
+const ACCEPTED = 'they were accepted';
+const ENDS = 'the membership ends';
+function refuseEndBefore(acceptedAt, expiresAt) {
+  if (dayOf(expiresAt) <= dayOf(acceptedAt)) throw httpError(400, `The membership has to end after the day ${ACCEPTED} (${dateText(acceptedAt)}).`);
+}
+
+/** For the dates typed when memberships are accepted. An empty one is today, or worked out from the plan. */
+export function checkDates({ acceptedAt, expiresAt }) {
+  const from = acceptedAt ? dayFrom(acceptedAt, ACCEPTED) : new Date().toISOString();
+  if (expiresAt) refuseEndBefore(from, dayFrom(expiresAt, ENDS, { mayCome: true }));
 }
 
 /* ------------------------------------------------------------------ Saving */
@@ -80,14 +102,15 @@ export function activeCopyOf(rec) {
 /**
  * Saves a membership, and its details everywhere else they are kept. The recruitment form and the
  * interview keep the year the student was in then, unless that year was corrected (`yearToo`).
+ * `gone`: emails taken off the membership, which must not stay in the copies.
  */
-export async function saveMembership(rec, { yearToo = false } = {}) {
+export async function saveMembership(rec, { yearToo = false, gone = [] } = {}) {
   const saved = await saveRecord(rec);
   const { year, ...details } = safeCustomer(saved.customer);
   const copies = await Promise.all([KINDS.recruitment, KINDS.interview].map((c) => hfind(c, 'candidateId', saved.applicationId || saved.id)));
   await Promise.all([
     ...(saved.kind === 'membership' && saved.hqStatus === 'accepted' ? [saveRecord(activeCopyOf(saved))] : []),
-    ...copies.flat().map((copy) => saveRecord({ ...copy, customer: { ...copy.customer, ...details, ...(yearToo && { year }) } })),
+    ...copies.flat().map((copy) => saveRecord({ ...copy, customer: { ...copy.customer, ...Object.fromEntries(gone.map((key) => [key, undefined])), ...details, ...(yearToo && { year }) } })),
   ]);
   return saved;
 }
@@ -245,13 +268,16 @@ export async function refuseSecondApplication({ email, rollNo }) {
 
 /* ------------------------------------------------------------------ Adding and correcting */
 
-const LENGTHS = { name: 100, rollNo: 30, year: 20, branch: 30, section: 20, phone: 20, email: 120, officialEmail: 120, fatherName: 100, dob: 20, address: 400 };
+const LENGTHS = {
+  name: 100, rollNo: 30, year: 20, branch: 30, section: 20, phone: 20, email: 120, officialEmail: 120, formEmail: 120, fatherName: 100, dob: 20, address: 400,
+  wing: 80, tshirtSize: 10, aadharName: 100,
+};
 
 function cleanDetails(input = {}) {
   const out = {};
   for (const [key, max] of Object.entries(LENGTHS)) if (input[key] !== undefined) out[key] = clean(input[key], max);
   for (const key of ['rollNo', 'section']) if (out[key]) out[key] = out[key].toUpperCase();
-  for (const key of ['email', 'officialEmail']) if (out[key]) out[key] = out[key].toLowerCase();
+  for (const key of ['email', 'officialEmail', 'formEmail']) if (out[key]) out[key] = out[key].toLowerCase();
   return out;
 }
 
@@ -314,9 +340,89 @@ export function planForYear(rec, plans) {
   if (rec.due?.planId === plan.id) delete rec.due;
 }
 
+/* What an admin can correct about the membership itself: texts with their longest length, and days */
+const TEXTS = { ieteMemberId: 60, adminNote: 500, rejectionReason: 300, utr: 60, transactionId: 60 };
+const DAYS = { appliedAt: 'they applied', processingAt: 'the application went to IETE HQ', acceptedAt: ACCEPTED, expiresAt: ENDS, rejectedAt: 'the application was rejected' };
+const ONLY_WHILE = { processingAt: 'in_process', acceptedAt: 'accepted', expiresAt: 'accepted', rejectedAt: 'rejected', rejectionReason: 'rejected' };
+const PAYMENT = ['amount', 'utr', 'transactionId', 'paymentProof'];
+const PAYMENT_WORDS = /^(OFFLINE|IMPORTED|GOOGLE FORM|)$/; // in the place of a payment ID when there is none
+
+/** Google Form answers and members added by hand: the website did not get their money itself. */
+const paidElsewhere = (rec) => !['live', 'simulator'].includes(rec.paymentMode);
+
+/** What changes on the membership with these corrections: { changes, ask }. The student's own details are not part of it. */
+function membershipChanges(rec, typed, plans) {
+  const changes = {};
+  const status = rec.kind === 'membership' ? rec.hqStatus || 'applied' : 'accepted';
+  const typedKeys = Object.keys(typed).filter((key) => typed[key] !== undefined);
+  if (typedKeys.some((key) => ONLY_WHILE[key] && ONLY_WHILE[key] !== status)) throw httpError(409, 'The status of this membership is another one now. Refresh this page.');
+  for (const [key, max] of Object.entries(TEXTS)) {
+    if (typed[key] !== undefined && clean(typed[key], max) !== String(rec[key] || '')) changes[key] = clean(typed[key], max);
+  }
+  if (typed.paymentProof !== undefined && cleanUrl(typed.paymentProof) !== (rec.paymentProof || '')) changes.paymentProof = cleanUrl(typed.paymentProof);
+  if (typed.amount !== undefined) {
+    const amount = Math.round(Number(typed.amount) * 100) / 100;
+    if (!(amount >= 0 && amount <= 1000000)) throw httpError(400, 'Enter the amount as a number.');
+    if (amount !== (Number(rec.amount) || 0)) changes.amount = amount;
+  }
+  if (typed.planId !== undefined && typed.planId !== (rec.planId || '')) {
+    const plan = plans.find((p) => p.id === typed.planId);
+    if (!plan) throw httpError(400, 'Choose a plan.');
+    Object.assign(changes, { planId: plan.id, planName: plan.name });
+  }
+  if ((changes.planId || PAYMENT.some((key) => changes[key] !== undefined)) && !isPaid(rec)) throw httpError(409, 'They have not paid yet. The plan and the payment can be corrected after that.');
+  if (PAYMENT.some((key) => changes[key] !== undefined) && !paidElsewhere(rec)) throw httpError(409, 'They paid on the website, so the payment is as Razorpay says and cannot be changed.');
+  if (changes.utr !== undefined || changes.transactionId !== undefined) {
+    const now = { ...rec, ...changes };
+    if (PAYMENT_WORDS.test(rec.paymentId || '') || [rec.utr, rec.transactionId].includes(rec.paymentId)) {
+      changes.paymentId = now.utr || now.transactionId || (PAYMENT_WORDS.test(rec.paymentId || '') ? rec.paymentId : 'OFFLINE');
+    }
+  }
+
+  const since = { ...rec, acceptedAt: rec.acceptedAt || rec.activatedAt };
+  for (const [key, what] of Object.entries(DAYS)) {
+    if (typed[key] === undefined || (key === 'expiresAt' && !typed[key])) continue;
+    const iso = parseFlexibleDate(typed[key]);
+    if (iso && dayOf(iso) === dayOf(since[key])) continue;
+    changes[key] = dayFrom(typed[key], what, { mayCome: key === 'expiresAt' });
+  }
+  if (status !== 'accepted') return { changes, ask: '' };
+
+  // The end follows the accepted day and the plan, unless somebody chose another one
+  const usual = (r) => membershipEnds(r.acceptedAt, r, plans);
+  const next = () => ({ ...since, ...changes });
+  const isUsual = !since.expiresAt || dayOf(since.expiresAt) === dayOf(usual(since));
+  if (typed.expiresAt === '' || (typed.expiresAt === undefined && isUsual && (changes.acceptedAt || changes.planId))) changes.expiresAt = usual(next());
+  if (!changes.acceptedAt && !changes.expiresAt) return { changes, ask: '' };
+  const { acceptedAt, expiresAt } = next();
+  refuseEndBefore(acceptedAt, expiresAt || usual(next()));
+  const ends = computeMembershipValidity(next()).isExpired && !computeMembershipValidity(since).isExpired;
+  return { changes, ask: ends ? `With these dates the membership ended on ${dateText(expiresAt)}, so they are not a member any more. Save it anyway?` : '' };
+}
+
+/** The other emails they sign in with, typed in one line. */
+function emailList(value) {
+  const list = [...new Set((Array.isArray(value) ? value : String(value || '').split(/[\s,;]+/)).map((email) => clean(email, 120).toLowerCase()).filter(Boolean))];
+  const wrong = list.find((email) => !isEmail(email));
+  if (wrong) throw httpError(400, `${wrong} is not a valid email.`);
+  return list.slice(0, 10);
+}
+
+/** Corrected answers of the recruitment form of this round. Returns the step that saves them, so nothing is saved when one is refused. */
+async function answersOf(candidateId, typed) {
+  const settings = await getSettings();
+  const id = `${roundKey(settings.round)}__${candidateId}`;
+  const form = await hget(KINDS.recruitment, id);
+  if (!form) throw httpError(404, 'Their recruitment form is not here any more. Refresh this page.');
+  const { answers, error } = correctAnswers(form.answers, settings.recruitment.questions, typed);
+  if (error) throw httpError(400, error);
+  return async () => saveRecord({ ...((await hget(KINDS.recruitment, id)) || form), answers });
+}
+
 /**
- * The admin corrects a student's details: { id, details, anyway }. `id` is a membership, or an Executive
- * Board member added by hand. Changes every copy, and the same mistake in their own account.
+ * The admin corrects anything about a student: { id, details, answers, anyway }. `id` is a membership, or an
+ * Executive Board member added by hand. `details` are their own and those of the membership, `answers` those
+ * of the recruitment form. Changes every copy, and the same mistake in their own account.
  * Answers { record, note } or, when something should be checked first, { ask }.
  */
 export async function editStudent(body) {
@@ -333,38 +439,76 @@ export async function editStudent(body) {
   if (changes.rollNo !== undefined && rollOf(changes.rollNo).length < 4) throw httpError(400, 'Enter their roll number.');
   if (changes.email !== undefined && !isEmail(changes.email)) throw httpError(400, 'Enter a valid email. They sign in with it.');
   if (changes.officialEmail && !isEmail(changes.officialEmail)) throw httpError(400, 'Enter a valid official email, or leave it empty.');
+  if (changes.formEmail && !isEmail(changes.formEmail)) throw httpError(400, 'Enter a valid email of the Google account, or leave it empty.');
   if (changes.year !== undefined && !STUDY_YEARS.includes(changes.year)) throw httpError(400, 'Choose the year of study.');
+  const typed = body.details || {};
+  if (typed.otherEmails !== undefined) {
+    const others = emailList(typed.otherEmails);
+    if (others.join() !== (before.otherEmails || []).join()) changes.otherEmails = others;
+  }
+  if (typed.aadharNumber !== undefined) {
+    const digits = String(typed.aadharNumber).replace(/\D/g, '');
+    if (digits.length !== 12) throw httpError(400, 'An Aadhaar number has 12 digits.');
+    if (rec?.kind !== 'membership' || rec.aadhaarPurgedAt) throw httpError(409, 'The Aadhaar details of this student were deleted, so there is no number to correct.');
+    if (formatAadhar(digits) !== before.aadharNumber) Object.assign(changes, { aadharNumber: formatAadhar(digits), aadharMasked: maskAadhar(digits) });
+  }
+  const plans = rec ? (await getPublished()).content.membershipPlans || [] : [];
+  const { changes: more, ask } = rec ? membershipChanges(rec, typed, plans) : { changes: {}, ask: '' };
+  const saveAnswers = Object.keys(body.answers || {}).length ? await answersOf(id, body.answers) : null;
   // Saving a year the roll number does not agree with means that it is right, so the lists stop pointing it out
   const says = rollYear(changes.rollNo ?? before.rollNo);
   const yearSure = says > 0 && says !== yearIn(changes.year ?? before.year);
-  if (!Object.keys(changes).length && (!rec || Boolean(rec.yearSure) === yearSure)) return { record: current };
+  if (!Object.keys({ ...changes, ...more }).length && !saveAnswers && (!rec || Boolean(rec.yearSure) === yearSure)) return { record: current };
+  const questions = [ask];
 
   if (rec && isPaid(rec) && isLive({ standing: standingOf(rec) }) && (changes.rollNo || changes.email)) {
     const others = (await loadMembers()).members.filter((m) => isLive(m) && idOf(m.rec) !== idOf(rec));
     const taken = changes.rollNo && others.find((m) => m.signs.roll === rollOf(changes.rollNo));
     if (taken) throw httpError(409, `${nameOf(taken.rec)} has this roll number already (${taken.rec.id}). If it is the same student, keep one of the two records and delete the other.`);
-    const shares = changes.email && !body.anyway && others.find((m) => emailsOn(m.rec).includes(changes.email));
-    if (shares) return { ask: `${nameOf(shares.rec)} has the same email. Whoever signs in with it sees both memberships. Save it anyway?` };
+    const shares = changes.email && others.find((m) => emailsOn(m.rec).includes(changes.email));
+    if (shares) questions.push(`${nameOf(shares.rec)} has the same email. Whoever signs in with it sees both memberships. Save it anyway?`);
   }
+  if (!body.anyway && questions.some(Boolean)) return { ask: questions.filter(Boolean).join('\n\n') };
 
   const emails = new Set([...emailsOn(current), ...[changes.email, changes.officialEmail].filter(Boolean)]);
   const put = (customer = {}) => ({ ...customer, ...changes, ...(changes.name && customer.sscName !== undefined && { sscName: changes.name }) });
   let record = current;
   if (rec) {
-    Object.assign(rec, { customer: put(rec.customer), checkedAt: now, yearSure });
+    // The year of study counts from the day they applied, so it must not move with a corrected day
+    if (more.appliedAt && !rec.yearSetAt) rec.yearSetAt = rec.appliedAt || rec.paidAt || rec.createdAt;
+    Object.assign(rec, more, { customer: put(rec.customer), checkedAt: now, yearSure });
+    if (more.acceptedAt && rec.kind === 'active_member') rec.activatedAt = more.acceptedAt;
     rememberAs(rec, [before]); // so that an uploaded sheet with the old roll number does not add them again
     if (changes.year) {
       rec.yearSetAt = now;
-      const plans = (await getPublished()).content.membershipPlans || [];
-      planForYear(rec, plans);
-      setDue(rec, plans);
+      if (!more.planId) planForYear(rec, plans);
     }
-    record = await saveMembership(rec, { yearToo: Boolean(changes.year) });
+    if (changes.year || (rec.due && (more.planId || more.amount !== undefined || more.appliedAt))) setDue(rec, plans);
+    const gone = ['formEmail', 'otherEmails'].filter((key) => changes[key] !== undefined && !changes[key].length);
+    record = await saveMembership(rec, { yearToo: Boolean(changes.year), gone });
   } else {
     [record] = await Promise.all(interviews.map((row) => saveRecord({ ...row, customer: put(row.customer) })));
   }
+  await saveAnswers?.();
   const notes = await Promise.all([...emails].map((email) => correctAccount(email, before, changes)));
   return { record, note: [changes.year && rec ? dueNote(rec) : '', ...notes].filter(Boolean).join(' ') };
+}
+
+/** The admin puts another photo in the place of the one the student sent: { id, slot, dataUrl }. The old one is deleted. */
+export async function replacePhoto({ id, slot, dataUrl }) {
+  if (!['passport', 'aadhaarFront', 'aadhaarBack'].includes(slot)) throw httpError(400, 'Invalid photo slot.');
+  const { rollNo, sscName, name } = (await getRecord('membership', id)).customer || {};
+  const uploaded = await uploadKycFile({ slot, rollNo, studentName: sscName || name, ...photoFrom(dataUrl) });
+  // Read again: sending the photo to Google Drive takes a while
+  const rec = await getRecord('membership', id);
+  const old = rec.kyc?.[slot];
+  if (slot !== 'passport' && rec.aadhaarPurgedAt) {
+    await deleteKycFile(uploaded).catch(() => {});
+    throw httpError(409, 'The Aadhaar details of this student were deleted, so there is no photo to replace.');
+  }
+  const record = await saveRecord({ ...rec, kyc: { ...rec.kyc, [slot]: { slot, ...uploaded } } });
+  if (old?.fileId) await deleteKycFile(old).catch(() => {});
+  return { record };
 }
 
 /* ------------------------------------------------------------------ Two records of one student */

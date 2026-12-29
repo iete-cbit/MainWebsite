@@ -129,6 +129,25 @@ export function validateAndCleanCustomAnswers(event, rawAnswers) {
   return { answers, error: '' };
 }
 
+/**
+ * An admin corrects answers somebody gave: { id: value }. The others stay as they are, also those to
+ * questions that are not asked any more. A question that was left open can stay open.
+ */
+export function correctAnswers(given = [], questions = [], changes = {}) {
+  const asked = normalizeCustomFields(questions);
+  let answers = [...given];
+  for (const [id, value] of Object.entries(changes || {})) {
+    const old = answers.find((a) => a.id === id);
+    const question = asked.find((q) => q.id === id) || (old && { ...old, options: [] });
+    if (!question) return { answers: given, error: 'This question is not asked any more. Refresh this page.' };
+    const { answers: [next], error } = validateAndCleanCustomAnswers({ customFields: [{ ...question, required: Boolean(question.required && old) }] }, { [id]: question.type === 'checkbox' ? String(value).toLowerCase() : value });
+    if (error) return { answers: given, error };
+    answers = old ? answers.flatMap((a) => (a === old ? next || [] : a)) : [...answers, ...(next ? [next] : [])];
+  }
+  const place = (a) => asked.findIndex((q) => q.id === a.id) + 1 || asked.length + 1;
+  return { answers: answers.sort((a, b) => place(a) - place(b)), error: '' };
+}
+
 export function dhyuthiToFestEvent(evt = {}) {
   const id = String(evt.id || '').trim();
   const title = String(evt.title || evt.name || '').trim();
