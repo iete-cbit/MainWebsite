@@ -43,8 +43,8 @@ export function useLive(ask, parts, on = true) {
   return { view, problem };
 }
 
-/** The interview room as a panel member may see it. */
-export const useRoom = (on) => useLive((seen, signal) => api(`/api/interview?action=room&seen=${seen}`, { signal }), [], on);
+/** The interview room as a panel member may see it. `inside` tells the server that they are in it. */
+export const useRoom = (on, inside) => useLive((seen, signal) => api(`/api/interview?action=room&seen=${seen}${inside ? '&inside=1' : ''}`, { signal }), [inside], on);
 
 /** Tells the server who this person is in the call. Without that the interview cannot start, so it tries again. */
 export async function report(action, body) {

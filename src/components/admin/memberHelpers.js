@@ -14,6 +14,9 @@ export function fmtSlot(iso) {
   });
 }
 
+/** They got an email with their interview time, or with an older one and the new one follows by itself. */
+export const isTold = (row) => Boolean(row.notifiedAt || row.toTell);
+
 export function fmtTime(iso) {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString('en-IN', {

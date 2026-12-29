@@ -27,13 +27,14 @@ import { DeleteTicked, useDelete } from './DeleteRecords';
 import FormUpload from './FormUpload';
 import { PanelCard } from './InterviewPanel';
 import InterviewRoomCard, { useInterviewRoom } from './InterviewRoomCard';
+import AutoTimes from './AutoTimes';
 import { AutoSchedule } from './InterviewSchedule';
 import RearrangeTimes from './RearrangeTimes';
 import RoundSettings from './RecruitmentSettings';
 import { StatusTicked } from './Status';
 import { ListTools, NothingFound, useArrange } from './ListTools';
 import { candidateFields } from './listFields';
-import { fmtSlot, studentWords, toCsv } from './memberHelpers';
+import { fmtSlot, isTold, studentWords, toCsv } from './memberHelpers';
 
 const IV_STATUS = {
   scheduled: ['Scheduled', 'info'],
@@ -216,14 +217,14 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
     closePanel();
     setRearranging(true);
   };
-  const rearrange = async (times, email) => {
+  const rearrange = async (times, { email, notEarlier }) => {
     const n = times.length;
-    const data = await runIv('rearrange', 'rearrange', { times }, `${n === 1 ? '1 new time' : `${n} new times`} saved.`);
+    const data = await runIv('rearrange', 'rearrange', { times, notEarlier }, `${n === 1 ? '1 new time' : `${n} new times`} saved.`);
     if (!data) return;
     setPicked(new Set());
     setRearranging(false);
     const ids = new Set(times.map((t) => t.id));
-    const toTell = data.candidates.filter((r) => ids.has(r.candidateId) && !r.notifiedAt && isAhead(r, data.settings.minutes));
+    const toTell = data.candidates.filter((r) => ids.has(r.candidateId) && !isTold(r) && isAhead(r, data.settings.minutes));
     if (email && toTell.length) await emailTimes(toTell.map((r) => r.candidateId));
   };
 
@@ -261,7 +262,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
       return;
     }
     const unschedules = to === '' && rows.every(isScheduled);
-    const told = to === '' ? rows.filter((r) => r.notifiedAt).length : 0;
+    const told = to === '' ? rows.filter(isTold).length : 0;
     const open = to === 'done' ? rows.filter((r) => openScorecards(board.panel || [], r.evaluations).length).length : 0;
     const question = [
       inside && `${inside.customer?.name} is in the interview room now and leaves the call.`,
@@ -282,7 +283,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   // Also members added by hand, who are not candidates and come first
   const onBoard = everyone.filter((r) => r.ebStatus === 'selected').sort((a, b) => (a.rank || 0) - (b.rank || 0));
   const ahead = (r) => isAhead(r, settings.minutes);
-  const notTold = interviews.filter((r) => ahead(r) && !r.notifiedAt);
+  const notTold = interviews.filter((r) => ahead(r) && !isTold(r));
   const toTell = canEmail ? notTold.length : 0;
 
   const bySlot = (a, b) => String(a.slotAt || '9').localeCompare(String(b.slotAt || '9'));
@@ -471,11 +472,12 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
           />
         </div>
       )}
-      {step === 'times' && !needing && toTell > 0 && (
+      {step === 'times' && !needing && settings && (
         <div className="adm-card">
-          <Task title={notTold.length === 1 ? '1 student does not know their time yet' : `${notTold.length} students do not know their time yet`} text="They see it on their dashboard, but got no email about it.">
+          <AutoTimes settings={settings} times={room?.times} canEmail={canEmail} busy={Boolean(busyKey)} runIv={runIv} />
+          {toTell > 0 && <Task title={notTold.length === 1 ? '1 student does not know their time yet' : `${notTold.length} students do not know their time yet`} text={`They see it on their dashboard, but got no email about it.${settings.autoTimes ? ' Without one nobody is moved to an earlier time.' : ''}`}>
             <Button variant="primary" icon={Send} disabled={Boolean(busyKey)} onClick={() => askToEmail(notTold)}>Email times ({notTold.length})</Button>
-          </Task>
+          </Task>}
         </div>
       )}
 

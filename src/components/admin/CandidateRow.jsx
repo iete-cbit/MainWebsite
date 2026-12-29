@@ -6,7 +6,7 @@ import EditDetails from './EditDetails';
 import { EvaluationSummary, FinalChoice, PanelSuggests } from './InterviewPanel';
 import { SlotEditor } from './InterviewSchedule';
 import { StatusSelect } from './Status';
-import { fmtShortDate, fmtSlot } from './memberHelpers';
+import { fmtShortDate, fmtSlot, isTold } from './memberHelpers';
 
 /** One candidate in Admin → EB recruitment: a short line, and everything else behind "Open". */
 
@@ -94,14 +94,16 @@ function Person({ row, part, setPart, board, interviews, runIv, busy, isBusy, ca
         <>
           {canTell && (
             <div className="adm-person-told">
-              <p className={row.notifiedAt ? '' : 'adm-warn'}>{row.notifiedAt ? 'They got an email with this time.' : 'They were not told this time by email yet.'}</p>
+              <p className={isTold(row) ? '' : 'adm-warn'}>
+                {row.toTell ? `They were told ${fmtSlot(row.notifiedSlot)}. The new time is emailed by itself.` : row.notifiedAt ? 'They got an email with their time.' : 'They were not told this time by email yet.'}
+              </p>
               <Button
                 size="sm"
                 icon={Send}
                 disabled={isBusy}
                 onClick={() => runIv(row.id, 'notify', { ids: [row.candidateId] }, (d) => (d.sent ? `Time emailed to ${c.name}.` : 'The email could not be sent. Please check the address.'))}
               >
-                {row.notifiedAt ? 'Email again' : 'Email time'}
+                {isTold(row) ? 'Email again' : 'Email time'}
               </Button>
             </div>
           )}
@@ -173,7 +175,10 @@ export default function CandidateRow({ row, step, placing, isCut, status, choice
           {(step === 'times' || step === 'interviews') && row.slotAt && <div><strong>{fmtSlot(row.slotAt)}</strong></div>}
           {step === 'times' && row.slotAt && firstPreference(row) && <div><span className="adm-muted">First preference:</span> {firstPreference(row)}</div>}
           {(step === 'times' || step === 'interviews') && row.slotAt && canTell && board.email && (
-            <div className={row.notifiedAt ? 'adm-muted' : 'adm-warn'}>{row.notifiedAt ? 'Time emailed' : 'Not emailed yet'}</div>
+            <div className={isTold(row) ? 'adm-muted' : 'adm-warn'}>{row.toTell ? `Told ${fmtSlot(row.notifiedSlot)}, new email follows` : row.notifiedAt ? 'Time emailed' : 'Not emailed yet'}</div>
+          )}
+          {(step === 'times' || step === 'interviews') && row.missed > 0 && !['done', 'in_progress'].includes(status) && (
+            <div className="adm-warn">{status === 'no_show' ? `Did not come ${row.missed} times` : row.missed === 1 ? 'Did not come in their turn, so they got a new time' : `Did not come ${row.missed} times, so they got a new time`}</div>
           )}
           {isOver && <div className="adm-warn">This time is over</div>}
           {(step === 'interviews' || step === 'board') && isCandidate && <Score row={row} all={cardCount} />}

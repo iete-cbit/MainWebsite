@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Evaluation, { EmptyCard } from './Evaluation';
@@ -32,11 +32,14 @@ function CallHelp({ moderator }) {
  * beside the video follows the candidate who is in the room, while the video itself is never touched.
  * It can be filled in from the moment they are let in until the moderator finishes the interview.
  */
-export default function PanelRoom({ home, room, problem, onLeave }) {
+export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
   const { person, form, teams, positions } = home;
   const [tab, setTab] = useState('desk'); // moderators: 'desk' | 'card'
   // After a refresh the browser may block the sound until something is pressed, so not then
   const [choice, setChoice] = useState(useLocation().state?.join === true && navigator.userActivation?.hasBeenActive !== false ? savedChoice : null);
+  useEffect(() => {
+    if (choice) onEnter();
+  }, [choice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!choice) {
     return (

@@ -23,7 +23,8 @@ export default function InterviewPage() {
   const navigate = useNavigate();
   const [home, setHome] = useState(null);
   const [problem, setProblem] = useState('');
-  const live = useRoom(Boolean(home?.person));
+  const [inside, setInside] = useState(false);
+  const live = useRoom(Boolean(home?.person), id === ROOM && inside);
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +87,7 @@ export default function InterviewPage() {
   if (id && !home.person) return <CandidateRoom key={id} id={id} />;
   // Also links to a single interview, from before there was one room for all
   if (id && id !== ROOM) return <Navigate to={`/interview/${ROOM}`} replace />;
-  if (id) return <PanelRoom home={home} room={live.view} problem={live.problem} onLeave={() => navigate(place)} />;
+  if (id) return <PanelRoom home={home} room={live.view} problem={live.problem} onEnter={() => setInside(true)} onLeave={() => { setInside(false); navigate(place); }} />;
   if (pathname !== place) return <Navigate to={place} replace />;
   return <Dashboard home={home} room={live.view} onReload={load} onSignOut={signOut} />;
 }

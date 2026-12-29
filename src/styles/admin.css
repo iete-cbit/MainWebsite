@@ -2814,7 +2814,7 @@ textarea.adm-input {
 .adm-rr-days .adm-rr-more { padding: 0.75rem; border-style: dashed; overflow: visible; }
 .adm-rr-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin: 0 -1.25rem -1.25rem; padding: 0.85rem 1.25rem; border-top: 1px solid var(--color-slate-200); border-radius: 0 0 1rem 1rem; background-color: #fff; font-size: 0.875rem; }
 .adm-rr-bar > p { flex: 1 1 14rem; }
-.adm-rr-buttons { display: grid; grid-template-columns: repeat(2, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+.adm-rr-buttons { display: grid; margin-left: auto; grid-template-columns: repeat(2, minmax(9.5rem, 1fr)); gap: 0.5rem; }
 @media (max-width: 40rem) {
   .adm-rr-start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .adm-rr-start > :is(span, .adm-btn) { grid-column: 1 / -1; }
@@ -2952,7 +2952,7 @@ textarea.adm-input {
   .adm-hub-subfilters > .adm-btn, .adm-sched-plan > .adm-btn { width: 100%; }
   .adm-pickbar { bottom: 0.5rem; padding: 0.6rem; }
   .adm-pickbar > p { justify-content: space-between; width: 100%; }
-  .adm-toast:has(~ .adm-shell .adm-pickbar) { bottom: 12.5rem; }
+  .adm-toast:has(~ .adm-shell .adm-pickbar) { bottom: 14.5rem; }
 }
 /* Small phones: buttons side by side fit without their pictures, or in two lines */
 @media (max-width: 23.75rem) {

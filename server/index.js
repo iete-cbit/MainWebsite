@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getPublished } from '../api/_lib/content.js';
+import { followTimes } from '../api/_lib/interviewRoom.js';
 import { pageMeta } from '../src/utils/siteLayout.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -183,4 +184,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`CBIT IETE server listening on http://0.0.0.0:${PORT}`);
+  // Interview times also change because time passes, when nobody has a page open
+  followTimes();
+  setInterval(followTimes, 60 * 1000).unref();
 });

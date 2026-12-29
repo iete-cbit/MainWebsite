@@ -3,6 +3,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { CARDS, officialForm } from '../../utils/interviewPanel';
 import { Button, Field, FormActions, Tabs } from './AdminUI';
 import CustomFieldsEditor from './CustomFieldsEditor';
+import { InterviewDays } from './InterviewSchedule';
 
 /** What stays the same for a whole round: seats, times, the recruitment form and the scorecards. */
 export default function RoundSettings({ settings, runIv, busy, onClose }) {
@@ -27,6 +28,9 @@ export default function RoundSettings({ settings, runIv, busy, onClose }) {
           round: form.round,
           minutes: form.minutes,
           gap: form.gap,
+          dayStart: form.dayStart,
+          dayEnd: form.dayEnd,
+          offDays: form.offDays,
           ebSeats: form.ebSeats,
           positions: form.positions.split('\n'),
           callServer: form.callServer,
@@ -50,6 +54,9 @@ export default function RoundSettings({ settings, runIv, busy, onClose }) {
         <Field label="Executive Board seats" type="number" min="1" max="200" {...set('ebSeats')} note="Nobody can be added once all of them are taken." />
         <Field label="Minutes per interview" type="number" min="5" max="120" {...set('minutes')} />
         <Field label="Minutes between interviews" type="number" min="0" max="60" {...set('gap')} note="For the panel to decide the marks and the position." />
+        <Field label="First interview of a day at" type="time" required {...set('dayStart')} />
+        <Field label="Finish by" type="time" required {...set('dayEnd')} />
+        <InterviewDays className="adm-wide" offDays={form.offDays} onChange={(offDays) => setForm({ ...form, offDays })} />
         <Field label="Positions on the Executive Board" rows={6} {...set('positions')} note="One on each line. The panel chooses from these on the scorecards, and you do in step 4." />
         <Field
           label="Video call server"

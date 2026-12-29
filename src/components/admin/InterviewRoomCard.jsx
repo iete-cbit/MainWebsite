@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleDashed, Copy, UserCheck, Video } from 'lucide-react';
 import { api } from '../../utils/api';
+import { dayNumber } from '../../utils/interviewPlan';
 import { Badge, Button, FormActions, Task } from './AdminUI';
+import { lastChange } from './AutoTimes';
 import { useAddress } from './QrCodes';
 import { fmtTime } from './memberHelpers';
 
@@ -11,7 +13,8 @@ const TELL_EVERY = 15000;
 
 /**
  * Who is in the interview room and who waits, up to date while this page is open. `onChange` hears when
- * an interview starts or is finished, or an evaluation was saved, because the list has changed then.
+ * an interview starts or is finished, an evaluation was saved, or times changed by themselves, because the
+ * list has changed then.
  * With a new `list` it looks again at once, as the admin may have taken someone out of the room.
  */
 export function useInterviewRoom(on, onChange, list) {
@@ -28,7 +31,7 @@ export function useInterviewRoom(on, onChange, list) {
       const next = await api('/api/admin?action=interview-room').catch(() => null);
       if (!current || !next) return;
       const { active } = next;
-      const now = active ? `${active.interviewId} ${active.cards.filter((c) => c.saved).map((c) => c.team)}` : 'nobody';
+      const now = [next.times.moved?.at, active ? `${active.interviewId} ${active.cards.filter((c) => c.saved).map((c) => c.team)}` : 'nobody'].join(' ');
       if (!before.current) before.current = now;
       else if (before.current !== now && Date.now() - told.current > TELL_EVERY) {
         told.current = Date.now();
@@ -73,6 +76,7 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
   const address = useAddress('/interview/room');
   const { active, queue = [], moderators = [] } = room || {};
   const waiting = queue.filter((q) => q.here);
+  const moved = room?.times.moved;
   const names = panel.filter((p) => moderators.includes(p.id)).map((p) => p.name);
   const copy = async () => {
     try {
@@ -109,6 +113,7 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
           }}
         />
       )}
+      {moved && dayNumber(moved.at) === dayNumber(Date.now()) && <p className="adm-muted">Times changed by themselves: {lastChange(moved)}.</p>}
       {room && !active && !waiting.length && <p className="adm-muted">Nobody is in the room or waiting right now.</p>}
       {room && (active || waiting.length > 0) && (
         <div className="adm-room-now">

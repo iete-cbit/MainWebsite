@@ -118,6 +118,14 @@ export default function CandidateRoom({ id }) {
   if (ENDS[state]) return <Message title={ENDS[state][0]}><p>{ENDS[state][1]}</p></Message>;
 
   const time = `${dayOf(view.slotAt)}, ${timeOf(view.slotAt)}`;
+  if (here && state === 'early') {
+    return (
+      <Message title="Your interview has a new time">
+        <p><strong>{time}</strong></p>
+        <p>It was moved. You can close this page and come back then. The waiting room opens at {timeOf(view.opensAt)}.</p>
+      </Message>
+    );
+  }
   if (here) {
     return (
       <Message title="You are in the waiting room" back={false}>

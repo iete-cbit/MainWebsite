@@ -3,7 +3,7 @@ import { CalendarClock, X } from 'lucide-react';
 import { dayNumber, momentOn, planInterviews } from '../../utils/interviewPlan';
 import { firstPreference } from '../../utils/recruitment';
 import { Button, Field } from './AdminUI';
-import { problemWith } from './InterviewSchedule';
+import { NotEarlier, problemWith } from './InterviewSchedule';
 import { fmtDay, fmtSlot, fmtTime, fromIstInput } from './memberHelpers';
 import { leaveOk, useUnsaved } from './unsaved';
 
@@ -33,6 +33,7 @@ export default function RearrangeTimes({ rows, inRoom, ticked, settings, canEmai
   const [moreDays, setMoreDays] = useState([]);
   const [start, setStart] = useState({ date: '', time: settings.dayStart });
   const [email, setEmail] = useState(canEmail);
+  const [notEarlier, setNotEarlier] = useState(false);
   const top = useRef(null);
   // In braces: newer browsers return a promise, which React would take for something to run at the end
   useEffect(() => { top.current.scrollIntoView(); }, []);
@@ -217,11 +218,12 @@ export default function RearrangeTimes({ rows, inRoom, ticked, settings, canEmai
             {changes.size > 0 && canEmail && (
               <label className="adm-check"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> Email them the new time</label>
             )}
+            {changes.size > 0 && <NotEarlier settings={settings} checked={notEarlier} onChange={setNotEarlier}>They cannot come earlier</NotEarlier>}
             <div className="adm-rr-buttons">
               <Button disabled={!changes.size || busy} onClick={() => setMoves(new Map())}>Undo all</Button>
               <Button
                 variant="primary" icon={CalendarClock} disabled={!changes.size || busy}
-                onClick={() => onSave([...changes].map(([id, { at, minutes }]) => ({ id: people.find((r) => r.id === id).candidateId, slotAt: new Date(at).toISOString(), minutes })), email && canEmail)}
+                onClick={() => onSave([...changes].map(([id, { at, minutes }]) => ({ id: people.find((r) => r.id === id).candidateId, slotAt: new Date(at).toISOString(), minutes })), { email: email && canEmail, notEarlier })}
               >
                 Save new times
               </Button>

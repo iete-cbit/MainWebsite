@@ -24,6 +24,21 @@ export function problemWith({ start, minutes, gap, time, until, offDays }) {
   return '';
 }
 
+/** The days of the week with interviews. `offDays` are those without. */
+export function InterviewDays({ offDays, onChange, className = '' }) {
+  return (
+    <fieldset className={`adm-sched-days ${className}`}>
+      <legend className="adm-label">Interview days</legend>
+      {WEEK.map(([name, day]) => (
+        <label key={day} className="adm-check">
+          <input type="checkbox" checked={!offDays.includes(day)} onChange={(e) => onChange(e.target.checked ? offDays.filter((d) => d !== day) : [...offDays, day])} />
+          {name}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 const students = (n) => (n === 1 ? '1 student' : `${n} students`);
 const clockOf = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
@@ -148,19 +163,7 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
             <Field label="Minutes in between" type="number" min="0" max="60" required title="For the panel to decide the marks and the position" {...set('gap')} />
             <Field label="Finish by" type="time" required {...set('until')} />
           </div>
-          <fieldset className="adm-sched-days">
-            <legend className="adm-label">Interview days</legend>
-            {WEEK.map(([name, day]) => (
-              <label key={day} className="adm-check">
-                <input
-                  type="checkbox"
-                  checked={!form.offDays.includes(day)}
-                  onChange={(e) => setForm({ ...form, offDays: e.target.checked ? form.offDays.filter((d) => d !== day) : [...form.offDays, day] })}
-                />
-                {name}
-              </label>
-            ))}
-          </fieldset>
+          <InterviewDays offDays={form.offDays} onChange={(offDays) => setForm({ ...form, offDays })} />
         </div>
       )}
       <div className="adm-sched-order">
@@ -214,11 +217,19 @@ export function AutoSchedule({ settings, chosen, ticked, scheduled, canEmail, bu
   );
 }
 
+/** Only while times change by themselves: this one may become later then, but not earlier. */
+export function NotEarlier({ settings, checked, onChange, children }) {
+  return settings.autoTimes && (
+    <label className="adm-check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {children}</label>
+  );
+}
+
 /** The time of one interview. `others` are all interviews, to warn about two at the same time. */
 export function SlotEditor({ row, others, settings, canEmail, runIv, busy, emailTimes, onDone }) {
   const [when, setWhen] = useState(row.slotAt ? toIstInput(row.slotAt) : '');
   const [minutes, setMinutes] = useState(row.minutes || settings.minutes);
   const [email, setEmail] = useState(canEmail);
+  const [notEarlier, setNotEarlier] = useState(Boolean(row.earliest));
   const id = row.candidateId;
 
   const from = when ? new Date(fromIstInput(when)).getTime() : NaN;
@@ -226,7 +237,7 @@ export function SlotEditor({ row, others, settings, canEmail, runIv, busy, email
 
   const save = async (e) => {
     e.preventDefault();
-    const out = await runIv(row.id, 'schedule', { id, slotAt: fromIstInput(when), minutes }, 'Interview time saved.');
+    const out = await runIv(row.id, 'schedule', { id, slotAt: fromIstInput(when), minutes, notEarlier }, 'Interview time saved.');
     if (!out) return;
     onDone();
     // Not when nothing changed and they were told already, or when the time is over
@@ -247,6 +258,7 @@ export function SlotEditor({ row, others, settings, canEmail, runIv, busy, email
           Email the student this time
         </label>
       )}
+      <NotEarlier settings={settings} checked={notEarlier} onChange={setNotEarlier}>The student cannot come earlier than this</NotEarlier>
       <FormActions onCancel={onDone}>
         {row.slotAt && (
           <Button

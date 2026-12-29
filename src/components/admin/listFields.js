@@ -8,6 +8,7 @@ import { meetingGroup, meetingStage, STAGE_WORDS } from '../../utils/meetings';
 import { missingDetails } from '../../utils/people';
 import { planDuration } from '../../utils/plans';
 import { firstAnswer, firstPreference, teamIn } from '../../utils/recruitment';
+import { isTold } from './memberHelpers';
 
 /**
  * What every list of the admin panel can be sorted and filtered by (see utils/arrange.js). The values are
@@ -55,7 +56,7 @@ export function candidateFields(rows, { statusOf, statuses, noTime, boardStatuse
     choice('plan', 'Plan', (r) => r.member?.planName || r.planName),
     date('slot', 'Interview time', (r) => r.slotAt, { up: true }),
     choice('status', 'Interview status', (r) => (r.recruitment ? statusOf(r) : ''), { choices: statuses, none: noTime }),
-    yesNo('told', 'Time by email', (r) => r.slotAt && r.notifiedAt, ['Emailed', 'Not emailed']),
+    yesNo('told', 'Time by email', (r) => r.slotAt && isTold(r), ['Emailed', 'Not emailed']),
     number('score', 'Score', (r) => r.score),
     number('cards', 'Scorecards saved', (r) => new Set((r.evaluations || []).map((e) => e.forTeam)).size),
     number('rank', 'Rank', (r) => r.rank, { up: true, ways: ['Best first', 'Last first'] }),

@@ -53,7 +53,6 @@ import {
   saveSettings as saveInterviewSettings,
   loadBoard,
   boardView,
-  scheduleOne,
   emailTimes,
   updateRow,
   saveEvaluationAsAdmin,
@@ -68,7 +67,7 @@ import {
   acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
-import { rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
+import { followTimes, rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
 import { personIdOf, setStatus } from './_lib/statuses.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
@@ -274,7 +273,7 @@ export default route(async (req, res) => {
     const job = action.slice('interview-'.length);
     let out = null;
     if (job === 'settings') await saveInterviewSettings(body.settings || {});
-    else if (job === 'schedule') await (Array.isArray(body.ids) ? scheduleAsAdmin : scheduleOne)(settings, body);
+    else if (job === 'schedule') await scheduleAsAdmin(settings, body);
     else if (job === 'rearrange') await rearrangeAsAdmin(settings, body);
     else if (job === 'status') await setStatusAsAdmin(settings, body);
     else if (job === 'update') await updateRow(settings, body);
@@ -291,6 +290,7 @@ export default route(async (req, res) => {
       }
       out = await emailTimes(settings, body.ids, portalUrl(req));
     } else throw httpError(400, 'Unknown interview action.');
+    followTimes();
     return sendJson(res, 200, { ...(await interviewBoard()), ...out });
   }
 

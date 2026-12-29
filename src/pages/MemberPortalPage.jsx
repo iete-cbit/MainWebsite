@@ -1537,8 +1537,36 @@ function FeedbackCard({ passes }) {
   );
 }
 
+/** The interview as it is now: its time can change by itself while the page is open. */
+function useInterviewNow(interview) {
+  const [fresh, setFresh] = useState(null);
+  const id = interview.status === 'scheduled' && decodeURIComponent(interview.joinUrl.split('/').pop());
+  useEffect(() => {
+    setFresh(null);
+    if (!id) return undefined;
+    let current = true;
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = await api('/api/interview?action=wait', { method: 'POST', body: { id, here: false } }).catch(() => null);
+      if (!current || !now) return;
+      const { state, slotAt, minutes, opensAt } = now;
+      if (opensAt) setFresh({ slotAt, minutes, opensAt });
+      else if (state === 'finished' || state === 'missed') setFresh({ status: state === 'finished' ? 'done' : 'no_show', joinUrl: '' });
+    };
+    const timer = setInterval(look, 60000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      current = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [id, interview]);
+  return { ...interview, ...fresh };
+}
+
 /** The Executive Board interview: when it is, the Join button, and later the result. */
-function InterviewCard({ interview }) {
+function InterviewCard({ interview: loaded }) {
+  const interview = useInterviewNow(loaded);
   const { desk } = useSiteData().siteData.siteDetails;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1607,6 +1635,7 @@ function InterviewCard({ interview }) {
             </div>
           )}
           <ul className="mp-iv-tips">
+            <li>Your time can still change when other interviews are shorter or longer. This page always shows the present one.</li>
             <li>Use a phone or laptop with a camera and microphone, from a quiet place.</li>
             <li>The waiting room opens in a new tab. Allow the camera and microphone when your browser asks.</li>
             <li>You can enter the waiting room once the first interview of that day starts. Be there 10 minutes before your time at the latest.</li>

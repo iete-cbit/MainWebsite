@@ -24,7 +24,8 @@ import { sendInterviewInviteEmail } from './brevo.js';
 import {
   CARDS, DEFAULT_POSITIONS, SHARED, TEAM_NAMES, cardName, interviewPanel, marksOf, maxOf, officialForm, openScorecards, topChoice, waitOpensAt,
 } from '../../src/utils/interviewPanel.js';
-import { busyTimes, isAhead, minutesOf, planInWindows, planInterviews, timeOfDay, windowProblem } from '../../src/utils/interviewPlan.js';
+import { busyTimes, dayNumber, isAhead, minutesOf, planInWindows, planInterviews, timeOfDay, windowProblem } from '../../src/utils/interviewPlan.js';
+import { CHANCES } from './interviewFlow.js';
 import { DEFAULT_QUESTIONS, firstPreference } from '../../src/utils/recruitment.js';
 import { rollOf } from '../../src/utils/duplicates.js';
 import { planNameOf } from '../../src/utils/plans.js';
@@ -51,6 +52,8 @@ export const DEFAULT_SETTINGS = {
   // Optional: whether first preferences have a time of the day of their own, and which: [{ team, from, to }]
   byTeam: false,
   teamTimes: [],
+  // Times follow the interviews by themselves: earlier, later, or on another day (see interviewFlow.js)
+  autoTimes: true,
   positions: DEFAULT_POSITIONS,
   // Who lets candidates in and finishes each interview; empty for the usual ones (see moderatorsOf)
   moderators: [],
@@ -70,6 +73,17 @@ export const DEFAULT_SETTINGS = {
     { id: 'ideas', label: 'Ideas for the chapter', max: 10 },
   ],
 };
+
+/**
+ * Whatever changes an interview that is saved already happens one after the other. So nobody saves an old
+ * copy over a time that was changed in the meantime.
+ */
+let last = Promise.resolve();
+export function inTurn(work) {
+  const mine = last.then(work);
+  last = mine.catch(() => {});
+  return mine;
+}
 
 const STATUSES = ['', 'scheduled', 'done', 'no_show', 'skipped'];
 const EB_STATUSES = ['', 'selected', 'not_selected'];
@@ -164,6 +178,7 @@ export async function saveSettings(input = {}) {
     Object.assign(next, cleanTimetable(input, current));
   }
   if (input.byTeam !== undefined) next.byTeam = Boolean(input.byTeam);
+  if (input.autoTimes !== undefined) next.autoTimes = Boolean(input.autoTimes);
   if (input.teamTimes !== undefined) next.teamTimes = mergeTeamTimes(current.teamTimes, input.teamTimes);
   if (input.moderators !== undefined) {
     next.moderators = [...new Set((Array.isArray(input.moderators) ? input.moderators : []).map((id) => clean(id, 80)).filter(Boolean))].slice(0, 20);
@@ -369,13 +384,17 @@ export async function getCandidate(settings, candidateId) {
 export const startInterview = (row) => saveRow({ ...row, startedAt: row.startedAt || new Date().toISOString() });
 export const finishInterview = (row, by) => saveRow({ ...row, status: 'done', finishedAt: new Date().toISOString(), finishedBy: by });
 
-/** Gives a row its interview time, or takes it away when there is no `ms`. */
-function setSlot(row, ms, minutes) {
+/**
+ * The admin gives a row its interview time, or takes it away when there is no `ms`.
+ * notEarlier: by itself this time may only become later, for a student who cannot come before
+ */
+function setSlot(row, ms, minutes, notEarlier = false) {
   const slotAt = ms ? new Date(ms).toISOString() : '';
   const isNew = row.slotAt !== slotAt;
   // The student has to be told about any change
-  if (isNew || row.minutes !== minutes) row.notifiedAt = '';
+  if (isNew || row.minutes !== minutes) Object.assign(row, { notifiedAt: '', toTell: false, missed: 0 });
   row.slotAt = slotAt;
+  row.earliest = notEarlier ? slotAt : '';
   if (!ms) {
     if (row.status === 'scheduled') row.status = '';
     return row;
@@ -388,6 +407,35 @@ function setSlot(row, ms, minutes) {
     Object.assign(row, { status: 'scheduled', startedAt: row.startedAt || new Date().toISOString(), finishedAt: '', finishedBy: '' });
   }
   return row;
+}
+
+// A student hears about another time by email when it differs this much from the one they were told
+const TELL_MS = 15 * 60 * 1000;
+const isFarOff = (a, b) => dayNumber(a) !== dayNumber(b) || Math.abs(new Date(a) - new Date(b)) >= TELL_MS;
+
+/**
+ * Saves the times that changed by themselves: `moves` is Map(row => ms), and `missed` whoever did not come
+ * in their turn. `toTell` marks those who know an older time by email, and have to get this one.
+ */
+export async function saveMoves({ moves, missed }) {
+  const now = new Date().toISOString();
+  for (const [row, ms] of moves) {
+    const isOtherDay = dayNumber(ms) !== dayNumber(row.slotAt);
+    if (row.notifiedAt || row.toTell) {
+      row.notifiedSlot = row.notifiedSlot || row.slotAt;
+      row.toTell = isFarOff(ms, row.notifiedSlot);
+      row.notifiedAt = row.toTell ? '' : row.notifiedAt || now;
+    }
+    row.slotAt = new Date(ms).toISOString();
+    if (isOtherDay) row.earliest = '';
+  }
+  const rows = new Set(moves.keys());
+  if (missed) {
+    missed.missed = (missed.missed || 0) + 1;
+    rows.delete(missed);
+    rows.add(missed.missed < CHANCES ? missed : { ...inStatus(missed, 'no_show'), missed: missed.missed });
+  }
+  await inGroups([...rows], 10, saveRow);
 }
 
 function someOf(ids) {
@@ -450,12 +498,13 @@ export async function scheduleMany(settings, { ids, start, minutes, gap = 0, unt
   if (until) await saveSettings({ ...day, ...(byTeam !== undefined && { byTeam }), ...(byTeam && { teamTimes }) });
 }
 
-export async function scheduleOne(settings, { id, slotAt, minutes }) {
+/** One interview by hand. Without `slotAt` its time is taken away. */
+export async function scheduleOne(settings, { id, slotAt, minutes, notEarlier }) {
   const row = await getCandidate(settings, id);
   if (!slotAt) return saveRow(setSlot(row, 0, row.minutes));
   const ms = new Date(slotAt).getTime();
   if (!Number.isFinite(ms)) throw httpError(400, 'Pick a valid date and time.');
-  return saveRow(setSlot(row, ms, cleanLength(minutes || row.minutes || settings.minutes)));
+  return saveRow(setSlot(row, ms, cleanLength(minutes || row.minutes || settings.minutes), Boolean(notEarlier)));
 }
 
 const nameOf = (row) => row.customer?.name || row.candidateId;
@@ -463,9 +512,9 @@ const nameOf = (row) => row.customer?.name || row.candidateId;
 /**
  * Gives many candidates other times at once: `times` is [{ id, slotAt, minutes }]. Two can swap, because
  * only the end result counts: nobody may be at the same time as somebody else then. One wrong time refuses
- * them all. `busyId` is who is in the interview room now.
+ * them all. `busyId` is who is in the interview room now, and `notEarlier` as in setSlot.
  */
-export async function rearrange(settings, { times }, busyId = '') {
+export async function rearrange(settings, { times, notEarlier }, busyId = '') {
   const list = Array.isArray(times) ? times : [];
   const rows = await loadBoard(settings);
   const chosen = candidatesIn(rows, list.map((t) => t?.id));
@@ -477,7 +526,7 @@ export async function rearrange(settings, { times }, busyId = '') {
     const ms = new Date(list[i].slotAt || NaN).getTime();
     if (!Number.isFinite(ms)) throw httpError(400, `Pick a time for ${nameOf(row)}.`);
     if (ms + minutes * 60000 < Date.now()) throw httpError(400, `The new time of ${nameOf(row)} is already over. Pick a later one.`);
-    setSlot(row, ms, minutes);
+    setSlot(row, ms, minutes, Boolean(notEarlier));
   });
   const taken = rows.flatMap((row) => busyTimes([row], settings.minutes).map((time) => ({ ...time, row }))).sort((a, b) => a.from - b.from);
   taken.forEach((a, i) => {
@@ -504,12 +553,27 @@ export async function emailTimes(settings, ids, portalUrl) {
       minutes: row.minutes || settings.minutes,
       round: settings.round,
       portalUrl,
+      canMove: settings.autoTimes,
     });
-    if (ok) await saveRow({ ...row, notifiedAt: new Date().toISOString(), notifiedSlot: row.slotAt });
+    if (ok) await inTurn(() => noteTold(row));
     else failed.push(nameOf(row));
   });
   return { sent: due.length - failed.length, failed };
 }
+
+/** They know this time now, unless it was changed again while the email was on its way. */
+async function noteTold({ id, slotAt }) {
+  const row = await hget(KINDS.interview, id);
+  if (!row) return;
+  const isTold = row.slotAt === slotAt || (row.toTell && !isFarOff(row.slotAt, slotAt));
+  await saveRow({ ...row, notifiedSlot: slotAt, ...(isTold && { notifiedAt: new Date().toISOString(), toTell: false }) });
+}
+
+/** Their email could not be sent, so the admin has to tell them. */
+export const giveUpTelling = (id) => inTurn(async () => {
+  const row = await hget(KINDS.interview, id);
+  if (row?.toTell) await saveRow({ ...row, toTell: false });
+});
 
 const seatsTaken = (rows) => rows.filter((r) => r.ebStatus === 'selected').length;
 
@@ -533,6 +597,7 @@ function inStatus(row, status) {
     finishedBy: over ? row.finishedBy || 'Admin' : '',
     // Someone with marks counts as interviewed, so that statusOf keeps to this status
     startedAt: row.evaluations.length ? row.startedAt || now : '',
+    missed: 0,
   };
 }
 
@@ -557,7 +622,9 @@ export async function setStatuses(settings, { ids, status, ebStatus }) {
 }
 
 /** Someone's post and team on the Executive Board, or a note about them. */
-export async function updateRow(settings, { id, patch = {} }) {
+export const updateRow = (settings, change) => inTurn(() => changeRow(settings, change));
+
+async function changeRow(settings, { id, patch = {} }) {
   const row = rowIn(await loadBoard(settings), id);
   for (const [key, value] of Object.entries(patch)) {
     if (key === 'ebRole') {
@@ -672,7 +739,9 @@ export async function deleteEvaluation(settings, input) {
  * Of one round, or of every round when their membership is deleted. The form goes last, so a delete
  * that stops halfway leaves them in the list and can be pressed again.
  */
-export async function deleteRecruitmentOf(candidateId, round = '') {
+export const deleteRecruitmentOf = (candidateId, round = '') => inTurn(() => deleteAllOf(candidateId, round));
+
+async function deleteAllOf(candidateId, round) {
   let deleted = 0;
   for (const [collection, records] of await recruitmentOf(candidateId)) {
     const mine = records.filter((r) => !round || r.round === round);
@@ -708,7 +777,9 @@ export async function deleteCandidates(settings, ids) {
  * Gives the seats to the highest scores and marks everyone else who was scored as not selected.
  * Board members without a score, such as those added by hand, keep their seat.
  */
-export async function selectTop(settings, seats) {
+export const selectTop = (settings, seats) => inTurn(() => giveSeats(settings, seats));
+
+async function giveSeats(settings, seats) {
   const n = Math.floor(Number(seats) || settings.ebSeats);
   if (n < 1 || n > 200) throw httpError(400, 'Executive Board seats must be between 1 and 200.');
   const rows = await loadBoard(settings);
@@ -727,7 +798,9 @@ export async function selectTop(settings, seats) {
 }
 
 /** Gives everyone selected the team and the position with the most votes, where they have none yet. */
-export async function assignTeams(settings) {
+export const assignTeams = (settings) => inTurn(() => fillTeams(settings));
+
+async function fillTeams(settings) {
   const rows = (await loadBoard(settings)).filter((r) => r.ebStatus === 'selected' && r.evaluations.length && !(r.team && r.ebRole));
   const filled = rows.map((row) => ({
     ...row,
@@ -825,11 +898,9 @@ export async function studentInterview(email) {
 }
 
 /** Keeps an interview record in step when a membership's email or HQ decision changes. */
-export async function syncInterviewWithMembership(
-  appId,
-  { rejected = false, rejectionReason = '', restored = false } = {}
-) {
-  if (!appId) return null;
+export const syncInterviewWithMembership = (appId, change = {}) => (appId ? inTurn(() => keepInStep(appId, change)) : null);
+
+async function keepInStep(appId, { rejected = false, rejectionReason = '', restored = false }) {
   const settings = await getSettings();
   const id = `${roundKey(settings.round)}__${appId}`;
   const rec = await hget(KINDS.interview, id);

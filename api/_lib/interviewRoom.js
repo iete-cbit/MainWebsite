@@ -17,20 +17,27 @@
  *   pen       { to: personId, at }: who the shared scorecard was handed to (see sharedCardWith)
  *   panel     { personId: [who they are in the call] }, to notice anybody who does not belong there
  *   out       those in the call who must leave it
+ *   heldOn    the last day (dayNumber) somebody was let in, and freeAt since when nobody is in the room
+ *   moved     { at, count, days }: the last time interview times changed by themselves, and how many of them to another day
+ *   idle      { day, n }: how many interview days in a row passed without the panel
  */
 import crypto from 'node:crypto';
 import { clean, httpError, makeId } from './http.js';
 import { getJSON, hdel, hfind, hget, hset, swapJSON } from './store.js';
 import { KINDS } from './records.js';
-import { provenEmails } from './chat.js';
+import { provenEmails, siteOrigin } from './chat.js';
 import { remember, touch, whenChanged } from './live.js';
+import { brevoConfigured } from './brevo.js';
+import { followInterviews } from './interviewFlow.js';
 import {
-  DRAFTS, WAITING, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, owesFee, ownsRow, rearrange, roundKey, saveEvaluation,
-  scheduleMany, setStatuses, sharedId, startInterview,
+  DRAFTS, WAITING, emailTimes, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, giveUpTelling, inTurn, loadBoard, owesFee, ownsRow,
+  rearrange, roundKey, saveEvaluation, saveMoves, scheduleMany, scheduleOne, setStatuses, sharedId, startInterview,
 } from './interviews.js';
 import { aboutCandidate, evaluationView, ownEvaluation, whoIs } from './panel.js';
 import { getRecentContent } from './content.js';
 import { SHARED, interviewPanel, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
+import { dayNumber, momentOn } from '../../src/utils/interviewPlan.js';
+import { firstPreference } from '../../src/utils/recruitment.js';
 
 // The page of a waiting candidate asks again every 20 seconds at most
 const HERE_MS = 45 * 1000;
@@ -62,17 +69,9 @@ async function changeRoom(settings, change) {
   throw httpError(503, 'Too many changes at the same moment. Please try again.');
 }
 
-/** What decides about marks and candidates happens one after the other, so nothing slips in between. */
-let last = Promise.resolve();
-function inTurn(work) {
-  const mine = last.then(work);
-  last = mine.catch(() => {});
-  return mine;
-}
-
 /** After an interview: the candidate's place is free, their password is no longer valid and they must be gone. */
 const withoutCandidate = (room) => ({
-  ...room, active: null, key: secret(), out: [...room.out, room.active?.jid].filter(Boolean).slice(-20),
+  ...room, active: null, freeAt: Date.now(), key: secret(), out: [...room.out, room.active?.jid].filter(Boolean).slice(-20),
 });
 
 /* ------------------------------------------------------------------ What everybody's page shows */
@@ -195,14 +194,21 @@ function panelView(now, panel, person) {
 }
 
 /** The room as a panel member sees it, once it differs from what their page shows already. */
-export async function panelRoom(req, res, seen) {
+export async function panelRoom(req, res, seen, inside) {
   const { person, emails } = await whoIs(req, { recent: true });
   if (!person) throw httpError(emails.length ? 403 : 401, 'This room is for the interview panel. Candidates join from their own dashboard.');
-  return whenChanged(res, seen, async () => panelView(await look(), interviewPanel(await getRecentContent()), person));
+  followNowAndThen();
+  return whenChanged(res, seen, async () => {
+    const [now, content] = await Promise.all([look(), getRecentContent()]);
+    const view = panelView(now, interviewPanel(content), person);
+    if (inside && view.moderator) atDesk();
+    return view;
+  });
 }
 
 /** The same for the admin panel, without the call. */
 export async function roomForAdmin() {
+  followNowAndThen();
   const [now, content] = await Promise.all([look(), getRecentContent()]);
   const panel = interviewPanel(content);
   return {
@@ -210,6 +216,7 @@ export async function roomForAdmin() {
     active: activeOf(now, panel),
     queue: queueOf(now),
     moderators: moderatorsOf(panel, now.settings.moderators).map((p) => p.id),
+    times: { moved: now.room.moved || null, paused: isPaused(now.room) },
   };
 }
 
@@ -241,9 +248,10 @@ function candidateView(now, interviewId, here) {
   if (row.status === 'no_show') return { ...about, state: 'missed' };
   if (!slotAt || row.status !== 'scheduled') return { state: 'none' };
   const opens = waitOpensAt(slotAt, [...rows.values()]);
-  if (Date.now() < opens) return { ...about, state: 'early', opensAt: new Date(opens).toISOString() };
+  const opensAt = new Date(opens).toISOString();
+  if (Date.now() < opens) return { ...about, opensAt, state: 'early' };
   if (Date.now() > waitClosesAt(slotAt, minutes)) return { ...about, state: 'over' };
-  return { ...about, state: here ? 'waiting' : 'open' };
+  return { ...about, opensAt, state: here ? 'waiting' : 'open' };
 }
 
 /**
@@ -265,7 +273,10 @@ export async function waitingRoom(req, res, { id, here, page, seen }) {
       id: row.id, kind: 'interview_wait', round: row.round, candidateId: row.candidateId, page: clean(page, 40),
       since: known ? before.since : now, seenAt: now, createdAt: known ? before.createdAt : new Date(now).toISOString(),
     });
-    if (!known) touch();
+    if (!known) {
+      touch();
+      followTimes(); // their turn may be sooner now that they are here
+    }
   }
   return whenChanged(res, seen, async () => candidateView(await look(), row.id, inside));
 }
@@ -347,10 +358,13 @@ export async function admit(req, { id }) {
       if (room.active) throw httpError(409, `${room.active.name} is in the room. Finish that interview first.`);
       return {
         ...room,
+        heldOn: dayNumber(Date.now()),
+        idle: null,
         active: { interviewId: row.id, candidateId: row.candidateId, name, visit: secret(), state: 'admitted', admittedAt: new Date().toISOString(), admittedBy: person.name },
       };
     });
     if (!row.startedAt) await startInterview(row);
+    followTimes();
     return { ok: true };
   });
 }
@@ -368,6 +382,7 @@ export async function letLeave(req, { interviewId }) {
     if (active.state !== 'in') throw httpError(409, `${active.name} is not in the call.`);
     return { ...withoutCandidate(room), active: { ...active, state: 'left', jid: '' } };
   }));
+  followTimes();
   return { ok: true };
 }
 
@@ -386,6 +401,7 @@ export async function finish(req, { interviewId }) {
       return withoutCandidate(room);
     });
     await clearUp(row.id);
+    followTimes();
     return { ok: true };
   });
 }
@@ -404,16 +420,139 @@ export function setStatusAsAdmin(settings, body) {
     const isChanged = (room) => changed.has(room?.active?.interviewId);
     if (isChanged(await readRoom(settings))) await changeRoom(settings, (room) => (isChanged(room) ? withoutCandidate(room) : room));
     if (body.status === 'done') for (const id of changed) await clearUp(id);
+    followTimes();
   });
 }
 
-/** The admin gives many students their times at once, new ones or other ones. Nobody in the room is moved. */
+/** The admin sets times. Then they follow the interviews again, also when that was paused. */
+const setTimes = (settings, set) => inTurn(async () => {
+  const room = await readRoom(settings);
+  await set(room?.active?.interviewId);
+  if (room?.idle) await changeRoom(settings, (now) => ({ ...now, idle: null }));
+});
+
+/** One student gets a time, or many at once. Nobody in the room is moved. */
 export const scheduleAsAdmin = (settings, body) =>
-  inTurn(async () => scheduleMany(settings, body, (await readRoom(settings))?.active?.interviewId));
+  setTimes(settings, (inside) => (Array.isArray(body.ids) ? scheduleMany(settings, body, inside) : scheduleOne(settings, body)));
 
 /** The admin gives many interviews other times. Whoever is in the room keeps theirs. */
-export const rearrangeAsAdmin = (settings, body) =>
-  inTurn(async () => rearrange(settings, body, (await readRoom(settings))?.active?.interviewId));
+export const rearrangeAsAdmin = (settings, body) => setTimes(settings, (inside) => rearrange(settings, body, inside));
+
+/* ------------------------------------------------------------------ Times follow the interviews */
+
+// After so many interview days in a row without the panel, times wait for the admin or for the next interview
+const IDLE_DAYS = 2;
+const isPaused = (room) => (room.idle?.n || 0) >= IDLE_DAYS && room.idle.day < dayNumber(Date.now()) && !sitsThere();
+
+// Since when a moderator has the room open, and when their page asked last
+let desk = { since: 0, seenAt: 0 };
+function atDesk() {
+  const now = Date.now();
+  desk = { since: now - desk.seenAt < HERE_MS ? desk.since : now, seenAt: now };
+}
+
+const sitsThere = () => Date.now() - desk.seenAt < HERE_MS;
+
+/** What interviewFlow.js says about these rows at this moment. */
+function flowOf(rows, { settings, room, waits }) {
+  const { active } = room;
+  const now = active && rows.find((r) => r.id === active.interviewId);
+  return followInterviews({
+    line: rows.filter((r) => r.recruitment && r.slotAt && r.status === 'scheduled' && r.id !== active?.interviewId),
+    active: active && { startedAt: active.joinedAt || active.admittedAt, minutes: now?.minutes || settings.minutes, hasLeft: active.state === 'left' },
+    freeSince: !active && sitsThere() ? Math.max(desk.since, room.freeAt || 0) : 0,
+    isHere: (r) => isHere(waits.get(r.id)),
+    held: room.heldOn === dayNumber(Date.now()),
+    canTell: (r) => brevoConfigured() && Boolean(r.notifiedAt || r.toTell),
+    windowOf: (r) => settings.byTeam && settings.teamTimes.find((t) => t.team === firstPreference(r)),
+    day: settings,
+  });
+}
+
+/** Gives every interview that is still to come the time it can really have now. */
+async function moveTimes() {
+  const seen = await look();
+  if (!seen.settings.autoTimes || isPaused(seen.room)) return;
+  const isNeeded = ({ moves, missed }) => moves.size > 0 || Boolean(missed);
+  // The rows that are in memory tell whether it is worth reading everything
+  if (!isNeeded(flowOf([...seen.rows.values()].map((r) => ({ ...r, recruitment: { answers: r.answers } })), seen))) return;
+  await inTurn(async () => {
+    const settings = await getSettings();
+    const room = await readRoom(settings);
+    if (!room || !settings.autoTimes) return;
+    const flow = flowOf(await loadBoard(settings), { settings, room, waits: seen.waits });
+    if (!isNeeded(flow)) return;
+    const moves = [...flow.moves].map(([row, at]) => ({ from: dayNumber(row.slotAt), to: dayNumber(at) }));
+    await saveMoves(flow);
+    // A day that passed without the panel
+    const lost = Math.max(0, ...moves.filter((m) => m.to > m.from && m.from <= dayNumber(Date.now())).map((m) => m.from));
+    const isIdle = lost > 0 && room.heldOn !== lost && !room.active && !sitsThere();
+    await changeRoom(settings, (r) => ({
+      ...r,
+      ...(moves.length > 0 && { moved: { at: new Date().toISOString(), count: moves.length, days: moves.filter((m) => m.to !== m.from).length } }),
+      ...(isIdle && r.idle?.day !== lost && { idle: { day: lost, n: (r.idle?.n || 0) + 1 } }),
+    }));
+  });
+}
+
+// interview and time → how often its email was tried, and when
+const tries = new Map();
+const TRIES = 3;
+
+/**
+ * Emails those whose time changed by itself. Whoever comes today, or should have, is told at once. The
+ * others get one email when the interviews of today are over, as their time may change again until then.
+ */
+async function tellMoved() {
+  const { settings, room, rows } = await look();
+  const all = [...rows.values()].filter((r) => r.status === 'scheduled' && r.slotAt);
+  if (!brevoConfigured() || !all.some((r) => r.toTell)) return;
+  const now = Date.now();
+  const isToday = (time) => Boolean(time) && dayNumber(time) === dayNumber(now);
+  const isGoingOn = now < momentOn(dayNumber(now), settings.dayEnd) && (Boolean(room.active) || all.some((r) => isToday(r.slotAt)));
+  const tryOf = (r) => tries.get(`${r.id} ${r.slotAt}`) || { n: 0, at: 0 };
+  const due = all.filter((r) => r.toTell && (!isGoingOn || isToday(r.slotAt) || isToday(r.notifiedSlot)) && now - tryOf(r).at > tryOf(r).n * 5 * 60 * 1000);
+  const [lost, next] = [due.filter((r) => tryOf(r).n >= TRIES), due.filter((r) => tryOf(r).n < TRIES)];
+  for (const row of lost) await giveUpTelling(row.id);
+  if (!next.length) return;
+  next.forEach((r) => tries.set(`${r.id} ${r.slotAt}`, { n: tryOf(r).n + 1, at: now }));
+  await emailTimes(settings, next.map((r) => r.candidateId), `${siteOrigin({ headers: {} }, await getRecentContent())}/login`);
+}
+
+let following = null;
+let again = false;
+
+/**
+ * Lets the times follow the interviews. It runs after everything that happens in the room, and every
+ * minute, because time passes too. Nobody has to wait for it, and one that is asked for meanwhile comes next.
+ */
+export function followTimes() {
+  if (following) {
+    again = true;
+    return following;
+  }
+  following = (async () => {
+    do {
+      again = false;
+      try {
+        await moveTimes();
+        await tellMoved();
+      } catch (err) {
+        console.error('[interview times]', err);
+      }
+    } while (again);
+    following = null;
+  })();
+  return following;
+}
+
+/** The same while somebody looks at the room, for a server without a timer of its own. */
+let lookedAt = 0;
+function followNowAndThen() {
+  if (Date.now() - lookedAt < 60 * 1000) return;
+  lookedAt = Date.now();
+  followTimes();
+}
 
 /** For a candidate who never came in, or lost the connection: back to the waiting room. Saved marks stay. */
 export async function sendBack(req, { interviewId }) {
@@ -422,6 +561,7 @@ export async function sendBack(req, { interviewId }) {
     mustBeActive(room, interviewId);
     return withoutCandidate(room);
   }));
+  followTimes();
   return { ok: true };
 }
 
