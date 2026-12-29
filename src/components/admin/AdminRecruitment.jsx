@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpDown,
   CalendarClock,
+  CalendarX2,
   CheckCircle2,
   ClipboardCheck,
   Download,
@@ -138,6 +139,9 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const room = useInterviewRoom(Boolean(board) && step !== 'board', load, board);
 
   const closePanel = () => setPanel({ id: '', part: '' });
+  useEffect(() => {
+    if (!picked.size) setAgain(false);
+  }, [picked]);
   /** Another list: nobody is ticked or open there. */
   const fresh = () => {
     setPicked(new Set());
@@ -241,8 +245,11 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
     return r.status === 'scheduled' && room?.queue.some((q) => q.interviewId === r.id && q.here) ? 'waiting' : r.status;
   };
   const haveTime = interviews.filter((r) => STILL_OPEN.includes(statusOf(r)));
+  const isScheduled = (r) => Boolean(r.slotAt) && STILL_OPEN.includes(statusOf(r));
   const saveStatus = async (rows, body, okMsg) => {
-    if (await runIv(rows.length === 1 ? rows[0].id : 'bulk', 'status', { ids: rows.map((r) => r.candidateId), ...body }, okMsg)) setPicked(new Set());
+    if (!(await runIv(rows.length === 1 ? rows[0].id : 'bulk', 'status', { ids: rows.map((r) => r.candidateId), ...body }, okMsg))) return;
+    setPicked(new Set());
+    if (body.status === '' && rows.length === haveTime.length) setTimesView(''); // nobody is left in that list
   };
   /** Any status of the interview by hand, for one or many. Whoever is in the interview room then leaves it. */
   const setStatus = (rows, to) => {
@@ -254,6 +261,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
       showToast(`Set a new time below, and ${name} is Scheduled.`);
       return;
     }
+    const unschedules = to === '' && rows.every(isScheduled);
     const told = to === '' ? rows.filter((r) => r.notifiedAt).length : 0;
     const open = to === 'done' ? rows.filter((r) => openScorecards(board.panel || [], r.evaluations).length).length : 0;
     const question = [
@@ -261,8 +269,9 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
       to === '' && rows.some((r) => r.slotAt) && `${one ? 'The interview time is' : 'Their interview times are'} taken away.${told ? ` ${one ? 'They were' : `${told} of them were`} told the old time by email, and get a new email when you set another time.` : ''}`,
       open > 0 && (one ? 'Not every scorecard is saved. Afterwards only you can add marks, under Scorecards.' : `${open} of them do not have every scorecard yet. Afterwards only you can add marks, under Scorecards.`),
     ].filter(Boolean).join(' ');
-    if (question && !window.confirm(`Change ${name} to "${IV_CHOICES.find(([id]) => id === to)[1]}"? ${question}`)) return;
-    saveStatus(rows, { status: to }, `${name}: ${IV_CHOICES.find(([id]) => id === to)[1]}.`);
+    const words = IV_CHOICES.find(([id]) => id === to)[1];
+    if (question && !window.confirm(`${unschedules ? `Unschedule ${name}?` : `Change ${name} to "${words}"?`} ${question}`)) return;
+    saveStatus(rows, { status: to }, unschedules ? `${name} unscheduled.` : `${name}: ${words}.`);
   };
   const setBoardStatus = (rows, to) => {
     const name = rows.length === 1 ? rows[0].customer?.name : `${rows.length} people`;
@@ -297,6 +306,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const needing = step === 'times' && times === 'need';
   const ticked = visible.filter((r) => picked.has(r.id));
   const toPlan = needing ? (ticked.length ? ticked : visible) : again ? [...ticked].sort(byForm).reverse() : [];
+  const timed = ticked.filter(isScheduled);
   const showsTimes = (step === 'times' && !needing) || (step === 'interviews' && (ivSub === 'all' || ivSub === 'scheduled'));
 
   const unfinished = ranked.filter((r) => openScorecards(board?.panel || [], r.evaluations).length > 0).length;
@@ -607,9 +617,10 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
           {needing && <Button size="sm" variant="primary" icon={CalendarClock} onClick={showPlanner}>Give a time ({ticked.length})</Button>}
           {step === 'board'
             ? <StatusTicked count={ticked.length} choices={EB_CHOICES} disabled={Boolean(busyKey)} onPick={(to) => setBoardStatus(ticked, to)} />
-            : <StatusTicked count={ticked.length} choices={IV_CHOICES.filter(([id]) => !(needing && (id === '' || id === 'scheduled')))} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />}
+            : <StatusTicked count={ticked.length} choices={IV_CHOICES.filter(([id]) => !(step === 'times' && id === '') && !(needing && id === 'scheduled'))} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />}
           {step === 'times' && !needing && <Button size="sm" icon={CalendarClock} disabled={Boolean(busyKey)} title="Give them new times by themselves, also by first preference" onClick={() => { setAgain(true); showPlanner(); }}>Plan again ({ticked.length})</Button>}
           {showsTimes && <Button size="sm" icon={ArrowUpDown} disabled={Boolean(busyKey)} onClick={openRearranging}>Rearrange times ({ticked.length})</Button>}
+          {showsTimes && <Button size="sm" icon={CalendarX2} disabled={!timed.length || Boolean(busyKey)} title="Take their interview time away" onClick={() => setStatus(timed, '')}>Unschedule ({timed.length})</Button>}
           {showsTimes && canEmail && (
             <Button size="sm" icon={Send} disabled={!ticked.some(ahead) || Boolean(busyKey)} onClick={() => askToEmail(ticked.filter(ahead))}>Email times ({ticked.filter(ahead).length})</Button>
           )}
