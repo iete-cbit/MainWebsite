@@ -6,7 +6,7 @@ import InterviewRoom, { TimeLeft } from './InterviewRoom';
 import Lobby, { savedChoice } from './Lobby';
 import ModeratorDesk from './ModeratorDesk';
 import SharedCard from './SharedCard';
-import { post, report } from './useRoom';
+import { passwordRefused, post, report } from './useRoom';
 
 /** Help for a call that does not open. Only a moderator can move everyone to a new one. */
 function CallHelp({ moderator }) {
@@ -90,7 +90,7 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
       key={`${call.server}/${call.room}`}
       joined={{ call, name: person.name, title: person.title, role: person.isHead ? 'head' : 'panel' }}
       choice={choice}
-      lock={{ key: call.key, keeper: true, out: room.out }}
+      lock={{ key: call.key, keeper: true, out: room.out, onRefused: () => passwordRefused() }}
       onJoined={(jid) => report('here', { jid })}
       onLeave={onLeave}
       title={active ? `Interview: ${active.name}` : 'Interview room'}

@@ -46,6 +46,9 @@ export function useLive(ask, parts, on = true) {
 /** The interview room as a panel member may see it. `inside` tells the server that they are in it. */
 export const useRoom = (on, inside) => useLive((seen, signal) => api(`/api/interview?action=room&seen=${seen}${inside ? '&inside=1' : ''}`, { signal }), [inside], on);
 
+/** The call does not take the password this page has. The server then makes a new one for everybody. */
+export const passwordRefused = (who = {}) => post('refused', who).catch(() => {});
+
 /** Tells the server who this person is in the call. Without that the interview cannot start, so it tries again. */
 export async function report(action, body) {
   for (let i = 0; i < 20; i += 1) {

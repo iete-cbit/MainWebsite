@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { dayOf, timeOf } from './candidateParts';
 import InterviewRoom from './InterviewRoom';
 import Lobby from './Lobby';
-import { post, report, useLive } from './useRoom';
+import { passwordRefused, post, report, useLive } from './useRoom';
 
 const DASHBOARD = '/login';
 
@@ -91,7 +91,7 @@ export default function CandidateRoom({ id }) {
         key={`${where.server}/${where.room}/${visit}`}
         joined={{ call: where, name: view.name, title: 'Candidate', role: 'candidate' }}
         choice={choice}
-        lock={{ key: where.key }}
+        lock={{ key: where.key, onRefused: () => passwordRefused({ id, visit }) }}
         over={state !== 'admitted'}
         onJoined={(jid) => report('in', { id, visit, jid })}
         onLeave={() => {

@@ -20,7 +20,7 @@
  * moderators who press Admit at the same moment cannot let in two people:
  *   id        the Meeting ID, the same for the whole round. Each candidate has an Interview ID of their
  *             own (the id of their `interview` record), and every evaluation is saved under that.
- *   room, key where the call is on the video server, and its password
+ *   room, key where the call is on the video server, and its password; keyAt since when it is that one
  *   active    { interviewId, candidateId, name, visit, state: 'admitted' | 'in' | 'left', joinedAt, jid } or null
  *   pen       { to: personId, at }: who the shared scorecard was handed to (see sharedCardWith)
  *   panel     { personId: [who they are in the call] }, to notice anybody who does not belong there
@@ -61,7 +61,8 @@ const isHere = (wait) => Boolean(wait) && Date.now() - wait.seenAt < HERE_MS;
 
 /* ------------------------------------------------------------------ The room */
 
-const newCall = () => ({ room: `CBIT-IETE-Interviews-${secret()}`, key: secret(), panel: {}, out: [] });
+const newKey = () => ({ key: secret(), keyAt: Date.now() });
+const newCall = () => ({ room: `CBIT-IETE-Interviews-${secret()}`, ...newKey(), panel: {}, out: [] });
 const newRoom = (key) => ({ id: makeId('ROOM'), round: key, ...newCall(), active: null, createdAt: new Date().toISOString() });
 
 const readRoom = (settings) => getJSON(roomKey(roundKey(settings.round)));
@@ -82,7 +83,7 @@ async function changeRoom(settings, change) {
 }
 
 /** These must leave the call, and the password they know is no longer valid. */
-const without = (room, jids) => ({ ...room, key: secret(), out: [...room.out, ...jids].filter(Boolean).slice(-40) });
+const without = (room, jids) => ({ ...room, ...newKey(), out: [...room.out, ...jids].filter(Boolean).slice(-40) });
 
 /** After an interview: the candidate's place is free and they must be gone. */
 const withoutCandidate = (room) => ({ ...without(room, [room.active?.jid]), active: null, freeAt: Date.now() });
@@ -737,6 +738,30 @@ export async function renewCall(req) {
     active: room.active && { ...room.active, jid: '' },
     guests: Object.fromEntries(Object.entries(room.guests || {}).map(([id, guest]) => [id, { ...guest, jid: '' }])),
   })));
+  return { ok: true };
+}
+
+// So long the pages of the panel may take to give the call a new password
+const KEY_SETTLES_MS = 8000;
+
+/**
+ * The call has another password than this page: somebody on the panel with a slow connection may have set an
+ * older one late. With a new one, which all pages of the panel then set, everybody has the same again.
+ */
+export async function passwordRefused(req, { id, visit, key }) {
+  const settings = await getSettings();
+  let mayBeIn = () => true;
+  if (visit) {
+    const { row } = await ownInterview(req, id);
+    mayBeIn = ({ active }) => active?.interviewId === row.id && active.visit === visit && active.state !== 'left';
+  } else if (key) {
+    const guestId = guestIdOf(id);
+    mayBeIn = (room) => isLink(room, key) && letInToday(room, guestId);
+  } else await panelMember(req);
+  await inTurn(() => changeRoom(settings, (room) => {
+    if (!mayBeIn(room)) throw httpError(409, 'The panel has not let you in yet.');
+    return Date.now() - (room.keyAt || 0) < KEY_SETTLES_MS ? room : { ...room, ...newKey() };
+  }));
   return { ok: true };
 }
 

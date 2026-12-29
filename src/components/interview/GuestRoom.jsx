@@ -5,7 +5,7 @@ import { Message, useScreenOn } from './CandidateRoom';
 import GuestName, { NAME_NEEDED, useGuestName } from './GuestName';
 import InterviewRoom from './InterviewRoom';
 import Lobby from './Lobby';
-import { post, report, useLive } from './useRoom';
+import { passwordRefused, post, report, useLive } from './useRoom';
 
 const PLACE = 'interview-guest';
 const LINK = /^#key=(.+)$/;
@@ -83,7 +83,7 @@ export default function GuestRoom() {
         key={`${call.server}/${call.room}`}
         joined={{ call, name: view.name || name, title: 'Guest', role: 'visitor' }}
         choice={choice}
-        lock={{ key: call.key }}
+        lock={{ key: call.key, onRefused: () => passwordRefused({ key, id }) }}
         over={state !== 'in'}
         onJoined={(jid) => report('guest-in', { key, id, jid })}
         onLeave={() => {

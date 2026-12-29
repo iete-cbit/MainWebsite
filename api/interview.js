@@ -4,6 +4,7 @@
  *   GET  room | draft         the room as it is now (answers once it changed), what was typed on a scorecard so far
  *   POST wait | leave | in    the candidate: waiting room, closed the page, is in the call
  *   POST guest | guest-leave | guest-in   the same for a guest, with the link the admin shares
+ *   POST refused              somebody who may be in the call: it does not take their password
  *   POST here | evaluate | draft | hand-over         the panel
  *   POST admit | let-leave | finish | back | new-call | let-guest-in | guest-out   its moderators
  *   POST link | logout                               (signing in is part of /api/member)
@@ -16,7 +17,7 @@ const SIGN_IN = { link: panel.panelUseLink, logout: panel.panelSignOut };
 const CHANGE = {
   leave: room.leaveWaitingRoom, in: room.candidateJoined, here: room.panelJoined, evaluate: room.evaluate, draft: room.keepDraft, 'hand-over': room.handOver,
   admit: room.admit, 'let-leave': room.letLeave, finish: room.finish, back: room.sendBack, 'new-call': room.renewCall,
-  'guest-leave': room.guestLeft, 'guest-in': room.guestJoined, 'let-guest-in': room.letGuestIn, 'guest-out': room.sendGuestOut,
+  refused: room.passwordRefused, 'guest-leave': room.guestLeft, 'guest-in': room.guestJoined, 'let-guest-in': room.letGuestIn, 'guest-out': room.sendGuestOut,
 };
 
 export default route(async (req, res) => {

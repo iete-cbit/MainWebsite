@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * wrapped as { postis: true, scope, method, params }; both sides first say "__ready__" to each other.
  *
  * The interview room is locked with a password (`lock`), which changes after every candidate. Our page
- * types it in when the call asks for it, so nobody ever sees or needs it.
+ * types it in when the call asks for it, so nobody ever sees or needs it. That also happens later on: when
+ * a phone loses its connection for a while, the call starts again by itself and asks once more.
  */
 const SCOPE = 'jitsi_meet_external_api_0';
 const BUTTONS = [
@@ -62,15 +63,23 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
 }
 
 /**
- * phase: 'joining' | 'in' | 'slow' (still not in after a while) | 'over'
- * lock:  { key, keeper, out }. The password; whether this person sets it (the panel does, candidates and
- *        guests do not); and who must leave the call, by their id there.
+ * phase: 'joining' (also when the call starts again) | 'in' | 'slow' (still not in after a while) | 'over'
+ * lock:  { key, keeper, out, onRefused }. The password; whether this person sets it (the panel does,
+ *        candidates and guests do not); who must leave the call, by their id there; and what to do when the
+ *        call does not take the password.
  */
 export function useCallWindow(server, lock) {
   const frame = useRef(null);
   const others = useRef(new Map());
   const rules = useRef(lock);
   rules.current = lock;
+  // The newest password first, then those before it: the call may still have one of them
+  const keys = useRef([]);
+  const tries = useRef(0);
+  if (lock?.key && keys.current[0] !== lock.key) {
+    keys.current = [lock.key, ...keys.current].slice(0, 4);
+    tries.current = 0;
+  }
   const [phase, setPhase] = useState('joining');
   const [me, setMe] = useState('');
   const [people, setPeople] = useState([]); // the others: { id, name, since }
@@ -84,13 +93,12 @@ export function useCallWindow(server, lock) {
   const command = useCallback((name, ...data) => send('message', { type: 'event', data: { name, data } }), [send]);
 
   useEffect(() => {
-    let asked = 0;
+    let refused = 0;
     let trying = 0;
     const show = () => setPeople([...others.current.values()]);
     const hello = String(Math.random());
     const answered = new Set();
     const greet = setInterval(() => send('__ready__', hello), 500);
-    const slow = setTimeout(() => setPhase((p) => (p === 'joining' ? 'slow' : p)), 40000);
 
     const heard = (e) => {
       if (e.origin !== `https://${server}` || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return;
@@ -114,6 +122,8 @@ export function useCallWindow(server, lock) {
       if (event.name === 'video-conference-joined') {
         // The others were already announced, just before this
         clearTimeout(trying);
+        refused = 0;
+        tries.current = 0;
         setLocked(false);
         setMe(String(event.id || ''));
         setPhase('in');
@@ -122,9 +132,14 @@ export function useCallWindow(server, lock) {
       } else if (event.name === 'password-required' && rules.current) {
         // Again when it was wrong: it may have changed a moment ago
         clearTimeout(trying);
-        trying = setTimeout(() => command('password', rules.current.key), asked ? 1500 : 0);
-        asked += 1;
+        trying = setTimeout(() => {
+          command('password', keys.current[tries.current % keys.current.length]);
+          tries.current += 1;
+        }, tries.current ? 1500 : 0);
+        refused += 1;
+        if (refused % 4 === 3) rules.current.onRefused?.();
         setLocked(true);
+        setPhase((p) => (p === 'in' ? 'joining' : p));
       } else if (event.name === 'participant-joined') {
         others.current.set(event.id, { id: event.id, name: event.displayName || '', since: Date.now() });
         show();
@@ -137,22 +152,30 @@ export function useCallWindow(server, lock) {
       } else if (event.name === 'video-conference-left') {
         others.current.clear();
         show();
+        // Not for good, or the window closes a moment later
+        setPhase((p) => (p === 'in' ? 'joining' : p));
       } else if (event.name === 'video-ready-to-close') setPhase('over');
     };
     window.addEventListener('message', heard);
     return () => {
       clearInterval(greet);
-      clearTimeout(slow);
       clearTimeout(trying);
       window.removeEventListener('message', heard);
     };
   }, [server, send, command]);
 
-  // The panel keeps the room locked. Several of them setting the same password does no harm.
+  useEffect(() => {
+    if (phase !== 'joining') return undefined;
+    const timer = setTimeout(() => setPhase((p) => (p === 'joining' ? 'slow' : p)), 40000);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  // The panel keeps the room locked, also after their call started again (`me` is new then). Several of them
+  // setting the same password does no harm.
   const { key, keeper, out } = lock || {};
   useEffect(() => {
     if (phase === 'in' && keeper && key) command('password', key);
-  }, [phase, keeper, key, command]);
+  }, [phase, me, keeper, key, command]);
 
   // Whoever had to leave does so by themself. If not, the call removes them after a few seconds.
   const leaving = keeper ? people.filter((p) => out?.includes(p.id)).map((p) => p.id).join() : '';
