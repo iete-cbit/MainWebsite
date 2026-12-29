@@ -9,7 +9,8 @@
  * One `interview` record per applicant per round, id `<round>__<membershipId>`, so a new round
  * starts clean and old rounds stay on record. Settings live in one key.
  * One `evaluation` record per head per applicant, id `<interviewId>__<team>__<personId>`, so heads who
- * save at the same moment never overwrite each other, and one that the others share. It keeps a copy of the form it was filled in on,
+ * save at the same moment never overwrite each other, and one that the others share. When a head does not
+ * fill theirs in, one of the two chairs can (`isFill`). It keeps a copy of the form it was filled in on,
  * because every team has its own. (Rounds from before the panel kept scores inside the interview
  * record, on the shared `criteria`; those still count where there are no evaluations.)
  */
@@ -642,9 +643,13 @@ async function changeRow(settings, { id, patch = {} }) {
   return saveRow(row);
 }
 
-/** Every head has a scorecard of their own for each candidate. The others share one, whoever writes on it. */
+/**
+ * Every head has a scorecard of their own for each candidate. The others share one, whoever writes on it.
+ * `isFill`: one of the two chairs writes it because the head has not (see writerOf in interviewRoom.js).
+ */
 export const sharedId = (interviewId) => `${interviewId}__${SHARED.id}`;
-export const evaluationId = (row, person) => (person.cardId === SHARED.id ? sharedId(row.id) : `${row.id}__${person.cardId}__${person.id}`);
+export const evaluationId = (row, person) =>
+  (person.cardId === SHARED.id ? sharedId(row.id) : `${row.id}__${person.cardId}__${person.isFill ? 'fill' : person.id}`);
 
 /** Checks and saves what `person` thinks of an applicant. `form` is the one the marks were given on. */
 async function storeEvaluation(settings, row, person, form, { marks, comment, team, position }, more = {}) {
@@ -687,9 +692,13 @@ async function storeEvaluation(settings, row, person, form, { marks, comment, te
     position: bestPosition,
     createdAt: earlier?.createdAt || now,
     updatedAt: now,
+    ...(person.isFill && { isFill: true }),
     ...more,
   };
   await hset(EVALUATIONS, recordId, evaluation);
+  // The head's own scorecard takes the place of the one that was filled in for them
+  const fill = !person.isFill && row.evaluations.find((e) => e.isFill && e.forTeam === person.cardId);
+  if (fill) await hdel(EVALUATIONS, fill.id);
   touch();
   return evaluation;
 }
@@ -704,6 +713,9 @@ export async function saveEvaluation(settings, person, input) {
   if (row.status === 'done') throw httpError(409, 'This interview is finished, so its marks cannot be changed here any more.');
   if (person.email && ownsRow(row, normalizeEmail(person.email))) throw httpError(403, 'You cannot evaluate yourself.');
   if (row.status === 'skipped' || (!row.slotAt && !row.status)) throw httpError(400, 'This interview is not scheduled yet.');
+  if (person.isFill && row.evaluations.some((e) => e.forTeam === person.cardId && !e.isFill)) {
+    throw httpError(409, `The ${person.card} head has saved this scorecard now, so theirs counts.`);
+  }
   return storeEvaluation(settings, row, person, settings.forms[person.cardId], input);
 }
 
@@ -716,7 +728,7 @@ export async function saveEvaluationAsAdmin(settings, input) {
   const saved = row.evaluations.find((e) => e.id === input.evaluationId);
   if (input.evaluationId) {
     if (!saved) throw httpError(404, 'This evaluation is not there any more. Refresh this page.');
-    const person = { id: saved.personId, name: saved.by, title: saved.title, cardId: saved.forTeam, card: cardName(saved.forTeam) };
+    const person = { id: saved.personId, name: saved.by, title: saved.title, cardId: saved.forTeam, card: cardName(saved.forTeam), isFill: saved.isFill };
     // On the form it was filled in on, also when the questions were changed since
     return storeEvaluation(settings, row, person, saved.form, input, { byAdmin: true });
   }

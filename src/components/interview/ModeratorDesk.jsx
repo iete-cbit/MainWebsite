@@ -7,8 +7,11 @@ import { post } from './useRoom';
 // Someone who just joined may not have told the server who they are yet
 const UNKNOWN_AFTER = 20000;
 
-/** For the moderator: who is in the room, which scorecards are still missing, and who waits outside. */
-export default function ModeratorDesk({ room, people, remove }) {
+/**
+ * For the moderator: who is in the room, which scorecards are still missing, and who waits outside.
+ * onFill(cardId) opens one of those with `fill`, which the server only sends to some of them.
+ */
+export default function ModeratorDesk({ room, people, remove, onFill }) {
   const { active, queue, known, out } = room;
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
@@ -29,6 +32,9 @@ export default function ModeratorDesk({ room, people, remove }) {
   const waiting = queue.filter((q) => q.here);
   const absent = queue.filter((q) => !q.here);
   const missing = active?.cards.filter((c) => !c.saved) || [];
+  const canFill = Boolean(active?.cards.some((c) => c.fill));
+  // Their own is worth waiting for
+  const begun = active?.cards.filter((c) => c.saved && c.fill?.isStarted).map((c) => c.name) || [];
   const isIn = active?.state === 'in';
   const hasLeft = active?.state === 'left';
   const today = dayOf(now);
@@ -51,12 +57,13 @@ export default function ModeratorDesk({ room, people, remove }) {
           <h3>{isIn ? 'In the room now' : hasLeft ? 'Has left the call' : 'Coming in'}</h3>
           <p className="ivr-desk-name"><strong>{active.name}</strong> <small>{active.slotAt && timeFor(active.slotAt)}</small></p>
           {!isIn && !hasLeft && <p className="ivr-waiting"><Loader2 className="animate-spin" aria-hidden="true" /> Their call is opening. This takes a few seconds.</p>}
-          <ul className="ivr-heads" aria-label="Scorecards">
+          <ul className={`ivr-heads${canFill ? ' can-fill' : ''}`} aria-label="Scorecards">
             {active.cards.map((c) => (
-              <li key={c.team} className={c.saved ? 'is-saved' : ''}>
+              <li key={c.team} className={c.saved && !c.fill?.isStarted ? 'is-saved' : ''}>
                 {c.saved ? <CheckCircle2 aria-hidden="true" /> : <CircleDashed aria-hidden="true" />}
                 <span>{c.team} <small>{c.name}</small></span>
-                <b>{c.saved ? 'Saved' : 'Not saved'}</b>
+                <b>{c.fill?.isStarted ? 'Started' : c.fill?.mine ? 'Filled in' : c.saved ? 'Saved' : 'Not saved'}</b>
+                {c.fill && <button type="button" className="ivr-btn" onClick={() => onFill(c.fill.id)} aria-label={`${c.fill.mine ? 'Change' : 'Fill in'} the ${c.team} scorecard`}>{c.fill.mine ? 'Change' : 'Fill in'}</button>}
               </li>
             ))}
           </ul>
@@ -70,7 +77,9 @@ export default function ModeratorDesk({ room, people, remove }) {
           )}
           {(isIn || hasLeft) && (
             <>
-              <button type="button" className="ivr-btn is-main is-wide" disabled={Boolean(busy) || missing.length > 0} onClick={() => run('finish', 'finish', { interviewId: active.interviewId })}>
+              <button type="button" className="ivr-btn is-main is-wide" disabled={Boolean(busy) || missing.length > 0}
+                onClick={() => (!begun.length || window.confirm(`Not saved yet, but started: the scorecard of ${begun.join(' and ')}. Finish without it?`)) && run('finish', 'finish', { interviewId: active.interviewId })}
+              >
                 <UserCheck aria-hidden="true" /> {busy === 'finish' ? 'Finishing...' : 'Finish Interview'}
               </button>
               <p className="ivr-small">

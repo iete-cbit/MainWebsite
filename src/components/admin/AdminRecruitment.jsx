@@ -353,7 +353,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
         r.team, suggested('team', r), suggested('position', r), r.evaluations?.length || '',
         ...sheets.flatMap((t) => {
           const e = (r.evaluations || []).filter((x) => x.forTeam === t.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-          return [e && `${e.by}${e.byAdmin ? ' (changed by the admin)' : ''}`, ...t.questions.map((q) => e?.marks[q.id]), e ? marksOf(e.form, e.marks) : '', e?.team, e?.position, e?.comment];
+          return [e && `${e.by}${e.isFill ? ' (for the head)' : ''}${e.byAdmin ? ' (changed by the admin)' : ''}`, ...t.questions.map((q) => e?.marks[q.id]), e ? marksOf(e.form, e.marks) : '', e?.team, e?.position, e?.comment];
         }),
       ]);
     });

@@ -132,20 +132,20 @@ export function interviewPanel(content) {
     .sort((a, b) => b.isHead - a.isHead);
 }
 
+/** The Chairperson and the Vice Chairperson. */
+export const isChair = (p) => /^(vice[\s-]*)?chair/i.test(p.title);
+
 /**
- * The moderators of the interview room: they let candidates in and finish each interview. `chosen` are
- * the ids the admin picked. Without any it is the Chairperson and the Vice Chairperson, or, when there
- * are none, everyone on the panel who does not have to evaluate.
+ * The moderators of the interview room: they let candidates in and finish each interview. The Chairperson
+ * and the Vice Chairperson always are, with those the admin picked (`chosen`, their ids). When there is
+ * nobody of either kind it is everyone on the panel who does not have to evaluate.
  */
 export function moderatorsOf(panel, chosen) {
-  const picked = panel.filter((p) => chosen?.includes(p.id));
+  const picked = panel.filter((p) => isChair(p) || chosen?.includes(p.id));
   if (picked.length) return picked;
-  const chairs = panel.filter(isChair);
-  const others = chairs.length ? chairs : panel.filter((p) => !p.isHead);
+  const others = panel.filter((p) => !p.isHead);
   return others.length ? others : panel;
 }
-
-const isChair = (p) => /^(vice[\s-]*)?chair/i.test(p.title);
 
 /** Only one person writes on the shared scorecard at a time. After this long it is back with the first of its keepers. */
 const PEN_MS = 12 * 60 * 60 * 1000;

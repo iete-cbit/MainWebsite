@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { CandidateCard } from './candidateParts';
 import ScoreFields, { NoCandidate, fieldsOf } from './ScoreFields';
@@ -45,10 +45,12 @@ export function EmptyCard({ person, questions, teams, positions }) {
  * A head's scorecard for the candidate in the room, on their own team's form. What is typed is kept in
  * this browser and on the server, so it is still there after a refresh, a crash or on another device.
  * Use it with the Interview ID as its key: marks must never move on to the next candidate.
+ * fill: { id, team, note, onBack }, when it is another scorecard than their own
  */
-export default function Evaluation({ candidate, person, questions, teams, positions, mine }) {
+export default function Evaluation({ candidate, person, questions, teams, positions, mine, fill }) {
   const { interviewId } = candidate;
-  const key = `${DRAFTS}${interviewId}-${person.id}-${person.team}`;
+  const card = fill?.id;
+  const key = `${DRAFTS}${interviewId}-${person.id}-${fill?.team || person.team}`;
   const [start] = useState(() => {
     const draft = readDraft(key);
     return newerThan(draft, mine) ? draft : null;
@@ -64,7 +66,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
 
   // What was typed on another device, or before a crash
   useEffect(() => {
-    api(`/api/interview?action=draft&interviewId=${encodeURIComponent(interviewId)}`)
+    api(`/api/interview?action=draft&interviewId=${encodeURIComponent(interviewId)}${card ? `&card=${card}` : ''}`)
       .then(({ draft }) => {
         if (typed.current || !newerThan(draft, mine) || (start && start.at >= draft.at)) return;
         setForm(fieldsOf(draft));
@@ -89,7 +91,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
     writeDraft(key, { ...next, at: Date.now() });
     clearTimeout(sending.current);
     sending.current = setTimeout(() => {
-      sent.current = post('draft', { interviewId, ...next }).catch(() => {});
+      sent.current = post('draft', { interviewId, card, ...next }).catch(() => {});
     }, 1200);
   };
 
@@ -105,7 +107,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
     await sent.current;
     try {
       const marks = Object.fromEntries(questions.map((q) => [q.id, form.marks[q.id]]));
-      const out = await post('evaluate', { interviewId, ...form, marks });
+      const out = await post('evaluate', { interviewId, card, ...form, marks });
       writeDraft(key, null);
       typed.current = false;
       setSaved(out.mine);
@@ -120,15 +122,16 @@ export default function Evaluation({ candidate, person, questions, teams, positi
 
   return (
     <form className="ivr-eval" onSubmit={save}>
+      {fill && <button type="button" className="ivr-back" onClick={fill.onBack}><ArrowLeft aria-hidden="true" /> Back to the candidates</button>}
       <CandidateCard candidate={candidate} />
-      <ScoreFields title={`${person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={form} onChange={set} />
+      <ScoreFields title={`${fill?.team || person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={form} onChange={set} />
       {problem && <p className="ivr-problem" role="alert">{problem}</p>}
-      {saved && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {saved.byAdmin ? 'Changed by the recruitment team in the admin panel.' : 'Saved.'} You can change it until the interview is finished.</p>}
+      {saved && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {saved.byAdmin ? 'Changed by the recruitment team in the admin panel.' : fill ? `Saved by ${saved.by}.` : 'Saved.'} You can change it until the interview is finished.</p>}
       {saved && changed && !problem && <p className="ivr-todo">Your changes are not saved yet.</p>}
       <button type="submit" className="ivr-btn is-main is-wide" disabled={busy || (Boolean(saved) && !changed)}>
-        {busy ? 'Saving...' : saved ? 'Update my scorecard' : 'Save my scorecard'}
+        {busy ? 'Saving...' : `${saved ? 'Update' : 'Save'} ${fill ? 'the' : 'my'} scorecard`}
       </button>
-      <p className="ivr-small">Only you and the recruitment team in the admin panel can see this. They choose the final team and position.</p>
+      <p className="ivr-small">{fill ? fill.note : 'Only you and the recruitment team in the admin panel can see this. They choose the final team and position.'}</p>
     </form>
   );
 }

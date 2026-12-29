@@ -118,7 +118,7 @@ export const evaluationView = (e) => ({
 
 /** What is saved on this person's scorecard. The shared one counts for everyone who shares it. */
 export function ownEvaluation(evaluations, person) {
-  const e = evaluations.find((x) => x.forTeam === person.cardId && (!person.isHead || x.personId === person.id));
+  const e = evaluations.find((x) => x.forTeam === person.cardId && !x.isFill && (!person.isHead || x.personId === person.id));
   return e ? evaluationView(e) : null;
 }
 

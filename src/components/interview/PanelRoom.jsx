@@ -35,6 +35,7 @@ function CallHelp({ moderator }) {
 export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
   const { person, form, teams, positions } = home;
   const [tab, setTab] = useState('desk'); // moderators: 'desk' | 'card'
+  const [filling, setFilling] = useState(null); // { interviewId, id }: a scorecard that is not their own
   // After a refresh the browser may block the sound until something is pressed, so not then
   const [choice, setChoice] = useState(useLocation().state?.join === true && navigator.userActivation?.hasBeenActive !== false ? savedChoice : null);
   useEffect(() => {
@@ -63,6 +64,7 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
   const card = !person.isHead
     ? <SharedCard key={key} candidate={active} shared={room.shared} {...about} />
     : active ? <Evaluation key={key} candidate={active} {...about} /> : <EmptyCard {...about} />;
+  const toFill = filling && filling.interviewId === active?.interviewId ? active.cards.find((c) => c.fill?.id === filling.id) : null;
   // A moderator has two things to do. Both stay in the page, so nothing that is typed gets lost.
   const side = ({ people, remove }) => (moderator ? (
     <>
@@ -70,7 +72,16 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
         <button type="button" className={tab === 'desk' ? 'is-on' : ''} aria-pressed={tab === 'desk'} onClick={() => setTab('desk')}>Candidates</button>
         <button type="button" className={tab === 'card' ? 'is-on' : ''} aria-pressed={tab === 'card'} onClick={() => setTab('card')}>Scorecard{active && !room.mine && <small> not saved</small>}</button>
       </div>
-      <div hidden={tab !== 'desk'}><ModeratorDesk room={room} people={people} remove={remove} /></div>
+      <div hidden={tab !== 'desk' || Boolean(toFill)}><ModeratorDesk room={room} people={people} remove={remove} onFill={(id) => setFilling({ interviewId: active.interviewId, id })} /></div>
+      {toFill && (
+        <div hidden={tab !== 'desk'}>
+          <Evaluation
+            key={`${key} ${toFill.fill.id}`} candidate={active} person={person} teams={teams} positions={positions}
+            questions={toFill.fill.form} mine={toFill.fill.mine}
+            fill={{ id: toFill.fill.id, team: toFill.team, note: room.fillNote, onBack: () => setFilling(null) }}
+          />
+        </div>
+      )}
       <div hidden={tab !== 'card'}>{card}</div>
     </>
   ) : card);

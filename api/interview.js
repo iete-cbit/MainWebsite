@@ -18,10 +18,10 @@ const CHANGE = {
 };
 
 export default route(async (req, res) => {
-  const { action = '', seen, interviewId, inside } = getQuery(req);
+  const { action = '', seen, interviewId, card, inside } = getQuery(req);
   if (req.method === 'GET' && action === 'home') return sendJson(res, 200, await panel.interviewHome(req));
   if (req.method === 'GET' && action === 'room') return sendJson(res, 200, await room.panelRoom(req, res, seen, inside === '1'));
-  if (req.method === 'GET' && action === 'draft') return sendJson(res, 200, await room.readDraft(req, interviewId));
+  if (req.method === 'GET' && action === 'draft') return sendJson(res, 200, await room.readDraft(req, interviewId, card));
   if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
   const body = await readBody(req);
   if (Object.hasOwn(SIGN_IN, action)) return sendJson(res, 200, { ok: true }, { 'Set-Cookie': await SIGN_IN[action](req, body) });

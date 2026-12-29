@@ -186,6 +186,7 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
                     {c.best && <p>Best team: <strong>{c.best}</strong></p>}
                     {c.position && <p>Position: <strong>{c.position}</strong></p>}
                     {c.comment && <p>&ldquo;{c.comment}&rdquo;</p>}
+                    {c.isFill && <p className="adm-muted">Filled in by the {c.title} for the head</p>}
                     {c.byAdmin && <p className="adm-muted">Changed by the admin</p>}
                   </>
                 ) : <p className="adm-muted">Not filled in yet</p>}

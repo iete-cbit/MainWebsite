@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleDashed, Copy, UserCheck, Video } from 'lucide-react';
 import { api } from '../../utils/api';
+import { isChair } from '../../utils/interviewPanel';
 import { dayNumber } from '../../utils/interviewPlan';
 import { Badge, Button, FormActions, Task } from './AdminUI';
 import { lastChange } from './AutoTimes';
@@ -54,11 +55,11 @@ function ChooseModerators({ panel, chosen, busy, onSave, onCancel }) {
   const [ids, setIds] = useState(chosen);
   return (
     <form className="adm-room-mods" onSubmit={(e) => { e.preventDefault(); onSave(ids); }}>
-      <p className="adm-muted">Moderators let candidates in from the waiting room and finish each interview. Tick two, so there is always someone.</p>
+      <p className="adm-muted">Moderators let candidates in from the waiting room and finish each interview. {panel.some(isChair) ? 'The Chairperson and the Vice Chairperson always can.' : 'Tick two, so there is always someone.'}</p>
       <div className="adm-room-ticks">
         {panel.map((p) => (
           <label key={p.id} className="adm-check">
-            <input type="checkbox" checked={ids.includes(p.id)} onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />
+            <input type="checkbox" checked={isChair(p) || ids.includes(p.id)} disabled={isChair(p)} onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))} />
             <span>{p.name} <small className="adm-muted">{p.title}</small></span>
           </label>
         ))}

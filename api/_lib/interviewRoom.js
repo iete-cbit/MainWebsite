@@ -8,6 +8,10 @@
  * candidate's page leaves the call and the password changes, while the panel stays where it is. The
  * moderator can also let the candidate leave first, so that the panel can talk about the scores.
  *
+ * When a head does not fill in their scorecard, the Chairperson or the Vice Chairperson can. It is saved
+ * under the name of whoever did (`isFill`), and only the two chairs and the admin panel are told: nothing
+ * that is sent to anybody else may differ because of it. As soon as the head saves theirs, that one counts.
+ *
  * The room is one value, `interview-room:<round>`, that is only ever changed through changeRoom, so two
  * moderators who press Admit at the same moment cannot let in two people:
  *   id        the Meeting ID, the same for the whole round. Each candidate has an Interview ID of their
@@ -35,7 +39,7 @@ import {
 } from './interviews.js';
 import { aboutCandidate, evaluationView, ownEvaluation, whoIs } from './panel.js';
 import { getRecentContent } from './content.js';
-import { SHARED, interviewPanel, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
+import { SHARED, interviewPanel, isChair, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
 import { dayNumber, momentOn } from '../../src/utils/interviewPlan.js';
 import { firstPreference } from '../../src/utils/recruitment.js';
 
@@ -113,10 +117,10 @@ const look = remember('room', 2000, async () => {
   const key = roundKey(settings.round);
   const room = (await getJSON(roomKey(key))) || (await changeRoom(settings, (r) => r));
   const now = room.active?.interviewId;
-  const [rows, waits, evaluations, draft] = await Promise.all([
-    rowsOf(key, `${now} ${room.active?.state}`), hfind(WAITING, 'round', key), now ? evaluationsOf(now) : [], now ? hget(DRAFTS, sharedId(now)) : null,
+  const [rows, waits, evaluations, drafts] = await Promise.all([
+    rowsOf(key, `${now} ${room.active?.state}`), hfind(WAITING, 'round', key), now ? evaluationsOf(now) : [], now ? hfind(DRAFTS, 'interviewId', now) : [],
   ]);
-  return { settings, room, rows, waits: new Map(waits.map((w) => [w.id, w])), evaluations, draft };
+  return { settings, room, rows, waits: new Map(waits.map((w) => [w.id, w])), evaluations, drafts };
 });
 
 const callOf = ({ settings, room }) => ({ server: settings.callServer, room: room.room, key: room.key });
@@ -128,24 +132,39 @@ const summary = (row, settings) => ({
 
 const holderOf = (panel, settings, room) => sharedCardWith(panel, settings.moderators, room.pen);
 
-/** Every scorecard: whose it is, and whether it is saved for the candidate in the room. */
-function cardsOf({ settings, room, evaluations }, panel) {
-  const open = openScorecards(panel, evaluations);
+const byHeads = (evaluations) => evaluations.filter((e) => !e.isFill);
+
+/**
+ * A head's scorecard as the two chairs see it while the head has not saved it: what one of them filled in
+ * so far, and whether the head has begun. What the head typed or saved is never shown to them.
+ */
+function fillOf({ settings, evaluations, drafts }, card) {
+  const saved = evaluations.find((e) => e.isFill && e.forTeam === card.id);
+  const isStarted = card.people.some((p) => drafts.some((d) => d.id === evaluationId({ id: d.interviewId }, p)));
+  return { id: card.id, form: settings.forms[card.id], mine: saved ? evaluationView(saved) : null, isStarted };
+}
+
+/** Every scorecard: whose it is, and whether it is saved for the candidate in the room. `sees`: 'chair', 'admin' or ''. */
+function cardsOf(now, panel, sees) {
+  const { settings, room, evaluations } = now;
+  const open = openScorecards(panel, sees ? evaluations : byHeads(evaluations));
+  const toFill = sees === 'chair' ? openScorecards(panel, byHeads(evaluations)) : [];
   return scorecards(panel).map((card) => ({
     team: card.name,
     name: card.id === SHARED.id ? holderOf(panel, settings, room).holder.name : card.people.map((p) => p.name).join(', '),
     saved: !open.some((c) => c.id === card.id),
+    ...(card.id !== SHARED.id && toFill.some((c) => c.id === card.id) && { fill: fillOf(now, card) }),
   }));
 }
 
-function activeOf(now, panel) {
+function activeOf(now, panel, sees) {
   const { settings, room, rows, waits } = now;
   if (!room.active) return null;
   const { interviewId, candidateId, name, visit, state, joinedAt = '' } = room.active;
   const row = rows.get(interviewId);
   return {
     ...(row ? summary(row, settings) : { id: candidateId, interviewId, name, about: 'This candidate was deleted in the admin panel.', slotAt: '', minutes: settings.minutes }),
-    visit, state, joinedAt, here: isHere(waits.get(interviewId)), cards: cardsOf(now, panel),
+    visit, state, joinedAt, here: isHere(waits.get(interviewId)), cards: cardsOf(now, panel, sees),
   };
 }
 
@@ -166,8 +185,9 @@ const isModerator = (person, panel, settings) => moderatorsOf(panel, settings.mo
 const draftView = (d) => ({ marks: d.marks, comment: d.comment, team: d.team, position: d.position, at: d.at });
 
 /** The shared scorecard, for those who share it: who writes on it now, and what they have typed since it was saved. */
-function sharedCard({ settings, room, evaluations, draft }, panel, person) {
+function sharedCard({ settings, room, evaluations, drafts }, panel, person) {
   const { holder, keepers, others } = holderOf(panel, settings, room);
+  const draft = drafts.find((d) => d.id === sharedId(d.interviewId));
   const saved = evaluations.find((e) => e.forTeam === SHARED.id);
   const who = ({ id, name, title }) => ({ id, name, title });
   return {
@@ -178,9 +198,12 @@ function sharedCard({ settings, room, evaluations, draft }, panel, person) {
   };
 }
 
+// Sent to the two chairs only, so that it is not in the page everybody loads
+const FILL_NOTE = 'Only the Chairperson, the Vice Chairperson and the admin panel see this, under your name. The head is not told. If the head saves their own before the interview is finished, that one counts instead.';
+
 function panelView(now, panel, person) {
   const moderator = isModerator(person, panel, now.settings);
-  const { cards, ...active } = activeOf(now, panel) || {};
+  const { cards, ...active } = activeOf(now, panel, isChair(person) ? 'chair' : '') || {};
   return {
     meetingId: now.room.id,
     call: callOf(now),
@@ -189,6 +212,7 @@ function panelView(now, panel, person) {
     mine: ownEvaluation(now.evaluations, person),
     ...(!person.isHead && { shared: sharedCard(now, panel, person) }),
     moderator,
+    ...(isChair(person) && { fillNote: FILL_NOTE }),
     ...(moderator && { queue: queueOf(now), known: [...Object.values(now.room.panel).flat(), now.room.active?.jid].filter(Boolean) }),
   };
 }
@@ -213,7 +237,7 @@ export async function roomForAdmin() {
   const panel = interviewPanel(content);
   return {
     meetingId: now.room.id,
-    active: activeOf(now, panel),
+    active: activeOf(now, panel, 'admin'),
     queue: queueOf(now),
     moderators: moderatorsOf(panel, now.settings.moderators).map((p) => p.id),
     times: { moved: now.room.moved || null, paused: isPaused(now.room) },
@@ -393,7 +417,7 @@ export async function finish(req, { interviewId }) {
     const active = mustBeActive(await readRoom(settings), interviewId);
     if (active.state === 'admitted') throw httpError(409, `${active.name} has not joined yet, so there is nothing to finish.`);
     const row = await getCandidate(settings, active.candidateId);
-    const missing = openScorecards(panel, row.evaluations).map((c) => c.name);
+    const missing = openScorecards(panel, isChair(person) ? row.evaluations : byHeads(row.evaluations)).map((c) => c.name);
     if (missing.length) throw httpError(409, `Not saved yet: ${missing.join(', ')}. Every scorecard has to be saved first.`);
     await finishInterview(row, person.name);
     await changeRoom(settings, (room) => {
@@ -574,6 +598,14 @@ export async function renewCall(req) {
 
 /* ------------------------------------------------------------------ Evaluations */
 
+/** Whose scorecard this is about: their own, or (`card`) that of a head, which only the two chairs can fill in. */
+function writerOf({ person, panel }, card) {
+  if (!card || card === person.cardId) return person;
+  const other = isChair(person) && scorecards(panel).find((c) => c.id === card && c.id !== SHARED.id);
+  if (!other) throw httpError(403, 'This is not your scorecard.');
+  return { ...person, cardId: other.id, card: other.name, isFill: true };
+}
+
 /**
  * Marks are only taken for the candidate whose interview is going on at this moment, and on the shared
  * scorecard only from the one person who has it.
@@ -584,7 +616,7 @@ async function openInterview({ person, panel, settings }, interviewId) {
   if (!active || active.interviewId !== String(interviewId || '')) {
     throw httpError(409, `This interview is not open for marks${active ? `, because ${active.name} is in the room now` : ''}. Nothing was changed.`);
   }
-  if (!person.isHead) {
+  if (person.cardId === SHARED.id) {
     const { holder } = holderOf(panel, settings, room);
     if (holder.id !== person.id) throw httpError(403, `${holder.name} is filling in this scorecard now. Only one person can at a time, and they can hand it to you.`);
   }
@@ -594,9 +626,10 @@ async function openInterview({ person, panel, settings }, interviewId) {
 /** The scorecard of the candidate in the room. Who is signed in decides which one it is. */
 export async function evaluate(req, body) {
   const me = await panelMember(req);
-  const { person, settings } = me;
+  const { settings } = me;
+  const person = writerOf(me, body.card);
   return inTurn(async () => {
-    const active = await openInterview(me, body.interviewId);
+    const active = await openInterview({ ...me, person }, body.interviewId);
     const saved = await saveEvaluation(settings, person, { ...body, id: active.candidateId });
     await hdel(DRAFTS, saved.id);
     return { mine: evaluationView(saved) };
@@ -606,9 +639,10 @@ export async function evaluate(req, body) {
 /** What was typed so far, so it is still there after a crash or on another device. Those who share a scorecard see it at once. */
 export async function keepDraft(req, body) {
   const me = await panelMember(req);
-  const { person, settings } = me;
+  const { settings } = me;
+  const person = writerOf(me, body.card);
   const keep = async () => {
-    const active = await openInterview(me, body.interviewId);
+    const active = await openInterview({ ...me, person }, body.interviewId);
     const marks = Object.fromEntries(
       settings.forms[person.cardId].map((q) => [q.id, clean(body.marks?.[q.id], 6)]).filter(([, mark]) => mark !== '')
     );
@@ -618,7 +652,7 @@ export async function keepDraft(req, body) {
       marks, comment: clean(body.comment, 600), team: clean(body.team, 60), position: clean(body.position, 60), at: Date.now(),
     });
   };
-  if (person.isHead) await keep();
+  if (person.cardId !== SHARED.id) await keep();
   else {
     // In turn, so that nothing arrives after the scorecard was handed on
     await inTurn(keep);
@@ -627,8 +661,8 @@ export async function keepDraft(req, body) {
   return { ok: true };
 }
 
-export async function readDraft(req, interviewId) {
-  const { person } = await panelMember(req);
+export async function readDraft(req, interviewId, card) {
+  const person = writerOf(await panelMember(req), card);
   const draft = await hget(DRAFTS, evaluationId({ id: clean(interviewId, 160) }, person));
   return { draft: draft && draftView(draft) };
 }
