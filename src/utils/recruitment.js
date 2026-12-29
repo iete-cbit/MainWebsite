@@ -1,5 +1,5 @@
 /** Executive Board recruitment: who may fill in the form, and what it asks. Used by the server and the pages. */
-import { TEAMS, TEAM_NAMES } from './interviewPanel.js';
+import { SHARED, TEAMS, TEAM_NAMES } from './interviewPanel.js';
 
 /** Only students who are in this year now may apply for the Executive Board. */
 export const RECRUITMENT_YEAR = 2;
@@ -33,6 +33,28 @@ export function firstAnswer(row) {
 
 /** What a candidate wants most, read from their form and saved nowhere else, or ''. */
 export const firstPreference = (row) => teamIn(firstAnswer(row)?.value);
+
+/**
+ * The teams among a candidate's three choices, by their ids. The choices are the answers team-1 to team-3,
+ * also in uploaded sheets. Where one of those was not asked, another choice question that was answered with
+ * a team takes its place, such as one the admin added.
+ */
+export function chosenTeams(answers = []) {
+  const teamOf = (a) => TEAMS.find((t) => t.name === teamIn(a.value))?.id;
+  const numbered = ['team-1', 'team-2', 'team-3'].map((id) => answers.find((a) => a.id === id)).filter(Boolean);
+  const others = answers.filter((a) => a.type === 'select' && !/^team-\d/.test(a.id) && teamOf(a));
+  return [...new Set([...numbered, ...others].slice(0, 3).map(teamOf).filter(Boolean))];
+}
+
+/**
+ * What the scorecard `cardId` asks about the candidate who gave these answers. A team head gets the form of
+ * their own team only when the candidate chose that team, and otherwise the general one, the same as the
+ * Core Committee has for every candidate. forms: the questions of each scorecard, from the settings
+ */
+export function scorecardFor(forms, cardId, answers) {
+  const isGeneral = cardId !== SHARED.id && !chosenTeams(answers).includes(cardId);
+  return { form: forms[isGeneral ? SHARED.id : cardId], isGeneral };
+}
 
 /** The first preferences of these candidates, the teams first: [{ name, rows }]. Those without one are '' and last. */
 export function byPreference(rows) {

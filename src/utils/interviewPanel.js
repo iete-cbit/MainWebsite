@@ -1,7 +1,8 @@
 /**
  * Who sits on the interview panel, read from Admin → People. Nothing is set up twice: everyone in
- * the Core Committee is on the panel. Those whose post is "... Head" of one of the five teams evaluate
- * on their own team's scorecard, and all the others share one scorecard.
+ * the Core Committee is on the panel. Those whose post is "... Head" of one of the five teams have a
+ * scorecard each, and all the others share one. What a head is asked depends on the candidate: see
+ * scorecardFor in recruitment.js.
  * Used by the server (which decides what each person may do) and by the screens.
  */
 import { dayNumber } from './interviewPlan.js';
@@ -73,7 +74,7 @@ export const TEAMS = [
   },
 ];
 
-/** The scorecard that everyone on the panel who is not a team head fills in together. */
+/** The general scorecard. Everyone on the panel who is not a team head fills it in together. */
 export const SHARED = {
   id: 'panel',
   name: 'Core Committee',

@@ -38,7 +38,7 @@ import { getJSON, hdel, hfind, hget, hset, swapJSON } from './store.js';
 import { KINDS } from './records.js';
 import { safeEqual } from './memberAuth.js';
 import { provenEmails, siteOrigin } from './chat.js';
-import { remember, touch, whenChanged } from './live.js';
+import { remember, touch, versionOf, whenChanged } from './live.js';
 import { brevoConfigured } from './brevo.js';
 import { followInterviews } from './interviewFlow.js';
 import {
@@ -49,7 +49,7 @@ import { aboutCandidate, evaluationView, guestName, ownEvaluation, whoIs } from 
 import { getRecentContent } from './content.js';
 import { SHARED, interviewPanel, isChair, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
 import { dayNumber, momentOn } from '../../src/utils/interviewPlan.js';
-import { firstPreference } from '../../src/utils/recruitment.js';
+import { firstPreference, scorecardFor } from '../../src/utils/recruitment.js';
 
 // The page of a waiting candidate asks again every 20 seconds at most
 const HERE_MS = 45 * 1000;
@@ -91,13 +91,14 @@ const withoutCandidate = (room) => ({ ...without(room, [room.active?.jid]), acti
 /* ------------------------------------------------------------------ What everybody's page shows */
 
 const LONG_MS = 5 * 60 * 1000;
-let formsKept = { key: '', at: 0, answers: new Map() };
+let formsKept = { key: '', version: 0, at: 0, answers: new Map() };
 
-/** What the candidates wrote. It hardly ever changes and is a lot, so it is only read again for a new candidate, or after a while. */
+/** What the candidates wrote. It hardly ever changes and is a lot, so it is only read again when it did, for a new candidate, or after a while. */
 async function answersOf(key, rows) {
-  if (formsKept.key !== key || Date.now() - formsKept.at > LONG_MS || rows.some((r) => !formsKept.answers.has(r.id))) {
+  const version = versionOf('forms');
+  if (formsKept.key !== key || formsKept.version !== version || Date.now() - formsKept.at > LONG_MS || rows.some((r) => !formsKept.answers.has(r.id))) {
     const forms = await hfind(KINDS.recruitment, 'round', key);
-    formsKept = { key, at: Date.now(), answers: new Map(forms.map((f) => [f.id, f.answers || []])) };
+    formsKept = { key, version, at: Date.now(), answers: new Map(forms.map((f) => [f.id, f.answers || []])) };
   }
   return formsKept.answers;
 }
@@ -140,6 +141,9 @@ const summary = (row, settings) => ({
   slotAt: row.slotAt || '', minutes: row.minutes || settings.minutes,
 });
 
+/** What a scorecard asks about the candidate in the room. */
+const activeForm = ({ settings, room, rows }, cardId) => scorecardFor(settings.forms, cardId, rows.get(room.active?.interviewId)?.answers);
+
 const holderOf = (panel, settings, room) => sharedCardWith(panel, settings.moderators, room.pen);
 
 const byHeads = (evaluations) => evaluations.filter((e) => !e.isFill);
@@ -148,10 +152,12 @@ const byHeads = (evaluations) => evaluations.filter((e) => !e.isFill);
  * A head's scorecard as the two chairs see it while the head has not saved it: what one of them filled in
  * so far, and whether the head has begun. What the head typed or saved is never shown to them.
  */
-function fillOf({ settings, evaluations, drafts }, card) {
+function fillOf(now, card) {
+  const { evaluations, drafts } = now;
+  const asked = activeForm(now, card.id);
   const saved = evaluations.find((e) => e.isFill && e.forTeam === card.id);
   const isStarted = card.people.some((p) => drafts.some((d) => d.id === evaluationId({ id: d.interviewId }, p)));
-  return { id: card.id, form: settings.forms[card.id], mine: saved ? evaluationView(saved) : null, isStarted };
+  return { id: card.id, ...asked, mine: saved ? evaluationView(saved, asked.form) : null, isStarted };
 }
 
 /** Every scorecard: whose it is, and whether it is saved for the candidate in the room. `sees`: 'chair', 'admin' or ''. */
@@ -221,12 +227,14 @@ const FILL_NOTE = 'Only the Chairperson, the Vice Chairperson and the admin pane
 function panelView(now, panel, person) {
   const moderator = isModerator(person, panel, now.settings);
   const { cards, ...active } = activeOf(now, panel, isChair(person) ? 'chair' : '') || {};
+  const asked = now.room.active && activeForm(now, person.cardId);
   return {
     meetingId: now.room.id,
     call: callOf(now),
     out: now.room.out,
     active: now.room.active && { ...active, answers: now.rows.get(active.interviewId)?.answers || [], ...(moderator && { cards }) },
-    mine: ownEvaluation(now.evaluations, person),
+    ...asked, // the form of this person's scorecard for this candidate, and whether it is the general one
+    mine: ownEvaluation(now.evaluations, person, asked?.form),
     ...(!person.isHead && { shared: sharedCard(now, panel, person) }),
     moderator,
     ...(isChair(person) && { fillNote: FILL_NOTE }),
@@ -812,8 +820,9 @@ export async function keepDraft(req, body) {
   const person = writerOf(me, body.card);
   const keep = async () => {
     const active = await openInterview({ ...me, person }, body.interviewId);
+    const { form } = scorecardFor(settings.forms, person.cardId, (await look()).rows.get(active.interviewId)?.answers);
     const marks = Object.fromEntries(
-      settings.forms[person.cardId].map((q) => [q.id, clean(body.marks?.[q.id], 6)]).filter(([, mark]) => mark !== '')
+      form.map((q) => [q.id, clean(body.marks?.[q.id], 6)]).filter(([, mark]) => mark !== '')
     );
     const id = evaluationId({ id: active.interviewId }, person);
     await hset(DRAFTS, id, {

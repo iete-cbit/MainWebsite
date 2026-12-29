@@ -4,8 +4,8 @@
  *
  * Someone is on the panel when the email they signed in to the website with (or their own link from
  * the admin panel) belongs to a Core Committee person in Admin → People. Their post decides the rest:
- * the head of one of the five teams may evaluate, on that team's form; everyone else may only take
- * part. This is looked up on every request, so changing a post takes effect at once.
+ * the head of one of the five teams has a scorecard of their own, and everyone else shares one. This is
+ * looked up on every request, so changing a post takes effect at once.
  *
  * The video itself runs on a public Jitsi server (kMeet unless the admin picks another), shown inside
  * our page. It needs no account or key, and eleven people cost this server nothing.
@@ -93,7 +93,7 @@ export async function interviewHome(req) {
     signedIn: true,
     person: publicPerson(person),
     details: detailsStatus((await getRecentContent()).directory.find((p) => p.id === person.id)),
-    form: settings.forms[person.cardId],
+    form: settings.forms[person.cardId], // while nobody is in the room; the room sends the one for each candidate
     teams: TEAM_NAMES,
     positions: settings.positions,
     interviews: rows
@@ -111,15 +111,16 @@ export async function interviewHome(req) {
   };
 }
 
-export const evaluationView = (e) => ({
+/** form: what is asked now. `isOther` when the marks were given on other questions, as the candidate's choices or the form were changed since. */
+export const evaluationView = (e, form = e.form) => ({
   marks: e.marks, comment: e.comment, team: e.team, position: e.position || '', at: e.updatedAt, by: e.by, byAdmin: Boolean(e.byAdmin),
-  got: marksOf(e.form, e.marks), max: maxOf(e.form),
+  got: marksOf(e.form, e.marks), max: maxOf(e.form), ...(form.some((q) => e.marks[q.id] === undefined) && { isOther: true }),
 });
 
 /** What is saved on this person's scorecard. The shared one counts for everyone who shares it. */
-export function ownEvaluation(evaluations, person) {
+export function ownEvaluation(evaluations, person, form) {
   const e = evaluations.find((x) => x.forTeam === person.cardId && !x.isFill && (!person.isHead || x.personId === person.id));
-  return e ? evaluationView(e) : null;
+  return e ? evaluationView(e, form) : null;
 }
 
 /* ------------------------------------------------------------------ Online meetings */

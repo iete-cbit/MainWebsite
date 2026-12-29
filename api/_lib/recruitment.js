@@ -10,6 +10,7 @@
  */
 import { clean, httpError } from './http.js';
 import { del, hfind, hget, hgetall, incrWithTtl } from './store.js';
+import { touch } from './live.js';
 import { KINDS, saveRecord } from './records.js';
 import { computeMembershipValidity, dueOf, normalizeEmail, normalizeRollNo } from './memberAuth.js';
 import { getSettings, ownsRow, roundKey, safeCustomer } from './interviews.js';
@@ -119,6 +120,7 @@ export async function submitRecruitment(email, body = {}) {
       id, kind: 'recruitment', round, candidateId, status: 'submitted', customer,
       planName: clean(membership.planName, 120), answers, submittedAt: now, createdAt: now,
     });
+    touch('forms');
     return { state: 'submitted', submittedAt: saved.submittedAt };
   } catch (err) {
     await del(lock).catch(() => {});

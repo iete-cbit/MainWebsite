@@ -35,22 +35,25 @@ const newerThan = (draft, mine) => Boolean(draft) && draft.at > (mine ? Date.par
 export function EmptyCard({ person, questions, teams, positions }) {
   return (
     <div className="ivr-eval">
-      <NoCandidate />
+      <NoCandidate> For candidates who did not choose {person.card}, it has the general questions instead.</NoCandidate>
       <ScoreFields title={`${person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={fieldsOf()} />
     </div>
   );
 }
 
 /**
- * A head's scorecard for the candidate in the room, on their own team's form. What is typed is kept in
- * this browser and on the server, so it is still there after a refresh, a crash or on another device.
- * Use it with the Interview ID as its key: marks must never move on to the next candidate.
+ * A head's scorecard for the candidate in the room: their own team's when the candidate chose that team,
+ * or else (`isGeneral`) the general one. The server decides which. What is typed is kept in this browser
+ * and on the server, so it is still there after a refresh, a crash or on another device.
+ * Use it with the Interview ID and the kind of scorecard as its key: marks must never move on to the next
+ * candidate or to other questions.
  * fill: { id, team, note, onBack }, when it is another scorecard than their own
  */
-export default function Evaluation({ candidate, person, questions, teams, positions, mine, fill }) {
+export default function Evaluation({ candidate, person, questions, isGeneral, teams, positions, mine, fill }) {
   const { interviewId } = candidate;
   const card = fill?.id;
-  const key = `${DRAFTS}${interviewId}-${person.id}-${fill?.team || person.team}`;
+  const team = fill?.team || person.team;
+  const key = `${DRAFTS}${interviewId}-${person.id}-${team}`;
   const [start] = useState(() => {
     const draft = readDraft(key);
     return newerThan(draft, mine) ? draft : null;
@@ -80,7 +83,7 @@ export default function Evaluation({ candidate, person, questions, teams, positi
   useEffect(() => {
     setSaved(mine);
     if (!typed.current && mine && !changed) setForm(fieldsOf(mine));
-  }, [mine?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mine?.at, mine?.isOther]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (change) => {
     const next = { ...form, ...change };
@@ -124,9 +127,14 @@ export default function Evaluation({ candidate, person, questions, teams, positi
     <form className="ivr-eval" onSubmit={save}>
       {fill && <button type="button" className="ivr-back" onClick={fill.onBack}><ArrowLeft aria-hidden="true" /> Back to the candidates</button>}
       <CandidateCard candidate={candidate} />
-      <ScoreFields title={`${fill?.team || person.card} team scorecard`} questions={questions} teams={teams} positions={positions} form={form} onChange={set} />
+      <ScoreFields
+        title={!isGeneral ? `${team} team scorecard` : fill ? `General scorecard of the ${team} head` : 'General scorecard'}
+        note={isGeneral && `${candidate.name} did not choose ${team}, so the general questions are asked here.`}
+        questions={questions} teams={teams} positions={positions} form={form} onChange={set}
+      />
       {problem && <p className="ivr-problem" role="alert">{problem}</p>}
-      {saved && !changed && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {saved.byAdmin ? 'Changed by the recruitment team in the admin panel.' : fill ? `Saved by ${saved.by}.` : 'Saved.'} You can change it until the interview is finished.</p>}
+      {saved && !changed && saved.isOther && <p className="ivr-todo">The questions have changed since {saved.got} / {saved.max} was saved. Please fill in this scorecard. Until you save it, the earlier marks count.</p>}
+      {saved && !changed && !saved.isOther && <p className="ivr-saved"><CheckCircle2 aria-hidden="true" /> {saved.byAdmin ? 'Changed by the recruitment team in the admin panel.' : fill ? `Saved by ${saved.by}.` : 'Saved.'} You can change it until the interview is finished.</p>}
       {saved && changed && !problem && <p className="ivr-todo">Your changes are not saved yet.</p>}
       <button type="submit" className="ivr-btn is-main is-wide" disabled={busy || (Boolean(saved) && !changed)}>
         {busy ? 'Saving...' : `${saved ? 'Update' : 'Save'} ${fill ? 'the' : 'my'} scorecard`}

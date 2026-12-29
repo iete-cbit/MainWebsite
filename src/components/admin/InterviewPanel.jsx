@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, KeyRound, Mail, Pencil, Trash2, UsersRound } from 'lucide-react';
 import { api } from '../../utils/api';
+import { scorecardFor } from '../../utils/recruitment';
 import { CARDS, SHARED, TEAMS, cardName, marksOf, maxOf, openScorecards, sharedCardWith, votesFor } from '../../utils/interviewPanel';
 import { Button, Field, FormActions, Task } from './AdminUI';
 
@@ -147,7 +148,7 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
     ...sheets.map((e) => ({ ...e, key: e.id, evaluationId: e.id, team: cardName(e.forTeam), best: e.team, order: place(e.forTeam) })),
     ...older.map((e) => ({ ...e, key: e.by, team: 'Earlier score', form: settings.criteria, order: 0 })),
     ...openScorecards(panel, sheets).map(({ id: card, name, people }) => ({
-      key: card, personId: card === SHARED.id ? sharedCardWith(panel, settings.moderators).holder.id : people[0].id, team: name, by: people.map((p) => p.name).join(', '), form: settings.forms[card], order: place(card),
+      key: card, personId: card === SHARED.id ? sharedCardWith(panel, settings.moderators).holder.id : people[0].id, team: name, by: people.map((p) => p.name).join(', '), ...scorecardFor(settings.forms, card, ivRow.recruitment?.answers), order: place(card),
     })),
   ].sort((a, b) => a.order - b.order);
   const id = ivRow.candidateId;
@@ -173,7 +174,7 @@ export function EvaluationSummary({ ivRow, board, runIv, busy }) {
         {cards.map((c) => (
           <article key={c.key} className={c.marks ? '' : 'is-waiting'}>
             <header>
-              <div><h4>{c.team}</h4><span className="adm-muted">{c.by}</span></div>
+              <div><h4>{c.team}</h4><span className="adm-muted">{c.by}{c.isGeneral && ' · general scorecard'}</span></div>
               {c.marks && <strong>{marksOf(c.form, c.marks)}<small> / {maxOf(c.form)}</small></strong>}
             </header>
             {editing === c.key ? (

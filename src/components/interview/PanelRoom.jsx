@@ -29,7 +29,8 @@ function CallHelp({ moderator }) {
 
 /**
  * The interview room for the panel. They join once and stay: candidates come and go, and the scorecard
- * beside the video follows the candidate who is in the room, while the video itself is never touched.
+ * beside the video follows the candidate who is in the room, while the video itself is never touched. Which
+ * questions it has depends on the teams that candidate chose, so they come with the room.
  * It can be filled in from the moment they are let in until the moderator finishes the interview.
  */
 export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
@@ -59,11 +60,12 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
 
   const { active, moderator, call } = room;
   const isIn = active?.state === 'in';
-  const about = { person, questions: form, teams, positions, mine: room.mine };
+  const about = { person, questions: active ? room.form : form, teams, positions, mine: room.mine };
   const key = active?.interviewId || 'nobody';
+  const keyOf = (card) => `${key} ${card.isGeneral ? 'general' : 'team'}`;
   const card = !person.isHead
     ? <SharedCard key={key} candidate={active} shared={room.shared} {...about} />
-    : active ? <Evaluation key={key} candidate={active} {...about} /> : <EmptyCard {...about} />;
+    : active ? <Evaluation key={keyOf(room)} candidate={active} isGeneral={room.isGeneral} {...about} /> : <EmptyCard {...about} />;
   const toFill = filling && filling.interviewId === active?.interviewId ? active.cards.find((c) => c.fill?.id === filling.id) : null;
   // A moderator has two things to do. Both stay in the page, so nothing that is typed gets lost.
   const side = ({ people, remove }) => (moderator ? (
@@ -76,8 +78,8 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
       {toFill && (
         <div hidden={tab !== 'desk'}>
           <Evaluation
-            key={`${key} ${toFill.fill.id}`} candidate={active} person={person} teams={teams} positions={positions}
-            questions={toFill.fill.form} mine={toFill.fill.mine}
+            key={`${keyOf(toFill.fill)} ${toFill.fill.id}`} candidate={active} person={person} teams={teams} positions={positions}
+            questions={toFill.fill.form} isGeneral={toFill.fill.isGeneral} mine={toFill.fill.mine}
             fill={{ id: toFill.fill.id, team: toFill.team, note: room.fillNote, onBack: () => setFilling(null) }}
           />
         </div>

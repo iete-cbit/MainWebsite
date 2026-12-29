@@ -1447,7 +1447,7 @@ function PanelCard({ panel }) {
       </h2>
       <p className="mp-iv-text">
         {panel.isHead
-          ? 'Join the interview room once for all interviews, and evaluate each candidate on the form of your team.'
+          ? 'Join the interview room once for all interviews, and fill in your scorecard for each candidate.'
           : `You are on the interview panel as ${panel.title}. Join the interview room once for all interviews, and fill in one scorecard together with the other Core Committee members.`}
       </p>
       <Link to={panel.page} className="mp-btn mp-btn-primary">

@@ -10,12 +10,17 @@ const HOLD_MS = 20 * 1000;
 const LOOK_EVERY_MS = 2500;
 
 const sleepers = new Set();
-const versions = { room: 0, rows: 0 };
+const versions = { room: 0, rows: 0, forms: 0 };
+export const versionOf = (what) => versions[what];
 
-/** Say that something changed: 'room' is who is in the interview room, 'rows' also the list of interviews. */
+/**
+ * Say that something changed: 'room' is who is in the interview room, 'rows' also the list of interviews,
+ * and 'forms' also what the candidates wrote.
+ */
 export function touch(what = 'room') {
   versions.room += 1;
-  if (what === 'rows') versions.rows += 1;
+  if (what !== 'room') versions.rows += 1;
+  if (what === 'forms') versions.forms += 1;
   for (const wake of [...sleepers]) wake();
 }
 

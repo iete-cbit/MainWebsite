@@ -329,9 +329,11 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const exportCsv = () => {
     // Every question anybody answered, and every team's questions: the form as it is now, and any older one
     const asked = [...new Map(candidates.flatMap((r) => r.recruitment.answers).map((a) => [a.id, a.label])).entries()];
+    // A head's marks are on the questions of their team, or on the general ones, which come after those
     const sheets = CARDS.map((t) => {
       const used = everyone.flatMap((x) => (x.evaluations || []).filter((e) => e.forTeam === t.id).flatMap((e) => e.form));
-      return { ...t, questions: [...new Map([...used, ...(settings?.forms[t.id] || [])].map((q) => [q.id, q])).values()] };
+      const own = settings?.forms[t.id] || [];
+      return { ...t, questions: [...new Map([...own, ...used, ...own].map((q) => [q.id, q])).values()] };
     });
     const rows = [[
       'Name', 'Roll No', 'Email', 'Phone', 'Year', 'Branch', 'Section', 'Membership ID', 'Plan',
@@ -353,7 +355,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
         r.team, suggested('team', r), suggested('position', r), r.evaluations?.length || '',
         ...sheets.flatMap((t) => {
           const e = (r.evaluations || []).filter((x) => x.forTeam === t.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-          return [e && `${e.by}${e.isFill ? ' (for the head)' : ''}${e.byAdmin ? ' (changed by the admin)' : ''}`, ...t.questions.map((q) => e?.marks[q.id]), e ? marksOf(e.form, e.marks) : '', e?.team, e?.position, e?.comment];
+          return [e && `${e.by}${e.isGeneral ? ' (general scorecard)' : ''}${e.isFill ? ' (for the head)' : ''}${e.byAdmin ? ' (changed by the admin)' : ''}`, ...t.questions.map((q) => e?.marks[q.id]), e ? marksOf(e.form, e.marks) : '', e?.team, e?.position, e?.comment];
         }),
       ]);
     });

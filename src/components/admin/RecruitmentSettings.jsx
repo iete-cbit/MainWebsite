@@ -79,7 +79,7 @@ export default function RoundSettings({ settings, runIv, busy, onClose }) {
           onChange={(questions) => setForm({ ...form, recruitment: { ...form.recruitment, questions } })}
         />
         <div className="adm-section-title adm-wide">Scorecards</div>
-        <p className="adm-wide adm-muted">Each team head sees only the scorecard of their own team. The Core Committee one is filled in by all other panel members together. Scorecards already saved keep the questions they were given on.</p>
+        <p className="adm-wide adm-muted">A team head gets the scorecard of their own team for candidates who chose that team, as one of their three choices. For all others they get the Core Committee one, the general scorecard. The other panel members fill that one in together, for every candidate. Scorecards already saved keep the questions they were given on.</p>
         <div className="adm-wide">
           <Tabs label="Scorecard" value={team.id} onChange={(id) => setTeam(CARDS.find((t) => t.id === id))} items={CARDS.map((t) => ({ id: t.id, label: t.name }))} />
         </div>

@@ -14,6 +14,7 @@ import { dueNote, setDue } from './dues.js';
 import { deleteKycFile, formatAadhar, maskAadhar, photoFrom, uploadKycFile } from './gdrive.js';
 import { getSettings, recruitmentRecordsOf, roundKey, safeCustomer, syncInterviewWithMembership } from './interviews.js';
 import { computeMembershipValidity, correctAccount, emailsOn } from './memberAuth.js';
+import { touch } from './live.js';
 import { KINDS, getRecord, saveRecord } from './records.js';
 import { hdel, hfind, hget, hgetall } from './store.js';
 import { correctAnswers } from '../../src/utils/dhyuthi.js';
@@ -416,7 +417,11 @@ async function answersOf(candidateId, typed) {
   if (!form) throw httpError(404, 'Their recruitment form is not here any more. Refresh this page.');
   const { answers, error } = correctAnswers(form.answers, settings.recruitment.questions, typed);
   if (error) throw httpError(400, error);
-  return async () => saveRecord({ ...((await hget(KINDS.recruitment, id)) || form), answers });
+  return async () => {
+    await saveRecord({ ...((await hget(KINDS.recruitment, id)) || form), answers });
+    // Their choices decide which scorecards the team heads get
+    touch('forms');
+  };
 }
 
 /**

@@ -22,7 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shownName } from '../src/components/interview/useCallWindow.js';
 import { CARDS, DEFAULT_POSITIONS, SHARED, TEAM_NAMES, interviewPanel, officialForm } from '../src/utils/interviewPanel.js';
-import { DEFAULT_QUESTIONS } from '../src/utils/recruitment.js';
+import { DEFAULT_QUESTIONS, scorecardFor } from '../src/utils/recruitment.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name, usual) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] || usual;
@@ -32,6 +32,8 @@ const DATA = path.join(ROOT, '.data', `interview-demo${option('name', '').replac
 const PASSWORD = 'demo-interview';
 const children = [];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const FORMS = Object.fromEntries(CARDS.map((c) => [c.id, officialForm(c)]));
 
 /* ------------------------------------------------------------------ Made-up people */
 
@@ -100,13 +102,13 @@ function demoData() {
     };
     if (!finished) return;
     [...HEADS, MEMBERS.find((p) => p.title === 'Chairperson')].forEach((p, h) => {
-      const form = officialForm(CARDS.find((c) => c.id === p.cardId));
+      const { form, isGeneral } = scorecardFor(FORMS, p.cardId, answers);
       const marks = Object.fromEntries(form.map((q, k) => [q.id, 2 + ((i * 3 + h * 2 + k * 5) % 7) / 2]));
       const evaluationId = p.isHead ? `${interviewId}__${p.cardId}__${p.id}` : `${interviewId}__${SHARED.id}`;
       const best = (i + (h % 3 ? 0 : h)) % 5;
       hash['records:evaluation'][evaluationId] = {
         id: evaluationId, kind: 'evaluation', interviewId, round: key, candidateId: id, personId: p.id, by: p.name, title: p.title,
-        forTeam: p.cardId, form, marks, comment: '', team: TEAM_NAMES[best], position: i % 3 ? DEFAULT_POSITIONS[best] : DEFAULT_POSITIONS[5], createdAt: now, updatedAt: now,
+        forTeam: p.cardId, form, ...(isGeneral && { isGeneral }), marks, comment: '', team: TEAM_NAMES[best], position: i % 3 ? DEFAULT_POSITIONS[best] : DEFAULT_POSITIONS[5], createdAt: now, updatedAt: now,
       };
     });
   });
@@ -342,7 +344,7 @@ function play(people, inCall) {
   const panelMember = (person, i) => {
     let now = {};
     let scoring = '';
-    return live(person, 'room', null, async ({ call, active, mine, shared }) => {
+    return live(person, 'room', null, async ({ call, active, mine, shared, form }) => {
       if (call.room !== now.room) {
         await inCall.leave(person.id);
         const jid = await inCall.enter(person, i, call);
@@ -359,8 +361,6 @@ function play(people, inCall) {
       scoring = interviewId;
       wait(10000 + Math.random() * 10000).then(async () => {
         if (!playing.has(person.id)) return;
-        const { cardId } = MEMBERS.find((m) => m.id === person.id);
-        const form = officialForm(CARDS.find((c) => c.id === cardId));
         const marks = Object.fromEntries(form.map((q) => [q.id, Math.min(q.max, 2 + Math.round(Math.random() * 6) / 2)]));
         const team = Math.floor(Math.random() * 5);
         await ask(person, 'evaluate', { interviewId, marks, team: TEAM_NAMES[team], position: DEFAULT_POSITIONS[team], comment: `Saved by the computer for ${active.name}.` });

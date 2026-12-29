@@ -53,7 +53,7 @@ function RoomCard({ room, person }) {
   const does = moderator
     ? 'You are a moderator: you let candidates in from the waiting room and finish each interview.'
     : person.isHead
-      ? 'The scorecard of your team is open during each interview, from the moment the candidate is let in.'
+      ? `Your scorecard is open during each interview, from the moment the candidate is let in. It is the ${person.team} one for those who chose ${person.team}, and the general one for the others.`
       : 'You ask questions, and fill in one scorecard together with the other Core Committee members.';
   return (
     <section className="ivr-room">

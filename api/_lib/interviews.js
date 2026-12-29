@@ -27,7 +27,7 @@ import {
 } from '../../src/utils/interviewPanel.js';
 import { busyTimes, dayNumber, isAhead, minutesOf, planInWindows, planInterviews, timeOfDay, windowProblem } from '../../src/utils/interviewPlan.js';
 import { CHANCES } from './interviewFlow.js';
-import { DEFAULT_QUESTIONS, firstPreference } from '../../src/utils/recruitment.js';
+import { DEFAULT_QUESTIONS, firstPreference, scorecardFor } from '../../src/utils/recruitment.js';
 import { rollOf } from '../../src/utils/duplicates.js';
 import { planNameOf } from '../../src/utils/plans.js';
 import { currentStudyYear, yearByRoll, yearDoubt, yearName } from '../../src/utils/studyYear.js';
@@ -651,10 +651,10 @@ export const sharedId = (interviewId) => `${interviewId}__${SHARED.id}`;
 export const evaluationId = (row, person) =>
   (person.cardId === SHARED.id ? sharedId(row.id) : `${row.id}__${person.cardId}__${person.isFill ? 'fill' : person.id}`);
 
-/** Checks and saves what `person` thinks of an applicant. `form` is the one the marks were given on. */
-async function storeEvaluation(settings, row, person, form, { marks, comment, team, position }, more = {}) {
+/** Checks and saves what `person` thinks of an applicant. `form` is the one the marks were given on, `isGeneral` when that is not their own team's. */
+async function storeEvaluation(settings, row, person, { form, isGeneral }, { marks, comment, team, position }, more = {}) {
   if (Object.keys(marks || {}).some((key) => !form.some((c) => c.id === key))) {
-    throw httpError(400, `These marks are not on the ${person.card} form. Refresh this page and fill it in again.`);
+    throw httpError(400, `These marks are not on the ${isGeneral ? 'general' : person.card} form, which is the one for this candidate. Refresh this page and fill it in again.`);
   }
   const cleanMarks = {};
   for (const c of form) {
@@ -692,6 +692,7 @@ async function storeEvaluation(settings, row, person, form, { marks, comment, te
     position: bestPosition,
     createdAt: earlier?.createdAt || now,
     updatedAt: now,
+    ...(isGeneral && { isGeneral: true }),
     ...(person.isFill && { isFill: true }),
     ...more,
   };
@@ -705,8 +706,8 @@ async function storeEvaluation(settings, row, person, form, { marks, comment, te
 
 /**
  * The scorecard `person` fills in for one applicant: their own team's, or the shared one (interviewRoom.js
- * decides who may write on that). `person` comes from the sign-in, never from the request, so nobody can
- * score as someone else or on another team's form.
+ * decides who may write on that). `person` comes from the sign-in and the form from what the applicant chose,
+ * never from the request, so nobody can score as someone else or on another form.
  */
 export async function saveEvaluation(settings, person, input) {
   const row = await getCandidate(settings, input.id);
@@ -716,7 +717,7 @@ export async function saveEvaluation(settings, person, input) {
   if (person.isFill && row.evaluations.some((e) => e.forTeam === person.cardId && !e.isFill)) {
     throw httpError(409, `The ${person.card} head has saved this scorecard now, so theirs counts.`);
   }
-  return storeEvaluation(settings, row, person, settings.forms[person.cardId], input);
+  return storeEvaluation(settings, row, person, scorecardFor(settings.forms, person.cardId, row.recruitment?.answers), input);
 }
 
 /**
@@ -729,14 +730,14 @@ export async function saveEvaluationAsAdmin(settings, input) {
   if (input.evaluationId) {
     if (!saved) throw httpError(404, 'This evaluation is not there any more. Refresh this page.');
     const person = { id: saved.personId, name: saved.by, title: saved.title, cardId: saved.forTeam, card: cardName(saved.forTeam), isFill: saved.isFill };
-    // On the form it was filled in on, also when the questions were changed since
-    return storeEvaluation(settings, row, person, saved.form, input, { byAdmin: true });
+    // On the form it was filled in on, also when the questions or the applicant's choices were changed since
+    return storeEvaluation(settings, row, person, saved, input, { byAdmin: true });
   }
   if (row.status === 'skipped') throw httpError(400, 'This candidate is skipped. Bring them back first.');
   const person = (await loadPanel()).find((p) => p.id === input.personId);
   if (!person) throw httpError(400, 'Only someone on the interview panel can have a scorecard. Check their post under People.');
   if (row.evaluations.some((e) => e.id === evaluationId(row, person))) throw httpError(409, `The ${person.card} scorecard has just been saved. Refresh this page to see it.`);
-  return storeEvaluation(settings, row, person, settings.forms[person.cardId], input, { byAdmin: true });
+  return storeEvaluation(settings, row, person, scorecardFor(settings.forms, person.cardId, row.recruitment?.answers), input, { byAdmin: true });
 }
 
 export async function deleteEvaluation(settings, input) {
@@ -764,7 +765,7 @@ async function deleteAllOf(candidateId, round) {
     const mine = (await hfind(collection, 'candidateId', candidateId)).filter((r) => !round || r.round === round);
     await Promise.all(mine.map((r) => hdel(collection, r.id)));
   }
-  touch('rows');
+  touch('forms');
   return deleted > 0;
 }
 

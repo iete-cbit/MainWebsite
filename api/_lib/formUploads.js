@@ -22,6 +22,7 @@ import { clean, httpError, inGroups, isEmail, makeId } from './http.js';
 import { getPublished } from './content.js';
 import { formatAadhar, maskAadhar } from './gdrive.js';
 import { getSettings, roundKey, safeCustomer } from './interviews.js';
+import { touch } from './live.js';
 import { computeMembershipValidity } from './memberAuth.js';
 import {
   acceptMembership, activeCopyOf, dateText, findMember, isLive, keepEmails, loadMembers, otherWithRoll, parseFlexibleDate, planForYear, rememberAs, saveMembership,
@@ -498,5 +499,7 @@ export async function uploadRecruitment(body) {
   const [{ members, unpaid }, forms] = await Promise.all([loadMembers(), hfind(KINDS.recruitment, 'round', round)]);
   const { problems, students } = readStudents(body, members);
   const ctx = { members, unpaid, forms, round, choices: body.choices, now: new Date().toISOString() };
-  return finish(body, problems, students.map((student) => planRecruitment(student, ctx)));
+  const done = await finish(body, problems, students.map((student) => planRecruitment(student, ctx)));
+  if (!body.dryRun) touch('forms');
+  return done;
 }
