@@ -20,6 +20,7 @@ import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { CARDS, marksOf, openScorecards, scorecards, votesFor, waitClosesAt } from '../../utils/interviewPanel';
 import { isAhead } from '../../utils/interviewPlan';
+import { byPreference, firstPreference } from '../../utils/recruitment';
 import { Badge, Button, Field, FormActions, PageHeader, PickBar, PickList, SearchBar, Steps, Tabs, Task } from './AdminUI';
 import CandidateRow from './CandidateRow';
 import { DeleteTicked, useDelete } from './DeleteRecords';
@@ -102,6 +103,8 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [timesView, setTimesView] = useState(''); // step 2: need | have, or '' for whichever has something to do
+  const [teamSub, setTeamSub] = useState(''); // step 2: a first preference, or '' for all
+  const [again, setAgain] = useState(false); // step 2: the ticked ones, who have a time, get another
   const [ivSub, setIvSub] = useState('all'); // step 3: all, or one of IV_STATUS
   const [ebSub, setEbSub] = useState('ranking'); // step 4: ranking | selected
   const [search, setSearch] = useState('');
@@ -138,8 +141,11 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   /** Another list: nobody is ticked or open there. */
   const fresh = () => {
     setPicked(new Set());
+    setAgain(false);
     closePanel();
   };
+  /** Brings the card with the plan into sight, also when it only opens now. */
+  const showPlanner = () => setTimeout(() => planner.current?.scrollIntoView({ behavior: 'smooth' }));
   const goTo = (next) => next !== step && setPlace({ tab: 'recruitment', ...(next !== 'forms' && { view: next }) }, true);
   // Also with Back and Forward in the browser
   useEffect(() => {
@@ -203,6 +209,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   };
 
   const openRearranging = () => {
+    setAgain(false);
     closePanel();
     setRearranging(true);
   };
@@ -283,10 +290,13 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
     interviews: () => interviews.filter((r) => ivSub === 'all' || statusOf(r) === ivSub).sort(byNext),
     board: () => (ebSub === 'ranking' ? ranked : onBoard),
   }[step]();
-  const visible = list.filter((r) => matchesQuery(r, search));
+  const teams = step === 'times' ? byPreference(list) : [];
+  const team = teams.length > 1 && teams.some((g) => g.name === teamSub) ? teamSub : '';
+  const visible = list.filter((r) => matchesQuery(r, search) && (!team || firstPreference(r) === team));
   const ranking = step === 'board' && ebSub === 'ranking';
   const needing = step === 'times' && times === 'need';
   const ticked = visible.filter((r) => picked.has(r.id));
+  const toPlan = needing ? (ticked.length ? ticked : visible) : again ? [...ticked].sort(byForm).reverse() : [];
   const showsTimes = (step === 'times' && !needing) || (step === 'interviews' && (ivSub === 'all' || ivSub === 'scheduled'));
 
   const unfinished = ranked.filter((r) => openScorecards(board?.panel || [], r.evaluations).length > 0).length;
@@ -433,12 +443,12 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
           <Button variant={needing && needTime.length ? 'secondary' : 'primary'} icon={ArrowUpDown} disabled={!candidates.length || Boolean(busyKey)} onClick={openRearranging}>Rearrange times</Button>
         </div>
       )}
-      {needing && visible.length > 0 && (
+      {toPlan.length > 0 && (
         <div ref={planner} className="adm-scroll-here">
           <AutoSchedule
-            key={[settings.minutes, settings.gap, settings.dayStart, settings.dayEnd, settings.offDays].join()}
+            key={JSON.stringify([settings.minutes, settings.gap, settings.dayStart, settings.dayEnd, settings.offDays, settings.byTeam, settings.teamTimes])}
             settings={settings}
-            chosen={ticked.length ? ticked : visible}
+            chosen={toPlan}
             ticked={ticked.length > 0}
             scheduled={interviews}
             canEmail={canEmail}
@@ -543,7 +553,12 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
       {step === 'board' && extra === 'add-eb' && <AddEbMember positions={settings.positions} runIv={runIv} busy={busyKey} onClose={() => setExtra('')} />}
 
       <SearchBar value={search} onChange={setSearch} placeholder="Search by name, roll number, email, phone, team or position">
-        {step === 'interviews' && (
+        {teams.length > 1 ? (
+          <select className="adm-input" aria-label="Show first preference" value={team} onChange={(e) => { setTeamSub(e.target.value); fresh(); }}>
+            <option value="">All first preferences ({list.length})</option>
+            {teams.filter((g) => g.name).map((g) => <option key={g.name} value={g.name}>{g.name} ({g.rows.length})</option>)}
+          </select>
+        ) : step === 'interviews' && (
           <select className="adm-input" aria-label="Show interviews" value={ivSub} onChange={(e) => { setIvSub(e.target.value); fresh(); }}>
             <option value="all">All interviews ({interviews.length})</option>
             {Object.entries(IV_STATUS).map(([id, [label]]) => <option key={id} value={id}>{label} ({interviews.filter((r) => statusOf(r) === id).length})</option>)}
@@ -589,10 +604,11 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
 
       {ticked.length > 0 && (
         <PickBar count={ticked.length} onClear={() => setPicked(new Set())}>
-          {needing && <Button size="sm" variant="primary" icon={CalendarClock} onClick={() => planner.current.scrollIntoView({ behavior: 'smooth' })}>Give a time ({ticked.length})</Button>}
+          {needing && <Button size="sm" variant="primary" icon={CalendarClock} onClick={showPlanner}>Give a time ({ticked.length})</Button>}
           {step === 'board'
             ? <StatusTicked count={ticked.length} choices={EB_CHOICES} disabled={Boolean(busyKey)} onPick={(to) => setBoardStatus(ticked, to)} />
             : <StatusTicked count={ticked.length} choices={IV_CHOICES.filter(([id]) => !(needing && (id === '' || id === 'scheduled')))} disabled={Boolean(busyKey)} onPick={(to) => setStatus(ticked, to)} />}
+          {step === 'times' && !needing && <Button size="sm" icon={CalendarClock} disabled={Boolean(busyKey)} title="Give them new times by themselves, also by first preference" onClick={() => { setAgain(true); showPlanner(); }}>Plan again ({ticked.length})</Button>}
           {showsTimes && <Button size="sm" icon={ArrowUpDown} disabled={Boolean(busyKey)} onClick={openRearranging}>Rearrange times ({ticked.length})</Button>}
           {showsTimes && canEmail && (
             <Button size="sm" icon={Send} disabled={!ticked.some(ahead) || Boolean(busyKey)} onClick={() => askToEmail(ticked.filter(ahead))}>Email times ({ticked.filter(ahead).length})</Button>

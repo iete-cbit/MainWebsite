@@ -1254,6 +1254,67 @@ textarea.adm-input {
   gap: 0.75rem 1.5rem;
 }
 
+.adm-sched-order {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+/* The first preferences, each with its own time of the day */
+.adm-sched-panel > p {
+  font-size: 0.8125rem;
+}
+
+.adm-sched-teams {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.adm-sched-teams > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--color-iete-200);
+}
+
+.adm-sched-teams .adm-check {
+  font-size: 0.8125rem;
+}
+
+.adm-sched-teams .is-plain {
+  cursor: default;
+}
+
+.adm-sched-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: center;
+}
+
+@media (max-width: 47.99rem) {
+  .adm-sched-window,
+  .adm-sched-window + span {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 48rem) {
+  .adm-sched-teams > li {
+    grid-template-columns: 15rem 19rem minmax(0, 1fr);
+  }
+
+  .adm-sched-teams .is-plain {
+    padding-left: 1.4375rem;
+  }
+}
+
 .adm-sched-days {
   display: flex;
   flex-wrap: wrap;

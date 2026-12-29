@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Send } from 'lucide-react';
+import { firstPreference } from '../../utils/recruitment';
 import { Badge, Button, Field, FormActions, OpenHead, PickRow, Tabs } from './AdminUI';
 import EditDetails from './EditDetails';
 import { EvaluationSummary, FinalChoice, PanelSuggests } from './InterviewPanel';
@@ -170,6 +171,7 @@ export default function CandidateRow({ row, step, placing, isCut, status, choice
             </>
           )}
           {(step === 'times' || step === 'interviews') && row.slotAt && <div><strong>{fmtSlot(row.slotAt)}</strong></div>}
+          {step === 'times' && row.slotAt && firstPreference(row) && <div><span className="adm-muted">First preference:</span> {firstPreference(row)}</div>}
           {(step === 'times' || step === 'interviews') && row.slotAt && canTell && board.email && (
             <div className={row.notifiedAt ? 'adm-muted' : 'adm-warn'}>{row.notifiedAt ? 'Time emailed' : 'Not emailed yet'}</div>
           )}

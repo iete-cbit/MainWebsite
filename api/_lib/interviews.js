@@ -24,8 +24,8 @@ import { sendInterviewInviteEmail } from './brevo.js';
 import {
   CARDS, DEFAULT_POSITIONS, SHARED, TEAM_NAMES, cardName, interviewPanel, marksOf, maxOf, officialForm, openScorecards, topChoice, waitOpensAt,
 } from '../../src/utils/interviewPanel.js';
-import { busyTimes, isAhead, minutesOf, planInterviews, timeOfDay } from '../../src/utils/interviewPlan.js';
-import { DEFAULT_QUESTIONS } from '../../src/utils/recruitment.js';
+import { busyTimes, isAhead, minutesOf, planInWindows, planInterviews, timeOfDay, windowProblem } from '../../src/utils/interviewPlan.js';
+import { DEFAULT_QUESTIONS, firstPreference } from '../../src/utils/recruitment.js';
 import { rollOf } from '../../src/utils/duplicates.js';
 import { planNameOf } from '../../src/utils/plans.js';
 import { currentStudyYear, yearByRoll, yearDoubt, yearName } from '../../src/utils/studyYear.js';
@@ -48,6 +48,9 @@ export const DEFAULT_SETTINGS = {
   dayStart: '17:00',
   dayEnd: '22:00',
   offDays: [],
+  // Optional: whether first preferences have a time of the day of their own, and which: [{ team, from, to }]
+  byTeam: false,
+  teamTimes: [],
   positions: DEFAULT_POSITIONS,
   // Who lets candidates in and finishes each interview; empty for the usual ones (see moderatorsOf)
   moderators: [],
@@ -137,6 +140,14 @@ function cleanTimetable(input, usual) {
   return { minutes, gap, dayStart, dayEnd, offDays };
 }
 
+/** The times of the day kept for first preferences: `changes` over the `saved` ones. One without times has none any more. */
+function mergeTeamTimes(saved, changes) {
+  const list = (Array.isArray(changes) ? changes : [])
+    .map((t) => ({ team: clean(t?.team, 200), from: clean(t?.from, 5), to: clean(t?.to, 5) }))
+    .filter((t) => t.team);
+  return [...saved.filter((t) => !list.some((c) => c.team === t.team)), ...list.filter((t) => t.from || t.to)].slice(0, 40);
+}
+
 export async function saveSettings(input = {}) {
   const current = await getSettings();
   const next = { ...current };
@@ -152,6 +163,8 @@ export async function saveSettings(input = {}) {
   if (['minutes', 'gap', 'dayStart', 'dayEnd', 'offDays'].some((key) => input[key] !== undefined)) {
     Object.assign(next, cleanTimetable(input, current));
   }
+  if (input.byTeam !== undefined) next.byTeam = Boolean(input.byTeam);
+  if (input.teamTimes !== undefined) next.teamTimes = mergeTeamTimes(current.teamTimes, input.teamTimes);
   if (input.moderators !== undefined) {
     next.moderators = [...new Set((Array.isArray(input.moderators) ? input.moderators : []).map((id) => clean(id, 80)).filter(Boolean))].slice(0, 20);
   }
@@ -402,8 +415,11 @@ const LATE_MS = 5 * 60 * 1000;
  * after `minutes` and `gap`. With `until` (like '22:00') the rest goes on at the same time on the next
  * day that is not in `offDays`, around the interviews that already have a time, and these values are
  * filled in the next time. Without it they simply follow each other.
+ *
+ * With `byTeam` too, those whose first preference is in `teamTimes` ([{ team, from, to }]) are only
+ * interviewed at that time of the day. `busyId` is who is in the interview room now.
  */
-export async function scheduleMany(settings, { ids, start, minutes, gap = 0, until = '', offDays }) {
+export async function scheduleMany(settings, { ids, start, minutes, gap = 0, until = '', offDays, byTeam, teamTimes }, busyId = '') {
   const first = new Date(start).getTime();
   if (!Number.isFinite(first)) throw httpError(400, 'Pick the date and time of the first interview.');
   if (first < Date.now() - LATE_MS) throw httpError(400, 'The start time is already over. Pick a later one.');
@@ -413,16 +429,25 @@ export async function scheduleMany(settings, { ids, start, minutes, gap = 0, unt
 
   const rows = await loadBoard(settings);
   const chosen = candidatesIn(rows, ids);
-  const others = rows.filter((r) => !chosen.includes(r));
-  const times = planInterviews({
-    count: chosen.length, start: first, minutes: day.minutes, gap: day.gap,
-    ...(until && { until: day.dayEnd, offDays: day.offDays, busy: busyTimes(others, settings.minutes) }),
-  });
+  const inside = chosen.find((r) => r.id === busyId);
+  if (inside) throw httpError(409, `${nameOf(inside)} is in the interview room now, so their time cannot be changed.`);
+  const plan = { start: first, minutes: day.minutes, gap: day.gap };
+  let times;
+  if (until) {
+    const others = rows.filter((r) => !chosen.includes(r));
+    const kept = byTeam ? mergeTeamTimes(settings.teamTimes, teamTimes) : [];
+    const windows = chosen.map((row) => kept.find((t) => t.team === firstPreference(row)) || null);
+    for (const w of new Set(windows.filter(Boolean))) {
+      const problem = windowProblem(w, day);
+      if (problem) throw httpError(400, `${w.team}: ${problem}`);
+    }
+    times = planInWindows({ ...plan, windows, until: day.dayEnd, offDays: day.offDays, busy: busyTimes(others, settings.minutes) }).filter(Boolean);
+  } else times = planInterviews({ ...plan, count: chosen.length });
   if (times.length < chosen.length) {
     throw httpError(400, `Only ${times.length} of ${chosen.length} interviews fit within a year. Pick a later end of the day or shorter interviews.`);
   }
   await inGroups(chosen.map((row, i) => setSlot(row, times[i], day.minutes)), 10, saveRow);
-  if (until) await saveSettings(day);
+  if (until) await saveSettings({ ...day, ...(byTeam !== undefined && { byTeam }), ...(byTeam && { teamTimes }) });
 }
 
 export async function scheduleOne(settings, { id, slotAt, minutes }) {

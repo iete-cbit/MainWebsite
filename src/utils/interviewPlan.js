@@ -6,6 +6,8 @@
  * score and the position. What does not fit in a day goes on at the same start time on the next one.
  * All days and times are India time, where a day always has 24 hours.
  */
+import { formatTime12h } from './eventDetails.js';
+
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 const IST = 330 * MINUTE;
@@ -67,4 +69,39 @@ export function planInterviews({ count, start, minutes, gap = 0, until = '', off
     }
   }
   return times;
+}
+
+/**
+ * The same when some people are interviewed only at a time of the day of their own, such as 19:00 to
+ * 20:00, on as many days as that takes. Everyone else goes around them, so no time is left empty.
+ * windows  one for each person, in their order: { from, to }, or null for any time
+ * → their start times in that order, undefined for whoever does not fit
+ */
+export function planInWindows({ windows, start, until, busy = [], ...rest }) {
+  const groups = new Map(); // people with the same window share it
+  windows.forEach((w, i) => {
+    const key = w ? `${w.from}-${w.to}` : '';
+    groups.set(key, { window: w, places: [...(groups.get(key)?.places || []), i] });
+  });
+  // The shortest window first, as it has the least room to go elsewhere. Those without one come last.
+  const length = ({ window: w }) => (w ? minutesOf(w.to) - minutesOf(w.from) : DAY);
+  const times = [];
+  const taken = [...busy];
+  for (const { window: w, places } of [...groups.values()].sort((a, b) => length(a) - length(b))) {
+    const own = w ? { start: momentOn(dayNumber(start), w.from), until: w.to } : { start, until };
+    planInterviews({ ...rest, ...own, count: places.length, busy: taken }).forEach((at, i) => {
+      times[places[i]] = at;
+      taken.push({ from: at, to: at + rest.minutes * MINUTE });
+    });
+  }
+  return windows.map((_, i) => times[i]);
+}
+
+/** What is wrong with a window of the interview day, or ''. The day: { dayStart, dayEnd, minutes } */
+export function windowProblem({ from, to }, { dayStart, dayEnd, minutes }) {
+  if (!(minutesOf(from) >= 0 && minutesOf(to) >= 0)) return 'Pick from when and until when.';
+  if (minutesOf(from) < minutesOf(dayStart)) return `This starts before the first interview of the day (${formatTime12h(dayStart)}).`;
+  if (minutesOf(to) > minutesOf(dayEnd)) return `This ends after the interviews of the day (${formatTime12h(dayEnd)}).`;
+  if (minutesOf(from) + minutes > minutesOf(to)) return `Not even one interview of ${minutes} minutes fits in this time.`;
+  return '';
 }

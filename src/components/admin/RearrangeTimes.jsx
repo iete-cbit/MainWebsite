@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CalendarClock, X } from 'lucide-react';
 import { dayNumber, momentOn, planInterviews } from '../../utils/interviewPlan';
+import { firstPreference } from '../../utils/recruitment';
 import { Button, Field } from './AdminUI';
 import { problemWith } from './InterviewSchedule';
 import { fmtDay, fmtSlot, fmtTime, fromIstInput } from './memberHelpers';
@@ -132,6 +133,7 @@ export default function RearrangeTimes({ rows, inRoom, ticked, settings, canEmai
         <b>{slot.at ? fmtTime(slot.at) : ''}</b>
         <div>
           {row ? <strong>{nameOf(row)}</strong> : 'Free'}
+          {row && firstPreference(row) && <span className="adm-muted"> · {firstPreference(row)}</span>}
           {was && <small>{was}</small>}
           {row && isFixed(row) && <small>In the interview room now</small>}
           {row && !slot.at && <small>{row.status === 'no_show' ? `Did not join on ${fmtDay(row.slotAt)}` : row.slotAt ? `The time is over (${fmtSlot(row.slotAt)})` : 'No time yet'}</small>}

@@ -26,7 +26,7 @@ import { provenEmails } from './chat.js';
 import { remember, touch, whenChanged } from './live.js';
 import {
   DRAFTS, WAITING, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, owesFee, ownsRow, rearrange, roundKey, saveEvaluation,
-  setStatuses, sharedId, startInterview,
+  scheduleMany, setStatuses, sharedId, startInterview,
 } from './interviews.js';
 import { aboutCandidate, evaluationView, ownEvaluation, whoIs } from './panel.js';
 import { getRecentContent } from './content.js';
@@ -406,6 +406,10 @@ export function setStatusAsAdmin(settings, body) {
     if (body.status === 'done') for (const id of changed) await clearUp(id);
   });
 }
+
+/** The admin gives many students their times at once, new ones or other ones. Nobody in the room is moved. */
+export const scheduleAsAdmin = (settings, body) =>
+  inTurn(async () => scheduleMany(settings, body, (await readRoom(settings))?.active?.interviewId));
 
 /** The admin gives many interviews other times. Whoever is in the room keeps theirs. */
 export const rearrangeAsAdmin = (settings, body) =>

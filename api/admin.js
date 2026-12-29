@@ -53,7 +53,6 @@ import {
   saveSettings as saveInterviewSettings,
   loadBoard,
   boardView,
-  scheduleMany,
   scheduleOne,
   emailTimes,
   updateRow,
@@ -69,7 +68,7 @@ import {
   acceptMembership, activeCopyOf, addMember, changeMany, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
-import { rearrangeAsAdmin, roomForAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
+import { rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
 import { personIdOf, setStatus } from './_lib/statuses.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
@@ -275,7 +274,7 @@ export default route(async (req, res) => {
     const job = action.slice('interview-'.length);
     let out = null;
     if (job === 'settings') await saveInterviewSettings(body.settings || {});
-    else if (job === 'schedule') await (Array.isArray(body.ids) ? scheduleMany : scheduleOne)(settings, body);
+    else if (job === 'schedule') await (Array.isArray(body.ids) ? scheduleAsAdmin : scheduleOne)(settings, body);
     else if (job === 'rearrange') await rearrangeAsAdmin(settings, body);
     else if (job === 'status') await setStatusAsAdmin(settings, body);
     else if (job === 'update') await updateRow(settings, body);
