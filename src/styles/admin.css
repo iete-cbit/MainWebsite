@@ -2816,6 +2816,8 @@ textarea.adm-input {
 .adm-room-mods { display: grid; gap: 0.75rem; padding: 0.9rem 1rem; border-radius: 0.75rem; background-color: var(--color-slate-50); }
 .adm-room-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.35rem 1rem; }
 .adm-room-ticks small { display: block; }
+.adm-room-mods > .adm-mt-mails { padding: 0; }
+.adm-room-mods > .adm-mt-mails > p:first-child { padding-top: 0; }
 .adm-mt-share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem; }
 @media (min-width: 48rem) { .adm-mt-share { grid-template-columns: repeat(4, minmax(0, 10.5rem)); } }
 /* With five buttons, the first one takes the whole line and the others stay in pairs */
@@ -3001,6 +3003,7 @@ textarea.adm-input {
   .adm-do { grid-template-columns: minmax(0, 1fr) auto; }
   .adm-do-buttons { grid-template-columns: none; grid-auto-columns: 11.5rem; grid-auto-flow: column; }
   .adm-do-buttons > :last-child:nth-child(odd) { grid-column: auto; }
+  .adm-do-buttons:has(> :nth-child(4)) { grid-template-columns: repeat(2, 11.5rem); grid-auto-flow: row; }
   .adm-person-do { grid-template-columns: none; grid-auto-columns: 10rem; grid-auto-flow: column; justify-content: start; }
   .adm-person-do > :last-child:nth-child(odd) { grid-column: auto; }
   .adm-table--lean.is-placing .adm-col-info { width: 44%; }

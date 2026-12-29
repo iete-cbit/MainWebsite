@@ -12,6 +12,10 @@
  * under the name of whoever did (`isFill`), and only the two chairs and the admin panel are told: nothing
  * that is sent to anybody else may differ because of it. As soon as the head saves theirs, that one counts.
  *
+ * Alumni and others who want to ask questions come in as guests, with a link that the admin shares. The
+ * link only lets them ask: a moderator lets each of them in, for that day. Guests hear who is in the room
+ * and where the call is, and nothing about scorecards, marks or forms.
+ *
  * The room is one value, `interview-room:<round>`, that is only ever changed through changeRoom, so two
  * moderators who press Admit at the same moment cannot let in two people:
  *   id        the Meeting ID, the same for the whole round. Each candidate has an Interview ID of their
@@ -21,6 +25,9 @@
  *   pen       { to: personId, at }: who the shared scorecard was handed to (see sharedCardWith)
  *   panel     { personId: [who they are in the call] }, to notice anybody who does not belong there
  *   out       those in the call who must leave it
+ *   guestKey  the key in the link for guests, '' while it is off
+ *   guests    { guestId: { name, day, jid } }: the guests who were let in, and who they are in the call
+ *   refused   the guests who were not let in, or had to leave
  *   heldOn    the last day (dayNumber) somebody was let in, and freeAt since when nobody is in the room
  *   moved     { at, count, days }: the last time interview times changed by themselves, and how many of them to another day
  *   idle      { day, n }: how many interview days in a row passed without the panel
@@ -29,6 +36,7 @@ import crypto from 'node:crypto';
 import { clean, httpError, makeId } from './http.js';
 import { getJSON, hdel, hfind, hget, hset, swapJSON } from './store.js';
 import { KINDS } from './records.js';
+import { safeEqual } from './memberAuth.js';
 import { provenEmails, siteOrigin } from './chat.js';
 import { remember, touch, whenChanged } from './live.js';
 import { brevoConfigured } from './brevo.js';
@@ -37,7 +45,7 @@ import {
   DRAFTS, WAITING, emailTimes, evaluationId, evaluationsOf, finishInterview, getCandidate, getSettings, giveUpTelling, inTurn, loadBoard, owesFee, ownsRow,
   rearrange, roundKey, saveEvaluation, saveMoves, scheduleMany, scheduleOne, setStatuses, sharedId, startInterview,
 } from './interviews.js';
-import { aboutCandidate, evaluationView, ownEvaluation, whoIs } from './panel.js';
+import { aboutCandidate, evaluationView, guestName, ownEvaluation, whoIs } from './panel.js';
 import { getRecentContent } from './content.js';
 import { SHARED, interviewPanel, isChair, moderatorsOf, openScorecards, scorecards, sharedCardWith, waitClosesAt, waitOpensAt } from '../../src/utils/interviewPanel.js';
 import { dayNumber, momentOn } from '../../src/utils/interviewPlan.js';
@@ -73,10 +81,11 @@ async function changeRoom(settings, change) {
   throw httpError(503, 'Too many changes at the same moment. Please try again.');
 }
 
-/** After an interview: the candidate's place is free, their password is no longer valid and they must be gone. */
-const withoutCandidate = (room) => ({
-  ...room, active: null, freeAt: Date.now(), key: secret(), out: [...room.out, room.active?.jid].filter(Boolean).slice(-20),
-});
+/** These must leave the call, and the password they know is no longer valid. */
+const without = (room, jids) => ({ ...room, key: secret(), out: [...room.out, ...jids].filter(Boolean).slice(-40) });
+
+/** After an interview: the candidate's place is free and they must be gone. */
+const withoutCandidate = (room) => ({ ...without(room, [room.active?.jid]), active: null, freeAt: Date.now() });
 
 /* ------------------------------------------------------------------ What everybody's page shows */
 
@@ -180,6 +189,13 @@ function queueOf({ settings, room, rows, waits }) {
   return due.filter((q) => q.here || absent.includes(q));
 }
 
+/** The guests who have their page open, for the moderators: those who ask to come in, and those who are in. */
+const guestsOf = ({ room, waits }) =>
+  [...waits.values()]
+    .filter((w) => w.isGuest && isHere(w) && !room.refused?.includes(w.guestId))
+    .sort((a, b) => a.since - b.since)
+    .map((w) => ({ id: w.guestId, name: w.name, isIn: Boolean(letInToday(room, w.guestId)) }));
+
 const isModerator = (person, panel, settings) => moderatorsOf(panel, settings.moderators).some((p) => p.id === person.id);
 
 const draftView = (d) => ({ marks: d.marks, comment: d.comment, team: d.team, position: d.position, at: d.at });
@@ -213,7 +229,11 @@ function panelView(now, panel, person) {
     ...(!person.isHead && { shared: sharedCard(now, panel, person) }),
     moderator,
     ...(isChair(person) && { fillNote: FILL_NOTE }),
-    ...(moderator && { queue: queueOf(now), known: [...Object.values(now.room.panel).flat(), now.room.active?.jid].filter(Boolean) }),
+    ...(moderator && {
+      queue: queueOf(now),
+      guests: guestsOf(now),
+      known: [...Object.values(now.room.panel).flat(), ...guestJids(now.room), now.room.active?.jid].filter(Boolean),
+    }),
   };
 }
 
@@ -239,6 +259,8 @@ export async function roomForAdmin() {
     meetingId: now.room.id,
     active: activeOf(now, panel, 'admin'),
     queue: queueOf(now),
+    guestKey: now.room.guestKey || '',
+    guests: guestsOf(now),
     moderators: moderatorsOf(panel, now.settings.moderators).map((p) => p.id),
     times: { moved: now.room.moved || null, paused: isPaused(now.room) },
   };
@@ -338,6 +360,123 @@ export async function candidateJoined(req, { id, visit, jid }) {
     };
   });
   return { ok: true };
+}
+
+/* ------------------------------------------------------------------ Guests */
+
+// Everyone in the call is one more picture on each laptop
+const MAX_GUESTS = 10;
+
+/** A guest's page makes up its own id and is the only one who knows it, apart from the moderators. */
+const guestIdOf = (id) => {
+  if (!/^[\w-]{20,40}$/.test(String(id || ''))) throw httpError(400, 'Please open the link again.');
+  return String(id);
+};
+const guestWait = (id) => `guest-${id}`;
+
+const isLink = (room, key) => Boolean(room?.guestKey) && safeEqual(room.guestKey, clean(key, 100));
+
+/** Whoever comes back on another day has to ask again. */
+function letInToday(room, id) {
+  const guest = room.guests && Object.hasOwn(room.guests, id) ? room.guests[id] : null;
+  return guest?.day === dayNumber(Date.now()) ? guest : null;
+}
+
+const guestJids = (room) => Object.values(room.guests || {}).map((g) => g.jid);
+
+/** 'off' | 'candidate' | 'refused' | 'open' | 'back' (may go in again) | 'full' | 'waiting' | 'in' */
+function guestView(now, { key, id, here, emails }) {
+  const { room, rows } = now;
+  if (!isLink(room, key)) return { state: 'off' };
+  // Nobody who is interviewed in this round may listen to the others
+  if ([...rows.values()].some((r) => emails.some((e) => ownsRow(r, e)))) return { state: 'candidate' };
+  if (room.refused?.includes(id)) return { state: 'refused' };
+  const guest = letInToday(room, id);
+  if (!here) return guest ? { state: 'back', name: guest.name } : { state: 'open' };
+  if (!guest) return { state: guestsOf(now).filter((g) => g.id !== id).length < MAX_GUESTS ? 'waiting' : 'full' };
+  return { state: 'in', name: guest.name, call: callOf(now), active: room.active && { name: room.active.name, state: room.active.state } };
+}
+
+/** The page behind the link for guests. With `here` they ask to come in, and it hears at once when they are let in. */
+export async function guestRoom(req, res, { key, id, name, here, page, seen }) {
+  const me = { key, id: guestIdOf(id), here: here === true, emails: await provenEmails(req) };
+  if (['waiting', 'in'].includes(guestView(await look(), me).state)) {
+    const settings = await getSettings();
+    const before = await hget(WAITING, guestWait(me.id));
+    const known = isHere(before);
+    const now = Date.now();
+    await hset(WAITING, guestWait(me.id), {
+      id: guestWait(me.id), kind: 'interview_wait', round: roundKey(settings.round), isGuest: true, guestId: me.id,
+      name: known ? before.name : guestName(name), page: clean(page, 40), since: known ? before.since : now, seenAt: now,
+      createdAt: known ? before.createdAt : new Date(now).toISOString(),
+    });
+    if (!known) touch();
+  }
+  return whenChanged(res, seen, async () => guestView(await look(), me));
+}
+
+/** The guest closed the page, or went back to the camera check. */
+export async function guestLeft(req, { id, page }) {
+  const wait = await hget(WAITING, guestWait(guestIdOf(id)));
+  if (wait && wait.page === clean(page, 40)) {
+    await hdel(WAITING, wait.id);
+    touch();
+  }
+  return { ok: true };
+}
+
+/** Remembers who this guest is in the call, so that they do not look like a stranger there. */
+export async function guestJoined(req, { key, id, jid }) {
+  const guestId = guestIdOf(id);
+  const me = inCall(jid);
+  await inTurn(async () => changeRoom(await getSettings(), (room) => {
+    const guest = isLink(room, key) && letInToday(room, guestId);
+    if (!guest) throw httpError(409, 'The panel has not let you in yet.');
+    if (!me || guest.jid === me) return room;
+    // After a reload the call may still show them a second time
+    return { ...room, guests: { ...room.guests, [guestId]: { ...guest, jid: me } }, out: [...room.out, guest.jid].filter(Boolean).slice(-40) };
+  }));
+  return { ok: true };
+}
+
+export async function letGuestIn(req, { id }) {
+  const { settings } = await moderator(req);
+  const guestId = guestIdOf(id);
+  const wait = await hget(WAITING, guestWait(guestId));
+  if (!isHere(wait)) throw httpError(409, 'This guest is not there any more.');
+  await inTurn(() => changeRoom(settings, (room) => {
+    if (!room.guestKey || room.refused?.includes(guestId)) throw httpError(409, `${wait.name} cannot come in any more. They have to ask again.`);
+    if (letInToday(room, guestId)) return room;
+    const today = Object.entries(room.guests || {}).filter(([other]) => letInToday(room, other));
+    return { ...room, guests: { ...Object.fromEntries(today), [guestId]: { name: wait.name, day: dayNumber(Date.now()), jid: '' } } };
+  }));
+  return { ok: true };
+}
+
+/** For a guest who asks to come in, and for one who is in the call. They can only come back by asking again. */
+export async function sendGuestOut(req, { id }) {
+  const { settings } = await moderator(req);
+  const guestId = guestIdOf(id);
+  await inTurn(() => changeRoom(settings, (room) => {
+    const { [guestId]: gone, ...guests } = room.guests || {};
+    return { ...(gone ? without(room, [gone.jid]) : room), guests, refused: [...(room.refused || []), guestId].slice(-50) };
+  }));
+  await hdel(WAITING, guestWait(guestId));
+  touch();
+  return { ok: true };
+}
+
+/** The admin turns the link for guests on or off. Turned off, it never works again, and the guests leave the call. */
+export async function setGuestLink(settings, { on }) {
+  await inTurn(() => changeRoom(settings, (room) => {
+    if (on) return room.guestKey ? room : { ...room, guestKey: secret(), guests: {}, refused: [] };
+    if (!room.guestKey) return room;
+    return { ...without(room, guestJids(room)), guestKey: '', guests: {}, refused: [] };
+  }));
+  if (on) return;
+  const guests = (await hfind(WAITING, 'round', roundKey(settings.round))).filter((w) => w.isGuest);
+  await Promise.all(guests.map((w) => hdel(WAITING, w.id)));
+  touch();
 }
 
 /* ------------------------------------------------------------------ The panel */
@@ -592,7 +731,12 @@ export async function sendBack(req, { interviewId }) {
 /** When the call does not work for anybody: a new one, and every open page moves there by itself. */
 export async function renewCall(req) {
   const { settings } = await moderator(req);
-  await inTurn(() => changeRoom(settings, (room) => ({ ...room, ...newCall(), active: room.active && { ...room.active, jid: '' } })));
+  await inTurn(() => changeRoom(settings, (room) => ({
+    ...room,
+    ...newCall(),
+    active: room.active && { ...room.active, jid: '' },
+    guests: Object.fromEntries(Object.entries(room.guests || {}).map(([id, guest]) => [id, { ...guest, jid: '' }])),
+  })));
   return { ok: true };
 }
 

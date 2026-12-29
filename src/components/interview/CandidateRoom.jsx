@@ -9,7 +9,7 @@ import { post, report, useLive } from './useRoom';
 const DASHBOARD = '/login';
 
 /** Phones would turn the screen off, and with it this page. */
-function useScreenOn(on) {
+export function useScreenOn(on) {
   useEffect(() => {
     if (!on || !navigator.wakeLock) return undefined;
     let lock = null;
@@ -29,7 +29,7 @@ function useScreenOn(on) {
   }, [on]);
 }
 
-function Message({ title, children, back = true }) {
+export function Message({ title, children, back = true }) {
   return (
     <div className="ivr-lobby">
       <div className="ivr-lobby-card" role="status">

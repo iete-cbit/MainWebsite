@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Dashboard from '../components/interview/Dashboard';
 import CandidateRoom from '../components/interview/CandidateRoom';
+import GuestRoom from '../components/interview/GuestRoom';
 import PanelRoom from '../components/interview/PanelRoom';
 import { post, useRoom } from '../components/interview/useRoom';
 import { api } from '../utils/api';
@@ -13,12 +14,17 @@ import { notifyStudentAuthChange } from '../utils/useStudentProfile';
  * /interview       the same list for the other panel members
  * /interview/room  the interview room, for the panel: one link and one call for all interviews
  * /interview/<id>  a candidate's own interview: the waiting room, and the call once they are admitted
- * Everyone signs in on the website's usual login page (/login).
+ * /interview/guest the interview room for alumni and others, with the link that the admin shares (#key=)
+ * Everyone but a guest signs in on the website's usual login page (/login).
  */
 const ROOM = 'room';
 
 export default function InterviewPage() {
   const { id } = useParams();
+  return id === 'guest' ? <GuestRoom /> : <SignedIn id={id} />;
+}
+
+function SignedIn({ id }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [home, setHome] = useState(null);

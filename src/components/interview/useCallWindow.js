@@ -47,10 +47,10 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
     ...pictures(role === 'candidate' ? 540 : 360, 24),
     'userInfo.displayName': shownName({ name, title, role }),
   };
-  // Everyone stays in the one interview room
+  // Everyone stays in the one interview room. A guest of a meeting is a 'guest', one of the interviews a 'visitor'.
   if (role !== 'guest' && role !== 'member') Object.assign(settings, { 'config.hideAddRoomButton': true, 'config.breakoutRooms': { hideAddRoomButton: true } });
   // Public servers may make everyone a moderator: candidates and guests get no buttons to mute or remove others
-  if (role === 'candidate' || role === 'guest') {
+  if (['candidate', 'guest', 'visitor'].includes(role)) {
     Object.assign(settings, {
       'config.disableRemoteMute': true,
       'config.remoteVideoMenu': { disabled: true, disableKick: true, disableGrantModerator: true, disablePrivateChat: true },
@@ -63,8 +63,8 @@ export function callAddress({ server, room }, { name, title, role }, choice) {
 
 /**
  * phase: 'joining' | 'in' | 'slow' (still not in after a while) | 'over'
- * lock:  { key, keeper, out }. The password; whether this person sets it (the panel does, candidates do
- *        not); and who must leave the call, by their id there.
+ * lock:  { key, keeper, out }. The password; whether this person sets it (the panel does, candidates and
+ *        guests do not); and who must leave the call, by their id there.
  */
 export function useCallWindow(server, lock) {
   const frame = useRef(null);

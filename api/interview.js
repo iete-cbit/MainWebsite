@@ -3,8 +3,9 @@
  *   GET  home                 the panel member's dashboard
  *   GET  room | draft         the room as it is now (answers once it changed), what was typed on a scorecard so far
  *   POST wait | leave | in    the candidate: waiting room, closed the page, is in the call
+ *   POST guest | guest-leave | guest-in   the same for a guest, with the link the admin shares
  *   POST here | evaluate | draft | hand-over         the panel
- *   POST admit | let-leave | finish | back | new-call   its moderators
+ *   POST admit | let-leave | finish | back | new-call | let-guest-in | guest-out   its moderators
  *   POST link | logout                               (signing in is part of /api/member)
  */
 import { route, sendJson, readBody, httpError, getQuery } from './_lib/http.js';
@@ -15,6 +16,7 @@ const SIGN_IN = { link: panel.panelUseLink, logout: panel.panelSignOut };
 const CHANGE = {
   leave: room.leaveWaitingRoom, in: room.candidateJoined, here: room.panelJoined, evaluate: room.evaluate, draft: room.keepDraft, 'hand-over': room.handOver,
   admit: room.admit, 'let-leave': room.letLeave, finish: room.finish, back: room.sendBack, 'new-call': room.renewCall,
+  'guest-leave': room.guestLeft, 'guest-in': room.guestJoined, 'let-guest-in': room.letGuestIn, 'guest-out': room.sendGuestOut,
 };
 
 export default route(async (req, res) => {
@@ -26,6 +28,7 @@ export default route(async (req, res) => {
   const body = await readBody(req);
   if (Object.hasOwn(SIGN_IN, action)) return sendJson(res, 200, { ok: true }, { 'Set-Cookie': await SIGN_IN[action](req, body) });
   if (action === 'wait') return sendJson(res, 200, await room.waitingRoom(req, res, body));
+  if (action === 'guest') return sendJson(res, 200, await room.guestRoom(req, res, body));
   if (Object.hasOwn(CHANGE, action)) return sendJson(res, 200, await CHANGE[action](req, body));
   throw httpError(400, 'Unknown interview action.');
 });

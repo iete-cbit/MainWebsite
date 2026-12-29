@@ -135,6 +135,13 @@ export async function panelIsIn(room, enter) {
   return Boolean(open) && Date.now() - open.at > HEAD_START_MS;
 }
 
+/** Guests, of a meeting or in the interview room, type their own name. In the call it always ends with "(Guest)". */
+export function guestName(value) {
+  const name = clean(value, 60).replace(/\s+/g, ' ');
+  if (!/[\p{L}\p{N}]/u.test(name)) throw httpError(400, 'Please type your name, so that the others know who you are.');
+  return name;
+}
+
 /* ------------------------------------------------------------------ Admin panel */
 
 export const panelForAdmin = (panel) => ({ panel, teams: TEAM_NAMES });

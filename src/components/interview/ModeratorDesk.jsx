@@ -12,7 +12,7 @@ const UNKNOWN_AFTER = 20000;
  * onFill(cardId) opens one of those with `fill`, which the server only sends to some of them.
  */
 export default function ModeratorDesk({ room, people, remove, onFill }) {
-  const { active, queue, known, out } = room;
+  const { active, queue, guests, known, out } = room;
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
   const now = useNow(5000);
@@ -31,6 +31,8 @@ export default function ModeratorDesk({ room, people, remove, onFill }) {
 
   const waiting = queue.filter((q) => q.here);
   const absent = queue.filter((q) => !q.here);
+  const asking = guests.filter((g) => !g.isIn);
+  const inside = guests.filter((g) => g.isIn);
   const missing = active?.cards.filter((c) => !c.saved) || [];
   const canFill = Boolean(active?.cards.some((c) => c.fill));
   // Their own is worth waiting for
@@ -52,6 +54,16 @@ export default function ModeratorDesk({ room, people, remove, onFill }) {
         </div>
       ))}
 
+      {asking.map((g) => (
+        <div key={g.id} className="ivr-knock" role="status">
+          <p><strong>{g.name}</strong> wants to join as a guest.</p>
+          <div>
+            <button type="button" className="ivr-btn is-main" disabled={Boolean(busy)} onClick={() => run(g.id, 'let-guest-in', { id: g.id })}>{busy === g.id ? 'One moment...' : 'Let in'}</button>
+            <button type="button" className="ivr-btn" disabled={Boolean(busy)} onClick={() => run(`no ${g.id}`, 'guest-out', { id: g.id })}>Do not let in</button>
+          </div>
+        </div>
+      ))}
+
       {active && (
         <section>
           <h3>{isIn ? 'In the room now' : hasLeft ? 'Has left the call' : 'Coming in'}</h3>
@@ -70,7 +82,7 @@ export default function ModeratorDesk({ room, people, remove, onFill }) {
           {isIn && missing.length > 0 && (
             <button
               type="button" className="ivr-btn is-wide" disabled={Boolean(busy)}
-              onClick={() => window.confirm(`Let ${active.name} leave the call? You can then talk about the scores. All scorecards stay open.`) && run('let-leave', 'let-leave', { interviewId: active.interviewId })}
+              onClick={() => window.confirm(`Let ${active.name} leave the call? You can then talk about the scores. All scorecards stay open.${inside.length ? ` Guests stay in the call and hear you: ${inside.map((g) => g.name).join(', ')}.` : ''}`) && run('let-leave', 'let-leave', { interviewId: active.interviewId })}
             >
               <LogOut aria-hidden="true" /> {busy === 'let-leave' ? 'One moment...' : 'Let the candidate leave'}
             </button>
@@ -124,6 +136,26 @@ export default function ModeratorDesk({ room, people, remove, onFill }) {
           </>
         )}
       </section>
+
+      {inside.length > 0 && (
+        <section>
+          <h3>Guests in the call ({inside.length})</h3>
+          <p className="ivr-small">They hear and see everything in the call, but never the scorecards.</p>
+          <ul className="ivr-queue">
+            {inside.map((g) => (
+              <li key={g.id}>
+                <div><strong>{g.name}</strong></div>
+                <button
+                  type="button" className="ivr-btn" disabled={Boolean(busy)} aria-label={`Remove ${g.name}`}
+                  onClick={() => window.confirm(`Remove ${g.name} from the call? They can only come back if you let them in again.`) && run(g.id, 'guest-out', { id: g.id })}
+                >
+                  {busy === g.id ? 'Removing...' : 'Remove'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

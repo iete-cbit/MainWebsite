@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Ban, CalendarPlus, Check, ChevronDown, ChevronUp, Copy, Link2, Link2Off, Mail, MessageCircle, Pencil, RefreshCw, Send, Undo2 } from 'lucide-react';
+import { Ban, CalendarPlus, Check, ChevronDown, ChevronUp, Mail, Pencil, RefreshCw, Send, Undo2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useNow } from '../../utils/useEvents';
 import {
   OPENS_BEFORE, STAGE_WORDS, endOf, guestPath, lengthInWords, meetingDay, meetingHours, meetingStage, meetingTime, opensAt, startOf,
 } from '../../utils/meetings';
 import { useDelete } from './DeleteRecords';
+import GuestLink from './GuestLink';
 import { Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickList, PickRow, Tabs, Task } from './AdminUI';
 import { Arranged } from './ListTools';
 import { meetingFields } from './listFields';
-import { useAddress } from './QrCodes';
 import { fmtDay, fromIstInput, toIstInput, todayIst } from './memberHelpers';
 
 /** Admin → Meetings: online meetings of the Core Committee, with the reminder emails. */
@@ -153,33 +153,8 @@ function Delivery({ meeting: m, now, canEmail, busy, onCheck, onAgain, setPlace 
   );
 }
 
-/** The link for people outside the group, with the ways to send it. */
-function GuestLink({ meeting: m, busy, showToast, onStop }) {
-  const address = useAddress(guestPath(m));
-  const words = `You are invited to an online meeting of CBIT IETE.\n\n${m.title}\n${meetingDay(startOf(m))}, ${meetingHours(m)} (India time)\n\nOpen this link, type your name and press Join Meeting:\n${address}\n\nIt opens ${OPENS_BEFORE} minutes before the start. Please allow the camera and microphone.`;
-  const copy = async (text, done) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(done);
-    } catch {
-      window.prompt('Copy this:', text);
-    }
-  };
-  return (
-    <div className="adm-mt-mails">
-      <p><strong>Link for guests.</strong> Anyone with this link can join this one meeting after typing their name, without an account. They see its title and time, but not the description or your other meetings.</p>
-      {/^https?:\/\/(localhost|127\.)/.test(address) && <p className="adm-warn">This is the test website on your computer. Share the link from the live website, or others cannot open it.</p>}
-      <input className="adm-input" readOnly value={address} aria-label={`Guest link for ${m.title}`} onFocus={(e) => e.target.select()} />
-      <div className="adm-mt-share">
-        <Button size="sm" variant="primary" icon={Copy} onClick={() => copy(address, 'Link copied. Send it only to the people you want in this meeting.')}>Copy link</Button>
-        <Button size="sm" icon={Copy} onClick={() => copy(words, 'Invitation copied, with the date, time and link.')}>Copy invitation</Button>
-        <a className="adm-btn adm-btn--secondary adm-btn--sm" href={`https://wa.me/?text=${encodeURIComponent(words)}`} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" /> WhatsApp</a>
-        <Button size="sm" variant="danger" icon={Link2Off} disabled={Boolean(busy)} onClick={onStop}>Turn off link</Button>
-      </div>
-      <p className="adm-muted">In the call, their name ends with &ldquo;(Guest)&rdquo;. They go in once a member has joined. Guests get no emails from here, so tell them yourself if the time changes.</p>
-    </div>
-  );
-}
+const invitation = (m, address) =>
+  `You are invited to an online meeting of CBIT IETE.\n\n${m.title}\n${meetingDay(startOf(m))}, ${meetingHours(m)} (India time)\n\nOpen this link, type your name and press Join Meeting:\n${address}\n\nIt opens ${OPENS_BEFORE} minutes before the start. Please allow the camera and microphone.`;
 
 /** One meeting: when it is, how far its emails are, the button for the next email, and the rest behind "Open". */
 function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, showToast, onRemind, onCheck, onShare, onEdit, onCancel, onDelete }) {
@@ -256,14 +231,20 @@ function MeetingRow({ meeting: m, now, canEmail, busy, setPlace, showToast, onRe
         />
         {shown === 'emails'
           ? <Delivery meeting={m} now={now} canEmail={canEmail} busy={busy} onCheck={() => onCheck(m)} onAgain={() => remind(true)} setPlace={setPlace} />
-          : m.guestKey
-            ? <GuestLink meeting={m} busy={busy} showToast={showToast} onStop={stop} />
-            : (
-              <div className="adm-person-told">
-                <p>For someone outside the Core Committee. Anyone with the link can join this one meeting, without an account.</p>
-                <Button size="sm" icon={Link2} disabled={Boolean(busy)} onClick={() => onShare(m, true)}>Make a link</Button>
-              </div>
-            )}
+          : (
+            <GuestLink
+              path={m.guestKey && guestPath(m)}
+              name={m.title}
+              offer="For someone outside the Core Committee. Anyone with the link can join this one meeting, without an account."
+              text="Anyone with this link can join this one meeting after typing their name, without an account. They see its title and time, but not the description or your other meetings."
+              note="In the call, their name ends with “(Guest)”. They go in once a member has joined. Guests get no emails from here, so tell them yourself if the time changes."
+              words={(address) => invitation(m, address)}
+              busy={Boolean(busy)}
+              showToast={showToast}
+              onMake={() => onShare(m, true)}
+              onStop={stop}
+            />
+          )}
       </div>
     </PickRow>
   );

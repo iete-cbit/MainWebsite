@@ -69,7 +69,7 @@ export default function PanelRoom({ home, room, problem, onEnter, onLeave }) {
   const side = ({ people, remove }) => (moderator ? (
     <>
       <div className="ivr-side-tabs" role="group" aria-label="Show">
-        <button type="button" className={tab === 'desk' ? 'is-on' : ''} aria-pressed={tab === 'desk'} onClick={() => setTab('desk')}>Candidates</button>
+        <button type="button" className={tab === 'desk' ? 'is-on' : ''} aria-pressed={tab === 'desk'} onClick={() => setTab('desk')}>Candidates{room.guests.some((g) => !g.isIn) && <small> guest waiting</small>}</button>
         <button type="button" className={tab === 'card' ? 'is-on' : ''} aria-pressed={tab === 'card'} onClick={() => setTab('card')}>Scorecard{active && !room.mine && <small> not saved</small>}</button>
       </div>
       <div hidden={tab !== 'desk' || Boolean(toFill)}><ModeratorDesk room={room} people={people} remove={remove} onFill={(id) => setFilling({ interviewId: active.interviewId, id })} /></div>

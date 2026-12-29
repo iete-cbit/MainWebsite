@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleDashed, Copy, UserCheck, Video } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Copy, Link2, UserCheck, Video } from 'lucide-react';
 import { api } from '../../utils/api';
-import { isChair } from '../../utils/interviewPanel';
+import { guestPath, isChair } from '../../utils/interviewPanel';
 import { dayNumber } from '../../utils/interviewPlan';
 import { Badge, Button, FormActions, Task } from './AdminUI';
 import { lastChange } from './AutoTimes';
+import GuestLink from './GuestLink';
 import { useAddress } from './QrCodes';
 import { fmtTime } from './memberHelpers';
 
@@ -71,11 +72,16 @@ function ChooseModerators({ panel, chosen, busy, onSave, onCancel }) {
   );
 }
 
-/** The one call for all interviews: its link, its moderators, and what is happening in it now. */
+const invitation = (address) =>
+  `You are invited to the Executive Board interviews of CBIT IETE, to meet the candidates and ask them questions.\n\nOpen this link, type your name and press Ask to join:\n${address}\n\nThe interview panel then lets you in. Please allow the camera and microphone.`;
+
+/** The one call for all interviews: its links, its moderators, and what is happening in it now. */
 export default function InterviewRoomCard({ room, panel, busy, runIv, showToast }) {
-  const [choosing, setChoosing] = useState(false);
+  const [open, setOpen] = useState(''); // 'guests' | 'moderators'
+  const toggle = (part) => setOpen(open === part ? '' : part);
   const address = useAddress('/interview/room');
-  const { active, queue = [], moderators = [] } = room || {};
+  const { active, queue = [], moderators = [], guestKey = '', guests = [] } = room || {};
+  const guestNames = (isIn) => guests.filter((g) => g.isIn === isIn).map((g) => g.name).join(', ');
   const waiting = queue.filter((q) => q.here);
   const moved = room?.times.moved;
   const names = panel.filter((p) => moderators.includes(p.id)).map((p) => p.name);
@@ -99,23 +105,42 @@ export default function InterviewRoomCard({ room, panel, busy, runIv, showToast 
         )}
         warnings={[room && !names.length && 'Nobody is a moderator yet. Choose one under Moderators.']}
       >
-        <Button icon={Copy} onClick={copy}>Copy link</Button>
-        <Button icon={UserCheck} aria-expanded={choosing} disabled={!room} onClick={() => setChoosing(!choosing)}>Moderators</Button>
+        <Button icon={Copy} onClick={copy}>Panel link</Button>
+        <Button icon={Link2} aria-expanded={open === 'guests'} disabled={!room} onClick={() => toggle('guests')}>Guest link</Button>
+        <Button icon={UserCheck} aria-expanded={open === 'moderators'} disabled={!room} onClick={() => toggle('moderators')}>Moderators</Button>
         <a href="/interview/room" target="_blank" rel="noreferrer" className="adm-btn adm-btn--primary"><Video aria-hidden="true" /> Open room</a>
       </Task>
-      {choosing && (
+      {open === 'guests' && room && (
+        <div className="adm-room-mods">
+          <GuestLink
+            path={guestKey && guestPath(guestKey)}
+            name="the interviews"
+            offer="For alumni and others who want to ask the candidates questions. They need no account, and a moderator lets each of them in."
+            text="Whoever opens it types their name and asks to join. They come in when a moderator presses “Let in”, and stay while the candidates come and go. They never see scorecards, marks or forms."
+            note="It works for all interviews of this round until you turn it off, so tell them the day and time yourself. In the call, their name ends with “(Guest)”. Candidates cannot use it while they are signed in."
+            words={invitation}
+            busy={Boolean(busy)}
+            showToast={showToast}
+            onMake={() => runIv('guests', 'guest-link', { on: true }, 'The link for guests is ready.')}
+            onStop={() => window.confirm('Turn off this link? Nobody can join with it any more, and guests who are in the call have to leave it. You can make a new link later.') && runIv('guests', 'guest-link', { on: false }, 'The link for guests is off.')}
+          />
+        </div>
+      )}
+      {open === 'moderators' && (
         <ChooseModerators
           panel={panel}
           chosen={moderators}
           busy={Boolean(busy)}
-          onCancel={() => setChoosing(false)}
+          onCancel={() => setOpen('')}
           onSave={async (ids) => {
-            if (await runIv('moderators', 'settings', { settings: { moderators: ids } }, 'Moderators saved.')) setChoosing(false);
+            if (await runIv('moderators', 'settings', { settings: { moderators: ids } }, 'Moderators saved.')) setOpen('');
           }}
         />
       )}
       {moved && dayNumber(moved.at) === dayNumber(Date.now()) && <p className="adm-muted">Times changed by themselves: {lastChange(moved)}.</p>}
-      {room && !active && !waiting.length && <p className="adm-muted">Nobody is in the room or waiting right now.</p>}
+      {guestNames(false) && <p className="adm-muted">Asking to join as a guest: {guestNames(false)}. A moderator lets them in, in the interview room.</p>}
+      {guestNames(true) && <p className="adm-muted">Guests in the call: {guestNames(true)}.</p>}
+      {room && !active && !waiting.length && !guests.length && <p className="adm-muted">Nobody is in the room or waiting right now.</p>}
       {room && (active || waiting.length > 0) && (
         <div className="adm-room-now">
           <div>

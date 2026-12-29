@@ -69,7 +69,7 @@ import {
   acceptMembership, activeCopyOf, addMember, changeMany, checkDates, editStudent, isPaid, keepApart, mergeMembers, processMembership, rejectMembership, replacePhoto,
 } from './_lib/memberships.js';
 import { panelForAdmin, panelLink } from './_lib/panel.js';
-import { followTimes, rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin } from './_lib/interviewRoom.js';
+import { followTimes, rearrangeAsAdmin, roomForAdmin, scheduleAsAdmin, setStatusAsAdmin, setGuestLink } from './_lib/interviewRoom.js';
 import { personIdOf, setStatus } from './_lib/statuses.js';
 import { brevoConfigured } from './_lib/brevo.js';
 import { askForFeedback, feedbackOf, feedbackOverview, saveFeedbackSettings } from './_lib/feedback.js';
@@ -298,6 +298,7 @@ export default route(async (req, res) => {
     else if (job === 'evaluation') await saveEvaluationAsAdmin(settings, body);
     else if (job === 'delete-evaluation') await deleteEvaluation(settings, body);
     else if (job === 'delete') out = await deleteCandidates(settings, body.ids);
+    else if (job === 'guest-link') await setGuestLink(settings, body);
     else if (job === 'panel-link') return sendJson(res, 200, await panelLink(req, settings, body));
     else if (job === 'assign-teams') out = await assignTeams(settings);
     else if (job === 'select-top') out = await selectTop(settings, body.seats);

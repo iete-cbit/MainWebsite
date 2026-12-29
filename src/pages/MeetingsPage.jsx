@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ClipboardList, Loader2, LogOut, RefreshCw, UserRound, Video } from 'lucide-react';
 import SiteLogo from '../components/SiteLogo';
+import GuestName, { NAME_NEEDED, useGuestName } from '../components/interview/GuestName';
 import InterviewRoom from '../components/interview/InterviewRoom';
 import Lobby, { savedChoice } from '../components/interview/Lobby';
 import { MeetingRow, MeetingState, meetingNote, nowAndLater, useMeetings } from '../components/meetings/meetingParts';
@@ -62,13 +63,11 @@ function useKey(id) {
   })[0];
 }
 
-const NAME = 'meeting-guest-name';
-
 function OneMeeting({ id }) {
   const navigate = useNavigate();
   const now = useNow(5000);
   const { token, guest } = useKey(id);
-  const [name, setName] = useState(() => readDraft(NAME).name || '');
+  const [name, setName] = useGuestName();
   const [waiting, setWaiting] = useState(false);
   // After a refresh the browser may block the sound until something is pressed, so not then
   const [straightIn] = useState(useLocation().state?.join === true && navigator.userActivation?.hasBeenActive !== false);
@@ -90,7 +89,7 @@ function OneMeeting({ id }) {
 
   const join = async (picked) => {
     if (page?.guest && !name.trim()) {
-      setProblem('Please type your name, so that the others know who you are.');
+      setProblem(NAME_NEEDED);
       return;
     }
     setJoining(true);
@@ -189,22 +188,7 @@ function OneMeeting({ id }) {
         onBack={member ? () => navigate('/meetings') : undefined}
       >
         {about}
-        {page.guest && (
-          <label className="ivr-comment">
-            Your name
-            <input
-              value={name}
-              maxLength={60}
-              autoComplete="name"
-              placeholder="So that the others know who you are"
-              onChange={(e) => {
-                setName(e.target.value);
-                writeDraft(NAME, { name: e.target.value });
-                setProblem('');
-              }}
-            />
-          </label>
-        )}
+        {page.guest && <GuestName value={name} onChange={(next) => { setName(next); setProblem(''); }} />}
       </Lobby>
     );
   }

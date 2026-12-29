@@ -59,6 +59,8 @@
 .ivr-top { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 0.75rem 0.5rem 1rem; font-size: 0.875rem; }
 .ivr-top strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
 .ivr-top > span { flex: none; color: #cbd2f3; }
+/* How it stands now may take two lines, so the buttons always stay on the screen */
+.ivr-top > strong + span { display: -webkit-box; flex: 0 1 auto; min-width: 0; overflow: hidden; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ivr-top .is-late { color: #fca5a5; font-weight: 700; }
 .ivr-count { display: inline-flex; align-items: center; gap: 0.35rem; }
 .ivr-count svg { width: 1rem; height: 1rem; }
@@ -123,6 +125,8 @@
 .ivr-queue.is-absent { background: var(--color-slate-50); }
 .ivr-stranger { display: grid; gap: 0.6rem; }
 .ivr-stranger .ivr-btn { justify-self: start; }
+.ivr-knock { display: grid; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--color-iete-200); border-radius: 0.65rem; background: var(--color-iete-50); font-size: 0.875rem; overflow-wrap: anywhere; }
+.ivr-knock > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .ivr-todo { color: var(--color-amber-900); font-size: 0.8125rem; font-weight: 600; }
 
 /* ---------------- Score sheet ---------------- */
@@ -224,3 +228,8 @@
 .mtg-none { margin-top: 0.6rem; }
 .mtg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .mtg-head svg { width: 1rem; height: 1rem; }
+
+@media (max-width: 22.4rem) {
+  .ivr-top-buttons .ivr-btn:not(.is-icon) { padding: 0 0.6rem; }
+  .ivr-top-buttons .ivr-btn:not(.is-icon) svg { display: none; }
+}

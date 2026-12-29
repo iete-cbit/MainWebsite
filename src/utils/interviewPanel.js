@@ -213,3 +213,6 @@ export function topChoice(field, evaluations) {
   const [first, second] = votesFor(field, evaluations);
   return first && first.votes !== second?.votes ? first.choice : '';
 }
+
+/** The page behind the link for guests of the interviews, such as alumni. */
+export const guestPath = (key) => `/interview/guest#key=${key}`;

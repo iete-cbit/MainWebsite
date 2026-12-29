@@ -21,7 +21,7 @@ import { makeToken, readToken, siteOrigin } from './chat.js';
 import { getPublished } from './content.js';
 import { brevoConfigured, emailResults, sendMeetingEmail } from './brevo.js';
 import { getSettings } from './interviews.js';
-import { panelIsIn, signedInPerson } from './panel.js';
+import { guestName, panelIsIn, signedInPerson } from './panel.js';
 import { interviewPanel } from '../../src/utils/interviewPanel.js';
 import {
   MEETING_GROUPS, OPENS_BEFORE, canJoin, closesAt, endOf, meetingDay, meetingGroup, meetingGroupsOf, meetingHours, meetingTime, opensAt,
@@ -306,13 +306,6 @@ export async function openMeeting(req, body) {
   // The description is for the group
   if (guest) return { signedIn, guest, person: null, meeting: { ...forMember(meeting), about: '' } };
   return { signedIn, member, person: { name: person.name }, meeting: forMember(meeting) };
-}
-
-/** Guests type their own name. In the call it always ends with "(Guest)". */
-function guestName(value) {
-  const name = clean(value, 60).replace(/\s+/g, ' ');
-  if (!/[\p{L}\p{N}]/u.test(name)) throw httpError(400, 'Please type your name, so that the others know who you are.');
-  return name;
 }
 
 export async function joinMeeting(req, body) {
