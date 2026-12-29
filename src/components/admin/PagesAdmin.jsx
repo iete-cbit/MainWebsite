@@ -7,6 +7,8 @@ import { findPage, isPageHidden, isPartOff, pageSections, RESERVED_ADDRESSES, to
 import Block from '../blocks/Block';
 import SiteIcon from '../SiteIcon';
 import { Actions, BackLink, Badge, Button, EditorForm, PageHeader, Tabs, moved } from './AdminUI';
+import { Arranged } from './ListTools';
+import { pageFields } from './listFields';
 import { DragHandle } from './DragOrder';
 import ContentForm from './ContentForm';
 import { QrButton } from './QrCodes';
@@ -396,7 +398,7 @@ export default function PagesAdmin({ place, setPlace }) {
   const [form, setForm] = useState(''); // '' | 'new' | 'settings'
   const own = siteData.customPages.find((p) => p.id === place.page);
   const page = own ? null : findPage(place.page);
-  const view = place.view || 'site';
+  const view = ['own', 'texts'].includes(place.view) ? place.view : 'site';
 
   if (form === 'new') return <OwnPageForm onClose={() => setForm('')} setPlace={setPlace} />;
   if (form === 'settings' && own) return <OwnPageForm key={own.id} page={own} onClose={() => setForm('')} setPlace={setPlace} />;
@@ -426,6 +428,20 @@ export default function PagesAdmin({ place, setPlace }) {
     );
   }
 
+  const rows = {
+    site: () => PAGES.map((p) => ({
+      id: p.id,
+      name: p.label,
+      text: pageSections(siteData, p.id).map((s) => (s.block ? blockName(s.block) : s.section.label)).join(', '),
+      hidden: isPageHidden(siteData, p.id),
+      path: p.path,
+      onEdit: () => setPlace({ tab: 'pages', page: p.id }),
+    })),
+    own: () => siteData.customPages.map((p) => ({
+      id: p.id, name: p.title, text: `/${p.slug}`, hidden: p.hidden, path: `/${p.slug}`, onEdit: () => setPlace({ tab: 'pages', page: p.id }),
+    })),
+    texts: () => SHARED_TEXTS.map((s) => ({ id: s.id, name: s.label, text: s.hint, onEdit: () => setPlace({ tab: 'pages', view: 'texts', section: s.id }) })),
+  }[view]();
   const row = ({ id, name, text, hidden, onEdit, path }) => (
     <div key={id} className="adm-item">
       <div className="adm-item-body">
@@ -462,31 +478,13 @@ export default function PagesAdmin({ place, setPlace }) {
           { id: 'texts', label: 'Other texts', count: SHARED_TEXTS.length },
         ]}
       />
-      <div className="adm-list">
-        {view === 'site' &&
-          PAGES.map((p) =>
-            row({
-              id: p.id,
-              name: p.label,
-              text: pageSections(siteData, p.id).map((s) => (s.block ? blockName(s.block) : s.section.label)).join(', '),
-              hidden: isPageHidden(siteData, p.id),
-              path: p.path,
-              onEdit: () => setPlace({ tab: 'pages', page: p.id }),
-            })
-          )}
-        {view === 'own' &&
-          (siteData.customPages.length ? (
-            siteData.customPages.map((p) =>
-              row({ id: p.id, name: p.title, text: `/${p.slug}`, hidden: p.hidden, path: `/${p.slug}`, onEdit: () => setPlace({ tab: 'pages', page: p.id }) })
-            )
-          ) : (
-            <p className="adm-empty">No pages of your own yet. For example: Sponsors, Results, Newsletter or Alumni meet.</p>
-          ))}
-        {view === 'texts' &&
-          SHARED_TEXTS.map((s) =>
-            row({ id: s.id, name: s.label, text: s.hint, onEdit: () => setPlace({ tab: 'pages', view: 'texts', section: s.id }) })
-          )}
-      </div>
+      {rows.length === 0 ? (
+        <div className="adm-list"><p className="adm-empty">No pages of your own yet. For example: Sponsors, Results, Newsletter or Alumni meet.</p></div>
+      ) : (
+        <Arranged key={view} rows={rows} fields={pageFields} placeholder="Search by name or what is on it">
+          {(shown) => <div className="adm-list">{shown.map(row)}</div>}
+        </Arranged>
+      )}
     </>
   );
 }

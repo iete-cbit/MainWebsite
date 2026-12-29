@@ -56,9 +56,8 @@ export function toCsv(rows) {
 
 export const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-export function matchesQuery(row, q) {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return true;
+/** What the search looks through for a student. */
+export function studentWords(row) {
   const c = row.customer || {};
   return [
     row.id,
@@ -79,7 +78,5 @@ export function matchesQuery(row, q) {
     row.team,
   ]
     .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-    .includes(needle);
+    .join(' ');
 }

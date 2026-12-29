@@ -25,6 +25,8 @@ import ContentForm from './ContentForm';
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { LinkField } from './SchemaForm';
 import { Actions, Badge, Button, EditDelete, EditorForm, Field, PageHeader, PickList, PickRow, Tabs, TypedElsewhere, moved, useOpenAtStart } from './AdminUI';
+import { Arranged, WEBSITE_ORDER } from './ListTools';
+import { announcementFields, eventFields, personFields, planFields, projectFields } from './listFields';
 import { DragHandle, OrderList } from './DragOrder';
 import { StatusSelect } from './Status';
 
@@ -283,29 +285,40 @@ export function WingsAdmin({ place, setPlace }) {
           </div>
           {ordering && <div className="adm-item"><OrderList items={siteData.projectWings.map((w) => ({ id: w.slug, name: w.name }))} onMove={moveWing} /></div>}
           {wing.projects.length === 0 && <p className="adm-empty">No projects in this wing yet.</p>}
-          {wing.projects.map((p, i) => (
-            <div key={p.id} className="adm-item" data-drag-row>
-              <div className="adm-item-body">
-                <DragHandle
-                  name={p.title}
-                  index={i}
-                  count={wing.projects.length}
-                  onMove={(step) => changeProjects((list) => moved(list, list.findIndex((x) => x.id === p.id), step), 'Order of projects')}
-                />
-                <div>
-                  <h3>{p.title}</h3>
-                  <div>{[p.status, p.year, p.teamSize].filter(Boolean).join(' · ')}</div>
-                  <div className="line-clamp-1">{p.summary}</div>
-                </div>
-              </div>
-              <EditDelete name={p.title} onEdit={() => openEditProject(p)} onDelete={() => deleteProject(p)} />
-            </div>
-          ))}
         </div>
+      )}
+      {!formOpen && wing?.projects.length > 0 && (
+        <Arranged key={wing.slug} rows={wing.projects} fields={projectFields} placeholder="Search by name, tech or summary" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <div className="adm-list">
+              {rows.map((p, i) => (
+                <div key={p.id} className="adm-item" data-drag-row>
+                  <div className="adm-item-body">
+                    <DragHandle
+                      name={p.title}
+                      index={i}
+                      count={wing.projects.length}
+                      off={tools.isArranged}
+                      onMove={(step) => changeProjects((list) => moved(list, list.findIndex((x) => x.id === p.id), step), 'Order of projects')}
+                    />
+                    <div>
+                      <h3>{p.title}</h3>
+                      <div>{[p.status, p.year, p.teamSize].filter(Boolean).join(' · ')}</div>
+                      <div className="line-clamp-1">{p.summary}</div>
+                    </div>
+                  </div>
+                  <EditDelete name={p.title} onEdit={() => openEditProject(p)} onDelete={() => deleteProject(p)} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Arranged>
       )}
     </>
   );
 }
+
+const PERSON_FIELDS = personFields();
 
 export function DirectoryAdmin({ place, setPlace, showToast }) {
   const { siteData, updateSection } = useSiteData();
@@ -469,30 +482,37 @@ export function DirectoryAdmin({ place, setPlace, showToast }) {
         </EditorForm>
       )}
 
-      {!editing && <div className="adm-list">
-        {siteData.directory.length === 0 && <p className="adm-empty">Nobody is listed yet.</p>}
-        {siteData.directory.map((person, i) => (
-          <div key={person.id} className="adm-item" data-drag-row>
-            <div className="adm-item-body">
-              <DragHandle
-                name={person.name}
-                index={i}
-                count={siteData.directory.length}
-                onMove={(step) => updateSection('directory', (prev) => moved(prev, prev.findIndex((p) => p.id === person.id), step), 'Order of people')}
-              />
-              {person.photo && <img src={person.photo} alt="" />}
-              <div>
-                <h3>{person.name}</h3>
-                <div>{person.title}</div>
-                <div>{[person.batch, person.email].filter(Boolean).join(' · ')}</div>
-              </div>
-              <Badge tone={person.roleType === 'Alumni' ? undefined : 'info'}>{person.roleType}</Badge>
-              {!person.email ? <Badge tone="wait">No email</Badge> : missingDetails(person).length > 0 && <Badge tone="wait">Details missing</Badge>}
+      {!editing && siteData.directory.length === 0 && <div className="adm-list"><p className="adm-empty">Nobody is listed yet.</p></div>}
+      {!editing && siteData.directory.length > 0 && (
+        <Arranged rows={siteData.directory} fields={PERSON_FIELDS} placeholder="Search by name, post, batch, area or email" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <div className="adm-list">
+              {rows.map((person, i) => (
+                <div key={person.id} className="adm-item" data-drag-row>
+                  <div className="adm-item-body">
+                    <DragHandle
+                      name={person.name}
+                      index={i}
+                      count={siteData.directory.length}
+                      off={tools.isArranged}
+                      onMove={(step) => updateSection('directory', (prev) => moved(prev, prev.findIndex((p) => p.id === person.id), step), 'Order of people')}
+                    />
+                    {person.photo && <img src={person.photo} alt="" />}
+                    <div>
+                      <h3>{person.name}</h3>
+                      <div>{person.title}</div>
+                      <div>{[person.batch, person.email].filter(Boolean).join(' · ')}</div>
+                    </div>
+                    <Badge tone={person.roleType === 'Alumni' ? undefined : 'info'}>{person.roleType}</Badge>
+                    {!person.email ? <Badge tone="wait">No email</Badge> : missingDetails(person).length > 0 && <Badge tone="wait">Details missing</Badge>}
+                  </div>
+                  <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person)} />
+                </div>
+              ))}
             </div>
-            <EditDelete name={person.name} onEdit={() => startEdit(person)} onDelete={() => deletePerson(person)} />
-          </div>
-        ))}
-      </div>}
+          )}
+        </Arranged>
+      )}
     </>
   );
 }
@@ -646,34 +666,41 @@ export function MembershipAdmin({ place, setPlace }) {
         </EditorForm>
       )}
 
-      {!editing && view === 'plans' && <div className="adm-list">
-        {siteData.membershipPlans.length === 0 && <p className="adm-empty">No plans yet.</p>}
-        {siteData.membershipPlans.map((plan, i) => (
-          <div key={plan.id} className="adm-item" data-drag-row>
-            <div className="adm-item-body">
-              <DragHandle
-                name={plan.name}
-                index={i}
-                count={siteData.membershipPlans.length}
-                onMove={(step) => updateSection('membershipPlans', (prev) => moved(prev, prev.findIndex((p) => p.id === plan.id), step), 'Order of plans')}
-              />
-              <div>
-                <h3>{plan.name}</h3>
-                <div>{[plan.year || 'All years', planDuration(plan)].join(' · ')}</div>
-              </div>
-              <div className="adm-item-price">
-                ₹{plan.price}
-                {plan.mrp > plan.price && <s>₹{plan.mrp}</s>}
-              </div>
+      {!editing && view === 'plans' && siteData.membershipPlans.length === 0 && <div className="adm-list"><p className="adm-empty">No plans yet.</p></div>}
+      {!editing && view === 'plans' && siteData.membershipPlans.length > 0 && (
+        <Arranged rows={siteData.membershipPlans} fields={planFields} placeholder="Search plans" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <div className="adm-list">
+              {rows.map((plan, i) => (
+                <div key={plan.id} className="adm-item" data-drag-row>
+                  <div className="adm-item-body">
+                    <DragHandle
+                      name={plan.name}
+                      index={i}
+                      count={siteData.membershipPlans.length}
+                      off={tools.isArranged}
+                      onMove={(step) => updateSection('membershipPlans', (prev) => moved(prev, prev.findIndex((p) => p.id === plan.id), step), 'Order of plans')}
+                    />
+                    <div>
+                      <h3>{plan.name}</h3>
+                      <div>{[plan.year || 'All years', planDuration(plan)].join(' · ')}</div>
+                    </div>
+                    <div className="adm-item-price">
+                      ₹{plan.price}
+                      {plan.mrp > plan.price && <s>₹{plan.mrp}</s>}
+                    </div>
+                  </div>
+                  <EditDelete
+                    name={plan.name}
+                    onEdit={() => startEdit(plan)}
+                    onDelete={() => deletePlan(plan)}
+                  />
+                </div>
+              ))}
             </div>
-            <EditDelete
-              name={plan.name}
-              onEdit={() => startEdit(plan)}
-              onDelete={() => deletePlan(plan)}
-            />
-          </div>
-        ))}
-      </div>}
+          )}
+        </Arranged>
+      )}
     </>
   );
 }
@@ -854,34 +881,38 @@ export function AnnouncementsAdmin({ place, setPlace }) {
         </div>
       )}
       {!editing && list.length > 0 && (
-        <PickList edits className="is-wordy">
-          {list.map((item, idx) => {
-            const isLive = item.active !== false;
-            return (
-              <PickRow
-                key={item.id}
-                drags
-                name={item.text}
-                className={isLive ? undefined : 'is-off'}
-                title={(
-                  <div className="adm-cell-lead">
-                    <DragHandle name={`"${item.text}"`} index={idx} count={list.length} onMove={(step) => moveItem(idx, step)} />
-                    <div><strong>{item.text}</strong></div>
-                  </div>
-                )}
-                info={(
-                  <>
-                    {item.tag && <Badge tone="info">{item.tag}</Badge>}
-                    <div className="adm-muted">{item.link || 'No link attached'}</div>
-                  </>
-                )}
-                status={<StatusSelect name={item.text} value={isLive ? 'live' : 'hidden'} choices={LIVE_STATES} onPick={() => toggleActive(item.id)} />}
-                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.text}`}>Edit</Button>}
-                button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteItem(item)} aria-label={`Delete ${item.text}`}>Delete</Button>}
-              />
-            );
-          })}
-        </PickList>
+        <Arranged rows={list} fields={announcementFields} placeholder="Search announcements" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <PickList edits className="is-wordy">
+              {rows.map((item, idx) => {
+                const isLive = item.active !== false;
+                return (
+                  <PickRow
+                    key={item.id}
+                    drags
+                    name={item.text}
+                    className={isLive ? undefined : 'is-off'}
+                    title={(
+                      <div className="adm-cell-lead">
+                        <DragHandle name={`"${item.text}"`} index={idx} count={list.length} off={tools.isArranged} onMove={(step) => moveItem(idx, step)} />
+                        <div><strong>{item.text}</strong></div>
+                      </div>
+                    )}
+                    info={(
+                      <>
+                        {item.tag && <Badge tone="info">{item.tag}</Badge>}
+                        <div className="adm-muted">{item.link || 'No link attached'}</div>
+                      </>
+                    )}
+                    status={<StatusSelect name={item.text} value={isLive ? 'live' : 'hidden'} choices={LIVE_STATES} onPick={() => toggleActive(item.id)} />}
+                    action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.text}`}>Edit</Button>}
+                    button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteItem(item)} aria-label={`Delete ${item.text}`}>Delete</Button>}
+                  />
+                );
+              })}
+            </PickList>
+          )}
+        </Arranged>
       )}
     </>
   );
@@ -1267,56 +1298,60 @@ export function DhyuthiAdmin({ showToast, place, setPlace }) {
         </div>
       )}
       {!editing && list.length > 0 && (
-        <PickList edits>
-          {list.map((item, idx) => {
-            const imgs = item.images;
-            const discounts = (siteData.membershipPlans || [])
-              .map((p) => {
-                const pp = computeFestPlanPricing(item, p.id);
-                return pp.hasDiscount && `${p.year || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
-              })
-              .filter(Boolean);
-            const isOpen = openId === item.id;
-            return (
-              <PickRow
-                key={item.id}
-                drags
-                name={item.title}
-                title={(
-                  <div className="adm-cell-lead">
-                    <DragHandle name={`"${item.title}"`} index={idx} count={list.length} onStart={() => setOpenId('')} onMove={(step) => moveItem(item.id, step)} />
-                    {imgs[0] && <img src={imgs[0]} alt="" />}
-                    <div>
-                      <strong>{item.title}</strong>
-                      <div className="adm-muted">{[item.date, item.venue].filter(Boolean).join(' · ')}</div>
-                    </div>
-                  </div>
-                )}
-                info={(
-                  <>
-                    <div className="adm-cell-line">
-                      <strong>{item.standardFee > 0 ? `₹${item.standardFee}` : 'Free'}</strong>
-                      <span className="adm-muted">{item.teamSize}</span>
-                    </div>
-                    <div className="adm-muted">{[...discounts, `${imgs.length} ${imgs.length === 1 ? 'photo' : 'photos'}`].join(' · ')}</div>
-                  </>
-                )}
-                status={<RegistrationSelect event={item} onSwitch={switchRegistration} />}
-                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.title}`}>Edit</Button>}
-                open={isOpen}
-                onOpen={() => setOpenId(isOpen ? '' : item.id)}
-              >
-                <EventPanel
-                  event={item}
-                  feedbackId={item.id}
-                  onRegistrations={() => setPlace({ tab: 'registrations', event: item.id })}
-                  onDelete={() => deleteItem(item)}
-                  setPlace={setPlace}
-                />
-              </PickRow>
-            );
-          })}
-        </PickList>
+        <Arranged rows={list} fields={eventFields({ now })} placeholder="Search by name, venue or prizes" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <PickList edits>
+              {rows.map((item, idx) => {
+                const imgs = item.images;
+                const discounts = (siteData.membershipPlans || [])
+                  .map((p) => {
+                    const pp = computeFestPlanPricing(item, p.id);
+                    return pp.hasDiscount && `${p.year || p.name}: ${pp.finalFee === 0 ? 'Free' : `₹${pp.finalFee}`}`;
+                  })
+                  .filter(Boolean);
+                const isOpen = openId === item.id;
+                return (
+                  <PickRow
+                    key={item.id}
+                    drags
+                    name={item.title}
+                    title={(
+                      <div className="adm-cell-lead">
+                        <DragHandle name={`"${item.title}"`} index={idx} count={list.length} off={tools.isArranged} onStart={() => setOpenId('')} onMove={(step) => moveItem(item.id, step)} />
+                        {imgs[0] && <img src={imgs[0]} alt="" />}
+                        <div>
+                          <strong>{item.title}</strong>
+                          <div className="adm-muted">{[item.date, item.venue].filter(Boolean).join(' · ')}</div>
+                        </div>
+                      </div>
+                    )}
+                    info={(
+                      <>
+                        <div className="adm-cell-line">
+                          <strong>{item.standardFee > 0 ? `₹${item.standardFee}` : 'Free'}</strong>
+                          <span className="adm-muted">{item.teamSize}</span>
+                        </div>
+                        <div className="adm-muted">{[...discounts, `${imgs.length} ${imgs.length === 1 ? 'photo' : 'photos'}`].join(' · ')}</div>
+                      </>
+                    )}
+                    status={<RegistrationSelect event={item} onSwitch={switchRegistration} />}
+                    action={<Button size="sm" icon={Pencil} onClick={() => startEdit(item)} aria-label={`Edit ${item.title}`}>Edit</Button>}
+                    open={isOpen}
+                    onOpen={() => setOpenId(isOpen ? '' : item.id)}
+                  >
+                    <EventPanel
+                      event={item}
+                      feedbackId={item.id}
+                      onRegistrations={() => setPlace({ tab: 'registrations', event: item.id })}
+                      onDelete={() => deleteItem(item)}
+                      setPlace={setPlace}
+                    />
+                  </PickRow>
+                );
+              })}
+            </PickList>
+          )}
+        </Arranged>
       )}
     </>
   );

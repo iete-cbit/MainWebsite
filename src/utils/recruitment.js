@@ -15,22 +15,24 @@ export const DEFAULT_QUESTIONS = [
 ];
 
 /** The team behind an answer: 'Design', 'Design Deputy Head' and 'Head of Design' are the same one. */
-const teamIn = (answer) => {
+export const teamIn = (answer) => {
   const words = String(answer || '').trim().replace(/\s+/g, ' ');
   return TEAMS.find((t) => t.post.test(words.replace(/^(deputy )?head (of )?/i, '')))?.name || words;
 };
 
 /**
- * What a candidate wants most, read from their form and saved nowhere else, or ''. The first choice has
- * the id team-1, also in uploaded sheets. In a form without it, it is the first answer that names a team,
- * but never one that is known to be the second choice (team-2).
+ * The answer that says what a candidate wants most. The first choice has the id team-1, also in uploaded
+ * sheets. In a form without it, it is the first answer that names a team, but never one that is known to
+ * be the second choice (team-2).
  */
-export function firstPreference(row) {
+export function firstAnswer(row) {
   const answers = row.recruitment?.answers || [];
-  const first = answers.find((a) => a.id === 'team-1')
+  return answers.find((a) => a.id === 'team-1')
     || answers.find((a) => a.type === 'select' && !/^team-\d/.test(a.id) && TEAM_NAMES.includes(teamIn(a.value)));
-  return teamIn(first?.value);
 }
+
+/** What a candidate wants most, read from their form and saved nowhere else, or ''. */
+export const firstPreference = (row) => teamIn(firstAnswer(row)?.value);
 
 /** The first preferences of these candidates, the teams first: [{ name, rows }]. Those without one are '' and last. */
 export function byPreference(rows) {

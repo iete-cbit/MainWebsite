@@ -3,14 +3,16 @@ import { Check, CheckCircle2, Download, Hourglass, RefreshCw, Search, Upload, Us
 import { useSiteData } from '../../context/SiteDataContext';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { rollOf } from '../../utils/duplicates';
-import { Badge, Button, Field, FormActions, PageHeader, PickBar, PickList, SearchBar, Steps, Tabs, Task } from './AdminUI';
+import { Badge, Button, Field, FormActions, PageHeader, PickBar, PickList, Steps, Tabs, Task } from './AdminUI';
 import ApplicationRow from './ApplicationRow';
 import { DeleteTicked } from './DeleteRecords';
 import Duplicates, { findDuplicates, liveRolls } from './Duplicates';
 import FormUpload from './FormUpload';
+import { ListTools, NothingFound, useArrange } from './ListTools';
+import { memberFields } from './memberFields';
 import { AddMember } from './MemberParts';
 import { StatusTicked } from './Status';
-import { matchesQuery, toCsv, todayIst } from './memberHelpers';
+import { studentWords, toCsv, todayIst } from './memberHelpers';
 import { dueOfRow, some, toDelete, useMembers } from './useMembers';
 
 /** Every list there is, and the step it belongs to. The open one is kept in the address. */
@@ -121,7 +123,7 @@ export function ApplicationsAdmin({ place, setPlace, showToast, session }) {
   const { siteData, updateSection } = useSiteData();
   const store = useMembers({ showToast });
   const { rows, loading, error, reload, busyKey, picked, setPicked, fresh } = store;
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ onFilter: () => setPicked(new Set()) });
   const [extra, setExtra] = useState(''); // '' | 'upload' | 'add'
 
   const list = LISTS.find((l) => l.id === place.view) || LISTS[0];
@@ -142,8 +144,9 @@ export function ApplicationsAdmin({ place, setPlace, showToast, session }) {
   const paidRolls = useMemo(() => liveRolls(rows), [rows]);
   const total = Object.fromEntries(LISTS.map((l) => [l.id, l.has ? applications.filter(l.has).length : found.twice.length + found.shared.length]));
 
-  const matching = applications.filter((r) => matchesQuery(r, search));
-  const visible = list.has ? matching.filter(list.has) : [];
+  const tools = arrange({ rows: list.has ? applications.filter(list.has) : [], fields: memberFields, searchOf: studentWords });
+  const visible = tools.rows;
+  const elsewhere = visible.length || !tools.isArranged ? 0 : applications.filter(tools.has).length;
   const ticked = visible.filter((r) => picked.has(r.id));
   const tabs = LISTS.filter((l) => l.step === step && (l.id !== 'due' || total.due || list.id === 'due')).map((l) => ({ ...l, count: total[l.id] }));
   const toCheck = total.duplicates + total.due;
@@ -221,14 +224,13 @@ export function ApplicationsAdmin({ place, setPlace, showToast, session }) {
         <Duplicates found={found} loading={loading} showToast={showToast} onChanged={reload} />
       ) : (
         <>
-          <SearchBar value={search} onChange={setSearch} placeholder="Search by name, roll number, email, phone or HQ ID" />
-          {visible.length === 0 ? (
-            <div className="adm-list adm-empty">
-              <p>{loading ? 'Loading...' : search ? 'Nobody in this list matches your search.' : EMPTY[list.id] || 'Nobody is in this list.'}</p>
-              {search && list.id !== 'all' && matching.length > 0 && (
-                <Button size="sm" icon={Search} onClick={() => goTo('all')}>Look in all applications ({matching.length})</Button>
-              )}
-            </div>
+          <ListTools tools={tools} placeholder="Search by name, roll number, email, phone or HQ ID" usual="Newest first" />
+          {visible.length === 0 && tools.isArranged && !loading ? (
+            <NothingFound>
+              {elsewhere > 0 && <Button size="sm" icon={Search} onClick={() => goTo('all')}>Look in all applications ({elsewhere})</Button>}
+            </NothingFound>
+          ) : visible.length === 0 ? (
+            <div className="adm-list adm-empty"><p>{loading ? 'Loading...' : EMPTY[list.id] || 'Nobody is in this list.'}</p></div>
           ) : (
             <PickList ids={visible.map((r) => r.id)} picked={picked} setPicked={setPicked} hint={HINTS[list.id]}>
               {visible.map((row) => (

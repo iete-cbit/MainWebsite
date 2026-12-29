@@ -5,6 +5,8 @@ import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
 import { Empty, fmtDate, useAction, useRecords } from './AdminRecords';
 import { Button, Facts, OpenHead, PageHeader, PickList, PickRow, Tabs } from './AdminUI';
+import { Arranged } from './ListTools';
+import { messageFields, profileFields } from './listFields';
 import { StatusSelect, sendStatus } from './Status';
 import { toCsv } from './memberHelpers';
 
@@ -13,6 +15,9 @@ import { toCsv } from './memberHelpers';
 const MESSAGE_STATUS = [['new', 'New', 'wait'], ['handled', 'Handled', 'ok']];
 const PROFILE_STATUS = [['pending', 'Waiting', 'wait'], ['approved', 'Listed', 'ok'], ['rejected', 'Declined', 'bad']];
 const typeOf = (m) => (m.category === 'join' ? (m.pitchMode === 'pitch' ? 'Project Pitch' : 'Wing Join') : m.category === 'seat' ? 'Seat request' : 'Message');
+const MESSAGE_FIELDS = messageFields({ statuses: MESSAGE_STATUS, typeOf });
+const PROFILE_FIELDS = profileFields(PROFILE_STATUS);
+const messageWords = (m) => [m.senderName, m.projectTitle, m.personName, m.topic, m.rollNo, m.college, m.senderContact, m.teamMembers, m.message].join(' ');
 
 function MessageRow({ message: m, open, busy, onOpen, onStatus, onDelete }) {
   const name = m.projectTitle || m.senderName;
@@ -216,35 +221,43 @@ export function InboxAdmin({ showToast, setPlace }) {
             {view === 'requests' ? 'No seat or join requests yet.' : 'No messages yet.'}
           </Empty>
         ) : (
-          <PickList>
-            {visibleMessages.map((m) => (
-              <MessageRow
-                key={m.id}
-                message={m}
-                {...line(m)}
-                onStatus={(to) => act(m.id, () => sendStatus(messages.run, [m.id], to))}
-                onDelete={() => del(messages, m)}
-              />
-            ))}
-          </PickList>
+          <Arranged key={view} rows={visibleMessages} fields={MESSAGE_FIELDS} searchOf={messageWords} placeholder="Search by name, event, project or words in the message" usual="Newest first">
+            {(rows) => (
+              <PickList>
+                {rows.map((m) => (
+                  <MessageRow
+                    key={m.id}
+                    message={m}
+                    {...line(m)}
+                    onStatus={(to) => act(m.id, () => sendStatus(messages.run, [m.id], to))}
+                    onDelete={() => del(messages, m)}
+                  />
+                ))}
+              </PickList>
+            )}
+          </Arranged>
         ))}
 
       {view === 'profiles' &&
         (profiles.records.length === 0 ? (
           <Empty loading={profiles.loading} error={profiles.error}>No profile requests yet.</Empty>
         ) : (
-          <PickList>
-            {profiles.records.map((p) => (
-              <ProfileRow
-                key={p.id}
-                profile={p}
-                {...line(p)}
-                onStatus={(to) => setProfile(p, to)}
-                onDelete={() => del(profiles, p)}
-                onChats={() => setPlace({ tab: 'chats' })}
-              />
-            ))}
-          </PickList>
+          <Arranged rows={profiles.records} fields={PROFILE_FIELDS} placeholder="Search by name, group, batch or topic" usual="Newest first">
+            {(rows) => (
+              <PickList>
+                {rows.map((p) => (
+                  <ProfileRow
+                    key={p.id}
+                    profile={p}
+                    {...line(p)}
+                    onStatus={(to) => setProfile(p, to)}
+                    onDelete={() => del(profiles, p)}
+                    onChats={() => setPlace({ tab: 'chats' })}
+                  />
+                ))}
+              </PickList>
+            )}
+          </Arranged>
         ))}
     </>
   );

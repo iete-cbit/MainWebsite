@@ -109,21 +109,18 @@ export function Steps({ items, value, onChange }) {
   );
 }
 
-/** Search box, with room for one extra control on its right. */
-export function SearchBar({ value, onChange, placeholder, children }) {
+/** Only a search box. Lists have ListTools, which can sort and filter too. */
+export function SearchBar({ value, onChange, placeholder }) {
   return (
-    <div className={cx('adm-filter', children && 'has-extra')}>
-      <div className="adm-search">
-        <Search aria-hidden="true" />
-        <input
-          className="adm-input"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          aria-label={placeholder}
-        />
-      </div>
-      {children}
+    <div className="adm-search">
+      <Search aria-hidden="true" />
+      <input
+        className="adm-input"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+      />
     </div>
   );
 }

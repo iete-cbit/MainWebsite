@@ -6,7 +6,9 @@ import { DEFAULT_QUESTIONS, OPEN_DAYS, RATING_WORDS, STARS, feedbackAddress, tal
 import CustomFieldsEditor from './CustomFieldsEditor';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import { QrButton } from './QrCodes';
-import { BackLink, Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickBar, PickList, PickRow, SearchBar, Tabs, Task } from './AdminUI';
+import { BackLink, Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickBar, PickList, PickRow, Tabs, Task } from './AdminUI';
+import { Arranged, ListTools, NothingFound, useArrange } from './ListTools';
+import { feedbackEventFields, feedbackFields } from './listFields';
 import { StatusSelect } from './Status';
 import { fmtShortDate, toCsv } from './memberHelpers';
 import { leaveOk } from './unsaved';
@@ -145,25 +147,29 @@ function EventList({ showToast, onOpen }) {
           <Tabs label="Show events" value={filter} onChange={setFilter} items={FILTERS.map((f) => ({ ...f, count: events.filter(f.has).length }))} />
           {!shown.length && <div className="adm-list adm-empty">No events in this list.</div>}
           {shown.length > 0 && (
-            <PickList>
-              {shown.map((e) => (
-                <PickRow
-                  key={e.id}
-                  name={e.name}
-                  title={<><div className="adm-cell-line"><strong>{e.name}</strong></div><div className="adm-muted">{e.date || 'No date'}</div></>}
-                  info={(
-                    <>
-                      <div>{e.people || e.answered ? `${e.answered} of ${Math.max(e.people, e.answered)} answered` : 'Nobody registered'}</div>
-                      {e.average !== null && <div className="adm-muted">{outOfFive(e.average)} of 5 stars</div>}
-                    </>
-                  )}
-                  status={e.gone
-                    ? <StateBadge event={e} />
-                    : <StatusSelect what="Feedback" name={e.name} value={e.state} choices={stateChoices(e)} disabled={busy === e.id} onPick={(mode) => setMode(e, { mode })} />}
-                  button={<Button size="sm" icon={Star} onClick={() => onOpen(e.id)} aria-label={`Results: ${e.name}`}>Results</Button>}
-                />
-              ))}
-            </PickList>
+            <Arranged rows={shown} fields={feedbackEventFields} placeholder="Search events" usual="Open ones first">
+              {(rows) => (
+                <PickList>
+                  {rows.map((e) => (
+                    <PickRow
+                      key={e.id}
+                      name={e.name}
+                      title={<><div className="adm-cell-line"><strong>{e.name}</strong></div><div className="adm-muted">{e.date || 'No date'}</div></>}
+                      info={(
+                        <>
+                          <div>{e.people || e.answered ? `${e.answered} of ${Math.max(e.people, e.answered)} answered` : 'Nobody registered'}</div>
+                          {e.average !== null && <div className="adm-muted">{outOfFive(e.average)} of 5 stars</div>}
+                        </>
+                      )}
+                      status={e.gone
+                        ? <StateBadge event={e} />
+                        : <StatusSelect what="Feedback" name={e.name} value={e.state} choices={stateChoices(e)} disabled={busy === e.id} onPick={(mode) => setMode(e, { mode })} />}
+                      button={<Button size="sm" icon={Star} onClick={() => onOpen(e.id)} aria-label={`Results: ${e.name}`}>Results</Button>}
+                    />
+                  ))}
+                </PickList>
+              )}
+            </Arranged>
           )}
         </>
       )}
@@ -256,10 +262,10 @@ function Results({ data, questions }) {
 
 /* ---------------------------------------------------------------- one event: each answer */
 
-const wordsIn = (a) => [a.name, a.rollNo, a.team, ...a.answers.map((x) => x.value)].join(' ').toLowerCase();
+const wordsIn = (a) => [a.name, a.rollNo, a.team, ...a.answers.map((x) => x.value)].join(' ');
 
 function EachAnswer({ answers, onChanged, showToast }) {
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ onFilter: () => setPicked(new Set()) });
   const [openId, setOpenId] = useState('');
   const [picked, setPicked] = useState(() => new Set());
   const del = useDelete({
@@ -272,13 +278,15 @@ function EachAnswer({ answers, onChanged, showToast }) {
     },
   });
   if (!answers.length) return <div className="adm-list adm-empty">No feedback yet.</div>;
-  const rows = answers.filter((a) => wordsIn(a).includes(search.trim().toLowerCase()));
+  const newest = [...answers].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const tools = arrange({ rows: newest, fields: feedbackFields(answers), searchOf: wordsIn });
+  const { rows } = tools;
   const ticked = rows.filter((a) => picked.has(a.id));
   const toDelete = (a) => ({ id: a.id, name: a.hidden ? `the feedback of ${fmtShortDate(a.at)} (name hidden)` : `the feedback of ${a.name || 'a participant'}` });
   return (
     <>
-      <SearchBar value={search} onChange={setSearch} placeholder="Search names and answers" />
-      {!rows.length && <div className="adm-list adm-empty">Nothing matches your search.</div>}
+      <ListTools tools={tools} placeholder="Search names and answers" usual="Newest first" />
+      {!rows.length && <NothingFound />}
       {rows.length > 0 && (
         <PickList badges ids={rows.map((a) => a.id)} picked={picked} setPicked={setPicked}>
           {rows.map((a) => {

@@ -17,12 +17,15 @@ import {
 import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { useSiteData } from '../../context/SiteDataContext';
+import { keyOf } from '../../utils/arrange';
 import { asItIsNow } from '../../utils/current';
 import { getDhyuthiFestEvents } from '../../utils/dhyuthi';
 import QrCheckInScanner from './QrCheckInScanner';
-import { BackLink, Badge, Button, Facts, Field, FormActions, OpenHead, PageHeader, PickBar, PickList, PickRow, SearchBar, Tabs, Task } from './AdminUI';
+import { BackLink, Badge, Button, Facts, Field, FormActions, OpenHead, PageHeader, PickBar, PickList, PickRow, Tabs, Task } from './AdminUI';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import { StatusSelect, StatusTicked, choicesFor, questionBefore, sendStatus } from './Status';
+import { ListTools, NothingFound, useArrange } from './ListTools';
+import { orderFields, passFields } from './listFields';
 import { rupees, toCsv } from './memberHelpers';
 
 /* ---------------------------------------------------------------- helpers */
@@ -92,12 +95,6 @@ function PaymentBadge({ record }) {
 export function Empty({ loading, error, children }) {
   if (error) return <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>;
   return <div className="adm-list adm-empty">{loading ? 'Loading...' : children}</div>;
-}
-
-function matches(rec, q, fields) {
-  if (!q.trim()) return true;
-  const hay = fields.map((f) => f(rec)).join(' ').toLowerCase();
-  return hay.includes(q.trim().toLowerCase());
 }
 
 /** One action at a time, with its message. busyId: the record it is about, or 'many' */
@@ -251,6 +248,10 @@ function statusFilter(filter) {
 const ORDER_STATUS = [['pending', 'Payment pending', 'wait'], ['to_collect', 'To hand over', 'info'], ['collected', 'Collected', 'ok'], ['cancelled', 'Cancelled', 'bad']];
 const orderStatus = (r) => (isPaid(r) ? (r.fulfilment === 'collected' ? 'collected' : 'to_collect') : r.status);
 const orderName = (r) => r.printDetails?.name || r.customer?.name || r.ebMember?.name || r.customer?.rollNo;
+const orderWords = (r) => [
+  r.id, r.printDetails?.name, r.printDetails?.rollNo, r.customer?.name, r.customer?.rollNo, r.customer?.email, r.ebMember?.role, ...(r.lines || []).map((l) => l.title),
+].join(' ');
+const ORDER_FIELDS = orderFields({ statuses: ORDER_STATUS, statusOf: orderStatus, nameOf: orderName });
 const itemText = (l) => `${l.qty} × ${l.title} (${l.size} · ${l.color})`;
 
 function OrderRow({ order: r, list }) {
@@ -330,7 +331,7 @@ export function OrdersAdmin({ showToast }) {
     ends: 'The order leaves the list of things to hand over.',
   });
   const { records, loading, error, reload } = list;
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ onFilter: list.fresh });
   const [filter, setFilter] = useState('to_collect');
 
   const inFilter = (id) => (r) => (id === 'to_collect' || id === 'collected' ? orderStatus(r) === id : statusFilter(id)(r));
@@ -339,20 +340,8 @@ export function OrdersAdmin({ showToast }) {
     { id: 'collected', label: 'Collected' },
     ...STATUS_FILTERS,
   ].map((t) => ({ ...t, count: records.filter(inFilter(t.id)).length }));
-  const visible = records.filter(
-    (r) =>
-      inFilter(filter)(r) &&
-      matches(r, search, [
-        (x) => x.id,
-        (x) => x.printDetails?.name,
-        (x) => x.printDetails?.rollNo,
-        (x) => x.customer?.name,
-        (x) => x.customer?.rollNo,
-        (x) => x.customer?.email,
-        (x) => x.ebMember?.role,
-        (x) => x.lines?.map((l) => l.title).join(' '),
-      ])
-  );
+  const tools = arrange({ rows: records.filter(inFilter(filter)), fields: ORDER_FIELDS, searchOf: orderWords });
+  const visible = tools.rows;
 
   const exportCsv = () => {
     const rows = [['Order', 'Date', 'Print Name', 'Print Roll No', 'EB Post', 'Email', 'Items', 'Subtotal', 'Discount', 'Total', 'Status', 'Payment ID', 'Pickup', 'Note']];
@@ -384,9 +373,9 @@ export function OrdersAdmin({ showToast }) {
         <Button icon={Download} onClick={exportCsv}>Export CSV</Button>
       </PageHeader>
       <Tabs items={filters} value={filter} onChange={(next) => { setFilter(next); list.fresh(); }} label="Filter Merch orders" />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search by order ID, print name, roll number, email or item" />
-      {visible.length === 0 ? (
-        <Empty loading={loading} error={error}>{search ? 'No order here matches your search.' : filter === 'to_collect' ? 'Nothing to hand over.' : 'No orders in this view.'}</Empty>
+      <ListTools tools={tools} placeholder="Search by order ID, print name, roll number, email or item" usual="Newest first" />
+      {visible.length === 0 && tools.isArranged && !loading && !error ? <NothingFound /> : visible.length === 0 ? (
+        <Empty loading={loading} error={error}>{filter === 'to_collect' ? 'Nothing to hand over.' : 'No orders in this view.'}</Empty>
       ) : (
         <PickList ids={visible.map((r) => r.id)} picked={list.picked} setPicked={list.setPicked} hasAction={visible.some((r) => orderStatus(r) === 'to_collect')}>
           {visible.map((r) => <OrderRow key={r.id} order={r} list={list} />)}
@@ -402,6 +391,7 @@ export function OrdersAdmin({ showToast }) {
 const PASS_STATUS = [['pending', 'Payment pending', 'wait'], ['confirmed', 'Confirmed', 'ok'], ['checked_in', 'Checked in', 'ok'], ['cancelled', 'Cancelled', 'bad']];
 const passStatus = (r) => (isPaid(r) ? (r.checkedIn ? 'checked_in' : 'confirmed') : r.status);
 const passName = (r) => r.teamName || r.leader?.name || r.id;
+const passWords = (r) => [r.id, r.teamName, r.leader?.name, r.leader?.rollNo, r.leader?.email, r.college].join(' ');
 
 function PassEditor({ pass: r, busy, onSave, onDone }) {
   const [draft, setDraft] = useState({
@@ -538,9 +528,8 @@ export function RegistrationsAdmin({ showToast, place, lockedEvent = null }) {
     ends: 'The entry pass stops working.',
   });
   const { records, loading, error, reload, replace } = list;
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ start: place?.event ? { event: keyOf(place.event) } : {}, onFilter: list.fresh });
   const [filter, setFilter] = useState(lockedEvent && !lockedEvent.hasPayments ? 'all' : 'paid');
-  const [eventId, setEventId] = useState(place?.event || 'all');
   const [scannerOpen, setScannerOpen] = useState(false);
 
   // Keep regular event registrations (source === 'seat') strictly inside Events -> Open -> Registrations
@@ -558,6 +547,7 @@ export function RegistrationsAdmin({ showToast, place, lockedEvent = null }) {
     return [...names.entries()];
   }, [siteData.dhyuthiEvents, baseRecords]);
 
+  const eventId = events.find(([id]) => keyOf(id) === arrange.filter('event'))?.[0] || 'all';
   const ofEvent = lockedEvent
     ? baseRecords
     : baseRecords.filter((r) => eventId === 'all' || r.eventId === eventId);
@@ -586,11 +576,14 @@ export function RegistrationsAdmin({ showToast, place, lockedEvent = null }) {
         { id: 'checked_in', label: 'Checked in' },
       ].map((t) => ({ ...t, count: ofEvent.filter(checkInTabFilter(t.id)).length }));
 
-  const visible = ofEvent.filter(
-    (r) =>
-      activeTabMatcher(activeFilter)(r) &&
-      matches(r, search, [(x) => x.id, (x) => x.teamName, (x) => x.leader?.name, (x) => x.leader?.rollNo, (x) => x.leader?.email, (x) => x.college])
-  );
+  const inTab = baseRecords.filter(activeTabMatcher(activeFilter));
+  const tools = arrange({
+    rows: inTab,
+    // The questions are those of one event
+    fields: passFields(lockedEvent || eventId !== 'all' ? ofEvent : [], { statuses: PASS_STATUS, statusOf: passStatus, nameOf: passName, events: lockedEvent ? null : events }),
+    searchOf: passWords,
+  });
+  const visible = tools.rows;
 
   const exportCsv = () => {
     const rows = [['Pass', 'Registered', 'Event', 'Team', 'College', 'Track', 'Leader', 'Roll No', 'Email', 'Phone', 'Teammates', 'Custom Fields', 'ISF member', 'ISF ID', 'Waiver verified', 'Slot', 'Fee', 'Status', 'Payment ID', 'Checked in']];
@@ -651,19 +644,15 @@ export function RegistrationsAdmin({ showToast, place, lockedEvent = null }) {
       )}
 
       <Tabs items={filters} value={activeFilter} onChange={(next) => { setFilter(next); list.fresh(); }} label={`Filter ${lockedEvent ? lockedEvent.name : 'Fest registrations'}`} />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search by name, team, roll number, email or pass ID">
-        {!lockedEvent && (
-          <select className="adm-input" value={eventId} onChange={(e) => { setEventId(e.target.value); list.fresh(); }} aria-label="Event">
-            <option value="all">All events</option>
-            {events.map(([id, name]) => (
-              <option key={id} value={id}>{name}</option>
-            ))}
-          </select>
-        )}
-      </SearchBar>
+      <ListTools
+        tools={tools}
+        placeholder="Search by name, team, roll number, email or pass ID"
+        main={lockedEvent ? undefined : { id: 'event', all: 'All events', label: 'Event', every: true }}
+        usual="Newest first"
+      />
 
-      {visible.length === 0 ? (
-        <Empty loading={loading} error={error}>{search ? 'No registration here matches your search.' : 'No registrations in this view.'}</Empty>
+      {visible.length === 0 && tools.isArranged && !loading && !error ? <NothingFound /> : visible.length === 0 ? (
+        <Empty loading={loading} error={error}>No registrations in this view.</Empty>
       ) : (
         <PickList ids={visible.map((r) => r.id)} picked={list.picked} setPicked={list.setPicked} hasAction={visible.some((r) => passStatus(r) === 'confirmed')}>
           {visible.map((r) => <PassRow key={r.id} pass={r} list={list} ofOne={Boolean(lockedEvent) || eventId !== 'all'} hasFees={showPaymentFilters} />)}

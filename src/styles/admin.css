@@ -429,10 +429,40 @@ html:has(.adm-page) {
   color: var(--color-amber-900);
 }
 
-.adm-filter {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
+/* Search, sort and filter above every list. On phones: the search, then the rest in two columns */
+.adm-tools { display: grid; gap: 0.6rem; }
+.adm-tools-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem); gap: 0.5rem; }
+.adm-tools-bar > .adm-search, .adm-tools-bar.has-main > select { grid-column: 1 / -1; }
+.adm-tools-sort { display: grid; grid-template-columns: minmax(0, 1fr) 2.5rem; gap: 0.375rem; }
+.adm-tools-sort .adm-btn { padding: 0; }
+.adm-tools select.adm-input { padding-right: 0.4rem; text-overflow: ellipsis; }
+.adm-tools > .adm-tools-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.adm-tools-panel > .is-range { grid-column: 1 / -1; }
+@media (max-width: 39.99rem) { .adm-tools-panel > :nth-child(odd):has(+ .is-range) { grid-column: 1 / -1; } }
+.adm-tools-panel .adm-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-tools-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.4rem; font-size: 0.75rem; color: var(--color-slate-600); }
+.adm-tools-range .adm-input { padding: 0 0.4rem 0 0.6rem; font-size: 0.75rem; }
+.adm-tools-now { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-size: 0.8125rem; color: var(--color-slate-600); }
+.adm-tools-now p strong { color: var(--color-iete-950); }
+.adm-tools-chip { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; padding: 0.2rem 0.6rem; border: 1px solid var(--color-iete-200); border-radius: 999px; background-color: var(--color-iete-50); font-size: 0.75rem; text-align: left; color: var(--color-iete-700); cursor: pointer; }
+.adm-tools-chip:hover { border-color: var(--color-iete-600); }
+.adm-tools-chip:focus-visible { outline: 2px solid var(--color-iete-600); outline-offset: 1px; }
+.adm-tools-chip svg { flex: none; width: 0.8rem; height: 0.8rem; }
+@media (min-width: 40rem) {
+  .adm-tools-bar.has-main { grid-template-columns: repeat(2, minmax(0, 1fr)) 8.5rem; }
+  .adm-tools-bar.has-main > select { grid-column: auto; }
+  .adm-tools > .adm-tools-panel { grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 0.875rem 1rem; }
+  .adm-tools-panel > .is-range { grid-column: auto; }
+}
+@media (min-width: 64rem) {
+  .adm-tools-bar { grid-template-columns: minmax(0, 1fr) 15.5rem 7.5rem; }
+  .adm-tools-bar > .adm-search { grid-column: auto; }
+}
+@media (min-width: 80rem) {
+  .adm-tools-bar.has-main { grid-template-columns: minmax(0, 1fr) 12.5rem 15.5rem 7.5rem; }
+}
+@media (min-width: 64rem) and (max-width: 79.99rem) {
+  .adm-tools-bar.has-main > .adm-search { grid-column: 1 / -1; }
 }
 
 .adm-search {
@@ -920,10 +950,6 @@ textarea.adm-input {
   .adm-head-actions {
     display: flex;
     justify-content: flex-end;
-  }
-
-  .adm-filter.has-extra {
-    grid-template-columns: minmax(0, 1fr) 15rem;
   }
 
   .adm-item {

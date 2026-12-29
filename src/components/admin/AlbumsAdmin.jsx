@@ -6,6 +6,8 @@ import { asPhotos } from '../../utils/photos';
 import { allAlbums, uniqueSlug } from '../../utils/siteLayout';
 import { albumDate, newestAlbums } from '../blocks/AlbumCards';
 import { Button, EditorForm, PageHeader, PickList, PickRow } from './AdminUI';
+import { Arranged } from './ListTools';
+import { albumFields } from './listFields';
 import { StatusSelect } from './Status';
 import { QrButton } from './QrCodes';
 import { SchemaFields, findProblem, newId, tidy } from './SchemaForm';
@@ -114,49 +116,53 @@ export default function AlbumsAdmin({ place, setPlace }) {
       </PageHeader>
       {albums.length === 0 && <div className="adm-list"><p className="adm-empty">No albums yet. Press "New album" and choose all the photos of an event at once.</p></div>}
       {albums.length > 0 && (
-        <PickList edits>
-          {albums.map((album) => {
-            const count = album.photos.length;
-            return (
-              <PickRow
-                key={album.id}
-                name={album.title}
-                className={album.hidden ? 'is-off' : undefined}
-                title={(
-                  <div className="adm-cell-lead">
-                    {count > 0 && <img src={asPhotos(album.photos)[0]?.image} alt="" />}
-                    <div>
-                      <strong>{album.title}</strong>
-                      <div className="adm-muted">{albumDate(album)}</div>
-                    </div>
-                  </div>
-                )}
-                info={(
-                  <>
-                    <div>{count} {count === 1 ? 'photo' : 'photos'}</div>
-                    <div className="adm-muted">{events.get(album.event)}</div>
-                  </>
-                )}
-                status={(
-                  <StatusSelect
+        <Arranged rows={albums} fields={albumFields({ eventOf: (a) => events.get(a.event), dayOf: (a) => a.date, photosOf: (a) => a.photos.length })} placeholder="Search albums" usual="Newest first">
+          {(rows) => (
+            <PickList edits>
+              {rows.map((album) => {
+                const count = album.photos.length;
+                return (
+                  <PickRow
+                    key={album.id}
                     name={album.title}
-                    value={album.hidden ? 'hidden' : 'shown'}
-                    choices={ALBUM_STATES}
-                    onPick={(to) =>
-                      updateSection(
-                        'photoAlbums',
-                        (list) => list.map((a) => (a.id === album.id ? { ...a, hidden: to === 'hidden' } : a)),
-                        `Photo album "${album.title}" ${to}`
-                      )
-                    }
+                    className={album.hidden ? 'is-off' : undefined}
+                    title={(
+                      <div className="adm-cell-lead">
+                        {count > 0 && <img src={asPhotos(album.photos)[0]?.image} alt="" />}
+                        <div>
+                          <strong>{album.title}</strong>
+                          <div className="adm-muted">{albumDate(album)}</div>
+                        </div>
+                      </div>
+                    )}
+                    info={(
+                      <>
+                        <div>{count} {count === 1 ? 'photo' : 'photos'}</div>
+                        <div className="adm-muted">{events.get(album.event)}</div>
+                      </>
+                    )}
+                    status={(
+                      <StatusSelect
+                        name={album.title}
+                        value={album.hidden ? 'hidden' : 'shown'}
+                        choices={ALBUM_STATES}
+                        onPick={(to) =>
+                          updateSection(
+                            'photoAlbums',
+                            (list) => list.map((a) => (a.id === album.id ? { ...a, hidden: to === 'hidden' } : a)),
+                            `Photo album "${album.title}" ${to}`
+                          )
+                        }
+                      />
+                    )}
+                    action={<Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'albums', item: album.id })} aria-label={`Edit ${album.title}`}>Edit</Button>}
+                    button={<QrButton path={`/gallery/${album.slug}`} name={album.title} caption="Scan for photos" />}
                   />
-                )}
-                action={<Button size="sm" icon={Pencil} onClick={() => setPlace({ tab: 'albums', item: album.id })} aria-label={`Edit ${album.title}`}>Edit</Button>}
-                button={<QrButton path={`/gallery/${album.slug}`} name={album.title} caption="Scan for photos" />}
-              />
-            );
-          })}
-        </PickList>
+                );
+              })}
+            </PickList>
+          )}
+        </Arranged>
       )}
     </>
   );

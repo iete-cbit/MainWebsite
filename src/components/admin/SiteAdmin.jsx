@@ -9,6 +9,8 @@ import ContentForm from './ContentForm';
 import { usePhotoLibrary } from './PhotoLibrary';
 import { newId } from './SchemaForm';
 import { Badge, Button, FileButton, PageHeader, Tabs } from './AdminUI';
+import { Arranged } from './ListTools';
+import { historyFields } from './listFields';
 
 /* ------------------------------------------------------------------ Menu and footer */
 
@@ -331,30 +333,37 @@ export function HistoryAdmin({ showToast }) {
         </Button>
       </PageHeader>
       {error && <p className="adm-bad" role="alert">{error}</p>}
-      <div className="adm-list">
-        {!history && <p className="adm-empty">Loading...</p>}
-        {history && !history.length && !error && <p className="adm-empty">No changes yet. Every change you save will be listed here.</p>}
-        {(history || []).map((v, i) => (
-          <div key={v.id} className="adm-item">
-            <div className="adm-item-body">
-              <div>
-                <h3>
-                  {v.what || 'Change'}
-                  {v.from && name(v.from) ? ` (${timeText(v.from)})` : ''} {i === 0 && <Badge tone="ok">Live now</Badge>}
-                </h3>
-                <p>{timeText(v.id)}</p>
-              </div>
+      {!history?.length && !(history && error) && (
+        <div className="adm-list"><p className="adm-empty">{history ? 'No changes yet. Every change you save will be listed here.' : 'Loading...'}</p></div>
+      )}
+      {history?.length > 0 && (
+        <Arranged rows={history} fields={historyFields} placeholder="Search what changed" usual="Newest first">
+          {(rows) => (
+            <div className="adm-list">
+              {rows.map((v) => (
+                <div key={v.id} className="adm-item">
+                  <div className="adm-item-body">
+                    <div>
+                      <h3>
+                        {v.what || 'Change'}
+                        {v.from && name(v.from) ? ` (${timeText(v.from)})` : ''} {v === history[0] && <Badge tone="ok">Live now</Badge>}
+                      </h3>
+                      <p>{timeText(v.id)}</p>
+                    </div>
+                  </div>
+                  {v !== history[0] && (
+                    <div className="adm-actions">
+                      <Button size="sm" icon={History} disabled={busy} onClick={() => goBack(v)} aria-label={`Go back to ${timeText(v.id)}`}>
+                        Go back to this
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-            {i > 0 && (
-              <div className="adm-actions">
-                <Button size="sm" icon={History} disabled={busy} onClick={() => goBack(v)} aria-label={`Go back to ${timeText(v.id)}`}>
-                  Go back to this
-                </Button>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+          )}
+        </Arranged>
+      )}
     </>
   );
 }

@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, IdCard, RefreshCw, Undo2, Upload, UserPlus } from 'lucide-react';
 import { downloadTextFile } from '../../utils/cmsExport';
-import { Button, PageHeader, PickBar, PickList, SearchBar, Tabs } from './AdminUI';
+import { Button, PageHeader, PickBar, PickList, Tabs } from './AdminUI';
 import ApplicationRow from './ApplicationRow';
 import { DeleteTicked } from './DeleteRecords';
 import FormUpload from './FormUpload';
+import { ListTools, NothingFound, useArrange } from './ListTools';
+import { memberFields } from './memberFields';
 import { AddMember, yearText } from './MemberParts';
 import { StatusTicked } from './Status';
-import { matchesQuery, toCsv } from './memberHelpers';
+import { studentWords, toCsv } from './memberHelpers';
 import { dueOfRow, some, toDelete, useMembers } from './useMembers';
 
 /** The open list is kept in the address. */
@@ -22,7 +24,7 @@ const LISTS = [
 export function ActiveMembersAdmin({ place, setPlace, showToast }) {
   const store = useMembers({ showToast });
   const { rows, loading, error, reload, busyKey, picked, setPicked, setStatus, fresh } = store;
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ onFilter: () => setPicked(new Set()) });
   const [topCard, setTopCard] = useState(''); // '' | 'import' | 'add'
   const list = LISTS.find((l) => l.id === place.view) || LISTS[0];
   useEffect(() => {
@@ -30,9 +32,12 @@ export function ActiveMembersAdmin({ place, setPlace, showToast }) {
   }, [list.id]);
 
   const members = useMemo(() => rows.filter((r) => r.active), [rows]);
-  const visible = members
-    .filter((r) => list.has(r) && matchesQuery(r, search))
-    .sort((a, b) => String(b.appliedAt || b.acceptedAt).localeCompare(String(a.appliedAt || a.acceptedAt)));
+  const tools = arrange({
+    rows: members.filter(list.has).sort((a, b) => String(b.appliedAt || b.acceptedAt).localeCompare(String(a.appliedAt || a.acceptedAt))),
+    fields: memberFields,
+    searchOf: studentWords,
+  });
+  const visible = tools.rows;
   const ticked = visible.filter((r) => picked.has(r.id));
   // Only members with an application have an HQ card and another status
   const tickedApps = ticked.filter((r) => r.app);
@@ -92,10 +97,10 @@ export function ActiveMembersAdmin({ place, setPlace, showToast }) {
         onChange={(view) => view !== list.id && setPlace({ tab: 'active-members', ...(view !== 'all' && { view }) }, true)}
         items={LISTS.map((l) => ({ ...l, count: members.filter(l.has).length })).filter((l) => l.id !== 'due' || l.count || list.id === 'due')}
       />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search by name, roll number, email, phone or HQ ID" />
+      <ListTools tools={tools} placeholder="Search by name, roll number, email, phone or HQ ID" usual="Newest first" />
 
-      {visible.length === 0 ? (
-        <div className="adm-list adm-empty">{loading ? 'Loading...' : search ? 'Nobody in this list matches your search.' : members.length ? 'Nobody is in this list.' : 'No members yet. Accept students under Membership applications.'}</div>
+      {visible.length === 0 && tools.isArranged && !loading ? <NothingFound /> : visible.length === 0 ? (
+        <div className="adm-list adm-empty">{loading ? 'Loading...' : members.length ? 'Nobody is in this list.' : 'No members yet. Accept students under Membership applications.'}</div>
       ) : (
         <PickList ids={visible.map((r) => r.id)} picked={picked} setPicked={setPicked}>
           {visible.map((row) => (

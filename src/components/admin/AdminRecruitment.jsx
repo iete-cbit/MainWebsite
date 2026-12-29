@@ -21,8 +21,7 @@ import { api } from '../../utils/api';
 import { downloadTextFile } from '../../utils/cmsExport';
 import { CARDS, marksOf, openScorecards, scorecards, votesFor, waitClosesAt } from '../../utils/interviewPanel';
 import { isAhead } from '../../utils/interviewPlan';
-import { byPreference, firstPreference } from '../../utils/recruitment';
-import { Badge, Button, Field, FormActions, PageHeader, PickBar, PickList, SearchBar, Steps, Tabs, Task } from './AdminUI';
+import { Badge, Button, Field, FormActions, PageHeader, PickBar, PickList, Steps, Tabs, Task } from './AdminUI';
 import CandidateRow from './CandidateRow';
 import { DeleteTicked, useDelete } from './DeleteRecords';
 import FormUpload from './FormUpload';
@@ -32,7 +31,9 @@ import { AutoSchedule } from './InterviewSchedule';
 import RearrangeTimes from './RearrangeTimes';
 import RoundSettings from './RecruitmentSettings';
 import { StatusTicked } from './Status';
-import { fmtSlot, toCsv, matchesQuery } from './memberHelpers';
+import { ListTools, NothingFound, useArrange } from './ListTools';
+import { candidateFields } from './listFields';
+import { fmtSlot, studentWords, toCsv } from './memberHelpers';
 
 const IV_STATUS = {
   scheduled: ['Scheduled', 'info'],
@@ -104,11 +105,9 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [timesView, setTimesView] = useState(''); // step 2: need | have, or '' for whichever has something to do
-  const [teamSub, setTeamSub] = useState(''); // step 2: a first preference, or '' for all
   const [again, setAgain] = useState(false); // step 2: the ticked ones, who have a time, get another
-  const [ivSub, setIvSub] = useState('all'); // step 3: all, or one of IV_STATUS
   const [ebSub, setEbSub] = useState('ranking'); // step 4: ranking | selected
-  const [search, setSearch] = useState('');
+  const arrange = useArrange({ onFilter: () => fresh() });
   const [picked, setPicked] = useState(() => new Set());
   const [panel, setPanel] = useState({ id: '', part: '' }); // who is open
   const [extra, setExtra] = useState(''); // '' | 'settings' | 'upload' | 'add-eb'
@@ -296,18 +295,24 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
   const list = {
     forms: () => [...candidates].sort(byForm),
     times: () => (times === 'need' ? [...needTime].sort(byForm).reverse() : [...haveTime].sort(bySlot)),
-    interviews: () => interviews.filter((r) => ivSub === 'all' || statusOf(r) === ivSub).sort(byNext),
+    interviews: () => [...interviews].sort(byNext),
     board: () => (ebSub === 'ranking' ? ranked : onBoard),
   }[step]();
-  const teams = step === 'times' ? byPreference(list) : [];
-  const team = teams.length > 1 && teams.some((g) => g.name === teamSub) ? teamSub : '';
-  const visible = list.filter((r) => matchesQuery(r, search) && (!team || firstPreference(r) === team));
+  // Every step has its own order and filters
+  const tools = arrange({
+    id: step,
+    rows: list,
+    fields: candidateFields(list, { statusOf, statuses: Object.entries(IV_STATUS).map(([id, [words]]) => [id, words]), noTime: NO_TIME[1], boardStatuses: EB_CHOICES }),
+    searchOf: studentWords,
+  });
+  const visible = tools.rows;
   const ranking = step === 'board' && ebSub === 'ranking';
   const needing = step === 'times' && times === 'need';
   const ticked = visible.filter((r) => picked.has(r.id));
-  const toPlan = needing ? (ticked.length ? ticked : visible) : again ? [...ticked].sort(byForm).reverse() : [];
+  // Always in the order of their forms, however the list is sorted
+  const toPlan = [...(needing ? (ticked.length ? ticked : visible) : again ? ticked : [])].sort(byForm).reverse();
   const timed = ticked.filter(isScheduled);
-  const showsTimes = (step === 'times' && !needing) || (step === 'interviews' && (ivSub === 'all' || ivSub === 'scheduled'));
+  const showsTimes = (step === 'times' && !needing) || (step === 'interviews' && ['', 'scheduled'].includes(arrange.filter('status', step)));
 
   const unfinished = ranked.filter((r) => openScorecards(board?.panel || [], r.evaluations).length > 0).length;
   const toFill = onBoard.filter((r) => r.evaluations?.length && !(r.team && r.ebRole)).length;
@@ -356,13 +361,12 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
 
   const emptyText = () => {
     if (loading) return 'Loading...';
-    if (search) return 'Nobody matches your search.';
     if (step === 'forms') return 'No candidates yet. Accepted second-year members appear here after they send the recruitment form.';
     if (needing) return 'Nobody is waiting for an interview time.';
     if (step === 'times') return 'Nobody has an interview time yet.';
     if (ranking) return 'Nobody has a score yet. The ranking fills up as the panel saves its scorecards.';
     if (step === 'board') return 'Nobody is on the Executive Board yet.';
-    return ivSub === 'all' ? 'No interviews yet. Set the times in step 2.' : 'No interviews with this status.';
+    return 'No interviews yet. Set the times in step 2.';
   };
 
   if (rearranging && board) {
@@ -562,21 +566,18 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
       )}
       {step === 'board' && extra === 'add-eb' && <AddEbMember positions={settings.positions} runIv={runIv} busy={busyKey} onClose={() => setExtra('')} />}
 
-      <SearchBar value={search} onChange={setSearch} placeholder="Search by name, roll number, email, phone, team or position">
-        {teams.length > 1 ? (
-          <select className="adm-input" aria-label="Show first preference" value={team} onChange={(e) => { setTeamSub(e.target.value); fresh(); }}>
-            <option value="">All first preferences ({list.length})</option>
-            {teams.filter((g) => g.name).map((g) => <option key={g.name} value={g.name}>{g.name} ({g.rows.length})</option>)}
-          </select>
-        ) : step === 'interviews' && (
-          <select className="adm-input" aria-label="Show interviews" value={ivSub} onChange={(e) => { setIvSub(e.target.value); fresh(); }}>
-            <option value="all">All interviews ({interviews.length})</option>
-            {Object.entries(IV_STATUS).map(([id, [label]]) => <option key={id} value={id}>{label} ({interviews.filter((r) => statusOf(r) === id).length})</option>)}
-          </select>
-        )}
-      </SearchBar>
+      <ListTools
+        key={step}
+        tools={tools}
+        placeholder="Search by name, roll number, email, phone, team or position"
+        main={{
+          times: { id: 'first', all: 'All first preferences', label: 'Show first preference' },
+          interviews: { id: 'status', all: 'All interviews', label: 'Show interviews', every: true },
+        }[step]}
+        usual={{ forms: 'Newest form first', times: needing ? 'Oldest form first' : 'By interview time', interviews: 'Next interview first', board: 'By rank' }[step]}
+      />
 
-      {visible.length === 0 ? (
+      {visible.length === 0 && tools.isArranged && !loading ? <NothingFound /> : visible.length === 0 ? (
         <div className="adm-list adm-empty">{emptyText()}</div>
       ) : (
         <PickList ids={visible.map((r) => r.id)} picked={picked} setPicked={setPicked} className={step === 'board' && !ranking ? 'is-placing' : ''}>
@@ -588,7 +589,7 @@ export function RecruitmentAdmin({ place, setPlace, showToast }) {
                 row={row}
                 step={step}
                 placing={step === 'board' && !ranking}
-                isCut={ranking && row.rank === topN && visible.some((x) => x.rank === topN + 1)}
+                isCut={ranking && !tools.field && row.rank === topN && visible.some((x) => x.rank === topN + 1)}
                 status={step === 'board' ? row.ebStatus : status}
                 choices={step === 'board' ? EB_CHOICES : ivChoices(status)}
                 onStatus={(to) => (step === 'board' ? setBoardStatus([row], to) : setStatus([row], to))}

@@ -177,8 +177,11 @@ export function startDrag(down, handlers) {
 
 const STEPS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
 
-/** onMove(step): how many places down (or up, when below 0) the line goes. onStart: see startDrag. */
-export function DragHandle({ name, index, count, onMove, onStart }) {
+/**
+ * onMove(step): how many places down (or up, when below 0) the line goes. onStart: see startDrag.
+ * off: the list is sorted or filtered now, so a place in it says nothing about the real order.
+ */
+export function DragHandle({ name, index, count, off, onMove, onStart }) {
   const markChanged = useMarkChanged();
   const latest = useRef(null);
   latest.current = {
@@ -204,8 +207,8 @@ export function DragHandle({ name, index, count, onMove, onStart }) {
     <button
       type="button"
       className="adm-drag"
-      disabled={count < 2}
-      title="Drag to move (or press the arrow keys)"
+      disabled={off || count < 2}
+      title={off ? 'To move lines, press “Clear all” above the list first' : 'Drag to move (or press the arrow keys)'}
       aria-label={`Move ${name}, ${index + 1} of ${count}`}
       onPointerDown={(e) => startDrag(e, () => latest.current)}
       onKeyDown={press}

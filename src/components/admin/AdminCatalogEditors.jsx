@@ -27,6 +27,8 @@ import { groupLinksForEditor, normalizeGroupLinks } from '../../utils/groupLinks
 import { toSlug } from '../../utils/siteLayout';
 import { makeText, sharedWords } from '../../utils/siteText';
 import { Actions, Badge, Button, EditorForm, Field, PageHeader, PickList, PickRow, Tabs, TypedElsewhere, moved, useOpenAtStart } from './AdminUI';
+import { Arranged, WEBSITE_ORDER } from './ListTools';
+import { eventFields, productFields } from './listFields';
 import { DragHandle, OrderList } from './DragOrder';
 import { EventPanel, RegistrationFields, RegistrationSelect, STATUS_TONE, ScheduleFields, useRegistrationSwitch } from './EventParts';
 import { EventQrButton } from './QrCodes';
@@ -784,49 +786,53 @@ export function EventsAdmin({ showToast, place, setPlace }) {
       )}
 
       {!formOpen && division && listed.length > 0 && (
-        <PickList edits>
-          {listed.map((evt) => {
-            const status = getEventStatus(evt, now);
-            const isOpen = openId === evt.id;
-            return (
-              <PickRow
-                key={evt.id}
-                name={evt.title}
-                title={(
-                  <>
-                    <div className="adm-cell-line"><strong>{evt.title}</strong></div>
-                    <div className="adm-muted">{[formatEventDate(evt), formatEventDuration(evt), evt.venue].filter(Boolean).join(' · ')}</div>
-                  </>
-                )}
-                info={(
-                  <>
-                    <div className="adm-cell-line">
-                      <Badge tone={STATUS_TONE[status]}>{status}</Badge>
-                      {!evt.sample && <span className="adm-muted">{regCounts[evt.festLinkedId || evt.id] || 0} registered</span>}
-                    </div>
-                    <div className="adm-muted">{[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}</div>
-                  </>
-                )}
-                status={evt.sample
-                  ? <Badge>Sample</Badge>
-                  : <RegistrationSelect event={evt} onSwitch={switchRegistration} />}
-                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(evt)} aria-label={`Edit ${evt.title}`}>Edit</Button>}
-                button={evt.sample && <Button size="sm" variant="danger" icon={Trash2} onClick={() => handleDelete(evt)} aria-label={`Delete ${evt.title}`}>Delete</Button>}
-                open={isOpen}
-                onOpen={() => setOpenId(isOpen ? '' : evt.id)}
-              >
-                <EventPanel
-                  event={evt}
-                  count={regCounts[evt.festLinkedId || evt.id] || 0}
-                  feedbackId={evt.festLinkedId || evt.id}
-                  onRegistrations={() => setRegEventId(evt.id)}
-                  onDelete={() => handleDelete(evt)}
-                  setPlace={setPlace}
-                />
-              </PickRow>
-            );
-          })}
-        </PickList>
+        <Arranged key={view} rows={listed} fields={eventFields({ now, countOf: (e) => regCounts[e.festLinkedId || e.id] || 0 })} placeholder="Search by name, venue, speaker or kind">
+          {(rows) => (
+            <PickList edits>
+              {rows.map((evt) => {
+                const status = getEventStatus(evt, now);
+                const isOpen = openId === evt.id;
+                return (
+                  <PickRow
+                    key={evt.id}
+                    name={evt.title}
+                    title={(
+                      <>
+                        <div className="adm-cell-line"><strong>{evt.title}</strong></div>
+                        <div className="adm-muted">{[formatEventDate(evt), formatEventDuration(evt), evt.venue].filter(Boolean).join(' · ')}</div>
+                      </>
+                    )}
+                    info={(
+                      <>
+                        <div className="adm-cell-line">
+                          <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+                          {!evt.sample && <span className="adm-muted">{regCounts[evt.festLinkedId || evt.id] || 0} registered</span>}
+                        </div>
+                        <div className="adm-muted">{[evt.mode, formatEventFeeBadge(evt), evt.capacity, evt.teamSize].filter(Boolean).join(' · ') || evt.format}</div>
+                      </>
+                    )}
+                    status={evt.sample
+                      ? <Badge>Sample</Badge>
+                      : <RegistrationSelect event={evt} onSwitch={switchRegistration} />}
+                    action={<Button size="sm" icon={Pencil} onClick={() => startEdit(evt)} aria-label={`Edit ${evt.title}`}>Edit</Button>}
+                    button={evt.sample && <Button size="sm" variant="danger" icon={Trash2} onClick={() => handleDelete(evt)} aria-label={`Delete ${evt.title}`}>Delete</Button>}
+                    open={isOpen}
+                    onOpen={() => setOpenId(isOpen ? '' : evt.id)}
+                  >
+                    <EventPanel
+                      event={evt}
+                      count={regCounts[evt.festLinkedId || evt.id] || 0}
+                      feedbackId={evt.festLinkedId || evt.id}
+                      onRegistrations={() => setRegEventId(evt.id)}
+                      onDelete={() => handleDelete(evt)}
+                      setPlace={setPlace}
+                    />
+                  </PickRow>
+                );
+              })}
+            </PickList>
+          )}
+        </Arranged>
       )}
     </>
   );
@@ -863,6 +869,7 @@ const AVAILABILITY = [['in_stock', 'Available', 'ok'], ['out_of_stock', 'Out of 
 
 const normalizeAvailability = (val) =>
   AVAILABILITY.some(([id]) => id === val) ? val : 'in_stock';
+const PRODUCT_FIELDS = productFields({ statuses: AVAILABILITY, statusOf: (p) => normalizeAvailability(p.availability) });
 
 export function MerchAdmin({ section, place, setPlace }) {
   const cfg = VAULT_SECTIONS[section];
@@ -1057,47 +1064,52 @@ export function MerchAdmin({ section, place, setPlace }) {
 
       {!editing && view === 'products' && products.length === 0 && <div className="adm-list"><p className="adm-empty">No products yet.</p></div>}
       {!editing && view === 'products' && products.length > 0 && (
-        <PickList edits className="is-wordy">
-          {products.map((prod, i) => {
-            const status = normalizeAvailability(prod.availability);
-            const discounts = (siteData.membershipPlans || [])
-              .map((p) => {
-                const r = prod.planDiscounts?.[p.id];
-                if (!r || r.mode === 'none') return null;
-                return `${p.year || p.name}: ${r.mode === 'free' ? 'Free' : r.mode === 'percent' ? `${r.value}% off` : `₹${r.value} off`}`;
-              })
-              .filter(Boolean);
-            return (
-              <PickRow
-                key={prod.id}
-                drags
-                name={prod.title}
-                className={status === 'hidden' ? 'is-off' : undefined}
-                title={(
-                  <div className="adm-cell-lead">
-                    <DragHandle
-                      name={prod.title}
-                      index={i}
-                      count={products.length}
-                      onMove={(step) => updateSection(section, (prev = []) => moved(prev, prev.findIndex((p) => p.id === prod.id), step), 'Order of products')}
-                    />
-                    <img src={prod.image} alt="" />
-                    <div><strong>{prod.title}</strong></div>
-                  </div>
-                )}
-                info={(
-                  <>
-                    <div className="adm-cell-line"><strong>₹{prod.price}</strong>{prod.mrp > prod.price && <s className="adm-muted">₹{prod.mrp}</s>}</div>
-                    <div className="adm-muted">{[prod.category, ...discounts].join(' · ')}</div>
-                  </>
-                )}
-                status={<StatusSelect what="Availability" name={prod.title} value={status} choices={AVAILABILITY} onPick={(next) => setProductAvailability(prod.id, next)} />}
-                action={<Button size="sm" icon={Pencil} onClick={() => startEdit(prod)} aria-label={`Edit ${prod.title}`}>Edit</Button>}
-                button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteProduct(prod)} aria-label={`Delete ${prod.title}`}>Delete</Button>}
-              />
-            );
-          })}
-        </PickList>
+        <Arranged key={section} rows={products} fields={PRODUCT_FIELDS} placeholder="Search by name, category, color or size" {...WEBSITE_ORDER}>
+          {(rows, tools) => (
+            <PickList edits className="is-wordy">
+              {rows.map((prod, i) => {
+                const status = normalizeAvailability(prod.availability);
+                const discounts = (siteData.membershipPlans || [])
+                  .map((p) => {
+                    const r = prod.planDiscounts?.[p.id];
+                    if (!r || r.mode === 'none') return null;
+                    return `${p.year || p.name}: ${r.mode === 'free' ? 'Free' : r.mode === 'percent' ? `${r.value}% off` : `₹${r.value} off`}`;
+                  })
+                  .filter(Boolean);
+                return (
+                  <PickRow
+                    key={prod.id}
+                    drags
+                    name={prod.title}
+                    className={status === 'hidden' ? 'is-off' : undefined}
+                    title={(
+                      <div className="adm-cell-lead">
+                        <DragHandle
+                          name={prod.title}
+                          index={i}
+                          count={products.length}
+                          off={tools.isArranged}
+                          onMove={(step) => updateSection(section, (prev = []) => moved(prev, prev.findIndex((p) => p.id === prod.id), step), 'Order of products')}
+                        />
+                        <img src={prod.image} alt="" />
+                        <div><strong>{prod.title}</strong></div>
+                      </div>
+                    )}
+                    info={(
+                      <>
+                        <div className="adm-cell-line"><strong>₹{prod.price}</strong>{prod.mrp > prod.price && <s className="adm-muted">₹{prod.mrp}</s>}</div>
+                        <div className="adm-muted">{[prod.category, ...discounts].join(' · ')}</div>
+                      </>
+                    )}
+                    status={<StatusSelect what="Availability" name={prod.title} value={status} choices={AVAILABILITY} onPick={(next) => setProductAvailability(prod.id, next)} />}
+                    action={<Button size="sm" icon={Pencil} onClick={() => startEdit(prod)} aria-label={`Edit ${prod.title}`}>Edit</Button>}
+                    button={<Button size="sm" variant="danger" icon={Trash2} onClick={() => deleteProduct(prod)} aria-label={`Delete ${prod.title}`}>Delete</Button>}
+                  />
+                );
+              })}
+            </PickList>
+          )}
+        </Arranged>
       )}
     </>
   );

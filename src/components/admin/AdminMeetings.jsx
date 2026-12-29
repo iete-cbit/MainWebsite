@@ -7,6 +7,8 @@ import {
 } from '../../utils/meetings';
 import { useDelete } from './DeleteRecords';
 import { Badge, Button, EditorForm, Field, OpenHead, PageHeader, PickList, PickRow, Tabs, Task } from './AdminUI';
+import { Arranged } from './ListTools';
+import { meetingFields } from './listFields';
 import { useAddress } from './QrCodes';
 import { fmtDay, fromIstInput, toIstInput, todayIst } from './memberHelpers';
 
@@ -421,25 +423,29 @@ export function MeetingsAdmin({ setPlace, showToast }) {
       {!shown.length ? (
         <div className="adm-list adm-empty">{!board ? (error ? 'Not loaded.' : 'Loading...') : show === 'past' ? 'No past meetings yet.' : 'No meeting is planned. Press “Schedule meeting” to add one.'}</div>
       ) : (
-        <PickList badges hasAction={show === 'ahead'} className="is-meetings">
-          {shown.map((m) => (
-            <MeetingRow
-              key={m.id}
-              meeting={m}
-              now={now}
-              canEmail={board.canEmail}
-              busy={busy[m.id]}
-              setPlace={setPlace}
-              showToast={showToast}
-              onRemind={remind}
-              onShare={share}
-              onCheck={check}
-              onEdit={setEditing}
-              onCancel={cancel}
-              onDelete={(x) => del.ask([{ id: x.id, name: x.title }])}
-            />
-          ))}
-        </PickList>
+        <Arranged key={show} rows={shown} fields={meetingFields(now)} placeholder="Search meetings" usual={show === 'ahead' ? 'Next one first' : 'Latest first'}>
+          {(rows) => (
+            <PickList badges hasAction={show === 'ahead'} className="is-meetings">
+              {rows.map((m) => (
+                <MeetingRow
+                  key={m.id}
+                  meeting={m}
+                  now={now}
+                  canEmail={board.canEmail}
+                  busy={busy[m.id]}
+                  setPlace={setPlace}
+                  showToast={showToast}
+                  onRemind={remind}
+                  onShare={share}
+                  onCheck={check}
+                  onEdit={setEditing}
+                  onCancel={cancel}
+                  onDelete={(x) => del.ask([{ id: x.id, name: x.title }])}
+                />
+              ))}
+            </PickList>
+          )}
+        </Arranged>
       )}
       {del.dialog}
     </>
