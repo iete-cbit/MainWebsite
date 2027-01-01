@@ -183,6 +183,21 @@ export default route(async (req, res) => {
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
 
+    const pipeLocal = (stream) => {
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.end();
+        } else if (!res.destroyed) {
+          res.destroy();
+        }
+      });
+      res.on('close', () => {
+        if (!stream.destroyed) stream.destroy();
+      });
+      stream.pipe(res);
+    };
+
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(String(range));
       if (match) {
@@ -196,7 +211,7 @@ export default route(async (req, res) => {
             res.end();
             return;
           }
-          fs.createReadStream(filePath, { start, end }).pipe(res);
+          pipeLocal(fs.createReadStream(filePath, { start, end }));
           return;
         }
       }
@@ -208,7 +223,7 @@ export default route(async (req, res) => {
       res.end();
       return;
     }
-    fs.createReadStream(filePath).pipe(res);
+    pipeLocal(fs.createReadStream(filePath));
     return;
   }
 

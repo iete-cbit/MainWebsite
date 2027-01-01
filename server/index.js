@@ -68,7 +68,20 @@ function sendStaticFile(res, filePath) {
   } else {
     res.setHeader('Cache-Control', 'public, max-age=86400');
   }
-  fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', (err) => {
+    console.error('[static]', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.end('Internal server error');
+    } else if (!res.destroyed) {
+      res.destroy();
+    }
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.pipe(res);
 }
 
 const escapeHtml = (value) =>
@@ -180,6 +193,17 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: 'Internal server error' }));
     }
   }
+});
+
+// Match Render / Cloudflare reverse-proxy idle keep-alive (>60s) to avoid 502 socket-reuse races
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err);
 });
 
 server.listen(PORT, '0.0.0.0', () => {
